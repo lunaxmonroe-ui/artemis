@@ -103,7 +103,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
 <div class="sheet hide" id="card">
   <button class="ib x" id="cardX" aria-label="Close">✕</button>
-  <h2 id="cTitle"></h2>
+  <h2 id="cTitle" style="cursor:pointer"></h2>
+  <button id="noteBtn" class="hide"></button>
   <div class="sub" id="cSub"></div>
   <div id="cDoor" class="hide"></div>
   <div class="note hide" id="cNote"></div>
@@ -113,7 +114,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
     <a class="btn" id="goApple" style="display:grid;place-items:center;text-decoration:none;color:inherit" href="#">Apple Maps</a>
   </div>
   <div class="row">
-    <button class="btn" id="noteBtn">Add note</button>
+    <a class="btn" id="goUber" style="display:grid;place-items:center;text-decoration:none;background:#000;color:#fff" href="uberdriver://">Uber</a>
     <button class="btn" id="doorBtn">Mark entrance</button>
     <button class="btn" id="saveBtn">Save spot</button>
   </div>
@@ -588,6 +589,7 @@ function showPlace(p, fly){
   $('cNote').classList.toggle('hide', !n);
   if(n){ $('cNote').innerHTML = '<b>Your note</b>' + esc(n.text) }
   $('noteBtn').textContent = n ? 'Edit note' : 'Add note';
+  $('cSub').textContent = (p.sub ? p.sub + ' · ' : '') + (n ? 'tap the name to edit your note' : 'tap the name to add a note');
   const fav = favs.find(f => dist(f, p) < 8);
   $('saveBtn').textContent = fav ? 'Edit saved spot' : 'Save spot';
   $('goApple').href = `https://maps.apple.com/?daddr=${p.lat},${p.lon}&q=${encodeURIComponent(p.title)}`;
@@ -716,6 +718,9 @@ async function openSave(at){
 $('saveBtn').onclick = () => dest && openSave(dest);
 $('pinBtn').onclick = () => { const at = me ? {lat:me.lat, lon:me.lon} : {lat:map.getCenter().lat, lon:map.getCenter().lng}; openSave(at) };
 
+$('cTitle').onclick = () => $('noteBtn').click();
+$('cNote').onclick = () => $('noteBtn').click();
+$('goUber').onclick = () => { setTimeout(() => { if(document.visibilityState === 'visible') toast("Couldn't open the Uber Driver app. Is it installed?") }, 1600) };
 $('noteBtn').onclick = () => {
   if(!dest) return; const n = findNote(dest);
   modal(`<h3>Note for ${esc(dest.title)}</h3>
