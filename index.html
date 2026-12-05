@@ -193,6 +193,20 @@ function dist(a, b){ // metres, lat/lon objects
 function fmtDist(m){ return m >= 1000 ? (m/1000).toFixed(1)+' km' : (m < 50 ? Math.max(5, Math.round(m/5)*5) : Math.round(m/10)*10) + ' m' }
 function postcodeOf(s){ const m = String(s||'').toUpperCase().match(/\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/); return m ? m[1]+' '+m[2] : '' }
 function noteKey(pc, num){ return pc && num ? pc.replace(/\s/g,'')+'|'+String(num).toLowerCase().replace(/\s/g,'') : '' }
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+let ovpGood = 0;
+async function overpass(q, waitMs = 25000){
+  let lastErr;
+  for(let n = 0; n < OVERPASS.length; n++){
+    const i = (ovpGood + n) % OVERPASS.length, ctl = new AbortController(), t = setTimeout(() => ctl.abort(), waitMs);
+    try{
+      const r = await fetch(OVERPASS[i], {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
+      clearTimeout(t); if(!r.ok) throw new Error(r.status);
+      const d = await r.json(); ovpGood = i; return d;
+    }catch(e){ clearTimeout(t); lastErr = e }
+  }
+  throw lastErr;
+}
 async function getJSON(url, opts){ const r = await fetch(url, opts); if(!r.ok) throw new Error(r.status); return r.json() }
 
 /* ---------- map ---------- */
@@ -428,14 +442,16 @@ node["amenity"~"^(toilets|drinking_water)$"](${bb});
 nwr["leisure"="playground"](${bb});
 way["leisure"="pitch"]["sport"](${bb});
 nwr["amenity"="motorcycle_parking"](${bb});
+nwr["amenity"="bicycle_rental"](${bb});
 );out center tags;`;
   detailBusy = true;
   try{
-    const d = await getJSON('https://overpass-api.de/api/interpreter', {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+    const d = await overpass(q, 20000);
     for(const el of d.elements || []){
       const t = el.tags || {}; const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) continue;
       let k, label = '';
-      if(t.amenity === 'motorcycle_parking'){ k='moto';
+      if(t.amenity === 'bicycle_rental'){ k='hire'; label = (t.name || t.network || 'Bike hire') + '|' + (hireInfo(t) || 'Bike hire') }
+      else if(t.amenity === 'motorcycle_parking'){ k='moto';
         label = [t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Paid' : 'Free or paid not mapped', t.capacity ? t.capacity + (t.capacity === '1' ? ' space' : ' spaces') : '', t.covered === 'yes' ? 'Covered' : '', t.access === 'private' ? 'Private' : t.access === 'customers' ? 'Customers only' : '', t.maxstay ? 'Max stay ' + t.maxstay : ''].filter(Boolean).join(' · ') }
       else if(t.entrance){ k='entrance'; label = t.ref || t['addr:flats'] || t.name || (t.entrance==='main' ? 'Main entrance' : 'Entrance'); if(t['addr:flats']) label = 'Flats '+t['addr:flats'] }
       else if(t.barrier === 'bollard' || t.barrier === 'block'){ k='bollard' }
@@ -1098,37 +1114,50 @@ $('lookX').onclick = () => { try{ mlyViewer?.remove() }catch(e){} mlyViewer = nu
 let nearCache = null, nearTab = 'moto';
 function motoInfo(t){ return [t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Paid' : '', t.capacity ? t.capacity + (t.capacity === '1' ? ' space' : ' spaces') : '', t.covered === 'yes' ? 'Covered' : '', t.access === 'private' ? 'Private' : t.access === 'customers' ? 'Customers only' : '', t.maxstay ? 'Max stay ' + t.maxstay : ''].filter(Boolean).join(' · ') }
 function hireInfo(t){ return [t.network || t.operator || '', t.capacity ? t.capacity + ' docks' : '', t.bicycle_rental === 'dropoff_point' ? 'Drop-off bay' : ''].filter((v, i, a) => v && a.indexOf(v) === i).join(' · ') }
-async function openNearby(){
-  startGPS(); closeCard();
+function localNearby(at){
+  const items = [];
+  for(const f of detailFeats.values()){
+    const k = f.properties.k; if(k !== 'moto' && k !== 'hire') continue;
+    const lon = f.geometry.coordinates[0], lat = f.geometry.coordinates[1], d = dist(at, {lat, lon}); if(d > 2000) continue;
+    const [ht, hs] = k === 'hire' ? String(f.properties.t).split('|') : [];
+    items.push({kind:k, lat, lon, d, title: k === 'moto' ? 'Motorcycle bay' : ht, sub: k === 'moto' ? (f.properties.t || 'No details mapped') : hs});
+  }
+  return items.sort((a, b) => a.d - b.d);
+}
+async function openNearby(retry){
+  startGPS(); if(!retry) closeCard();
   const at = me ? {lat:me.lat, lon:me.lon} : {lat:map.getCenter().lat, lon:map.getCenter().lng};
-  renderNearby(at, nearCache && dist(nearCache.at, at) < 150 ? nearCache : null);
-  if(nearCache && dist(nearCache.at, at) < 150 && Date.now() - nearCache.t < 180000) return;
+  const fresh = nearCache && !nearCache.partial && dist(nearCache.at, at) < 150 && Date.now() - nearCache.t < 180000;
+  if(fresh) return renderNearby(at, nearCache);
+  const local = localNearby(at);
+  renderNearby(at, {at, items:local, partial:true, loading:true});
   const q = `[out:json][timeout:20];(nwr["amenity"="motorcycle_parking"](around:2000,${at.lat},${at.lon});nwr["amenity"="bicycle_rental"](around:2000,${at.lat},${at.lon}););out center tags;`;
   try{
-    const d = await getJSON('https://overpass-api.de/api/interpreter', {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+    const d = await overpass(q, 15000);
     const items = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
       const moto = t.amenity === 'motorcycle_parking';
       return {kind: moto ? 'moto' : 'hire', lat, lon, d: dist(at, {lat, lon}),
         title: moto ? (t.name || 'Motorcycle bay') : (t.name || t.network || 'Bike hire'),
         sub: moto ? (motoInfo(t) || 'No details mapped') : (hireInfo(t) || 'Bike hire')} }).filter(Boolean).sort((a, b) => a.d - b.d);
     nearCache = {at, t:Date.now(), items};
-  }catch(e){ nearCache = {at, t:0, items:[], err:true} }
+  }catch(e){ nearCache = {at, t:0, items:local, partial:true, err:true} }
   if(!$('modal').classList.contains('hide') && $('nearList')) renderNearby(at, nearCache);
 }
 function renderNearby(at, data){
-  const list = data ? data.items.filter(x => x.kind === nearTab).slice(0, 12) : null;
-  const rows = !data ? '<p style="color:var(--mut)">Finding bays near you…</p>'
-    : data.err ? '<p style="color:var(--mut)">The map data server is busy. Try again in a moment.</p>'
-    : !list.length ? `<p style="color:var(--mut)">None mapped within 2 km.</p>`
-    : list.map((x, i) => `<div class="li"><span class="dot" style="${x.kind === 'moto' ? 'background:#ffd400;border:1.5px solid #1d2a23' : 'background:#2f6fde'}"></span><div>${esc(x.title)}<small>${esc(fmtDist(x.d))} · ${Math.max(1, Math.round(x.d/1.35/60))} min walk · ${esc(x.sub)}</small></div><button class="ib" data-n="${i}" style="background:#eef3f0">Go</button></div>`).join('');
+  const list = data.items.filter(x => x.kind === nearTab).slice(0, 12);
+  const status = data.loading ? `<p style="color:var(--mut);font-size:14px;margin:0 0 4px">${list.length ? 'Showing what’s loaded nearby, getting the full list…' : 'Finding bays near you…'}</p>`
+    : data.err ? `<p style="color:var(--mut);font-size:14px;margin:0 0 4px">${list.length ? 'Showing what’s loaded nearby. ' : ''}The map servers are busy right now. <button class="ib" id="nRetry" style="background:#eef3f0;display:inline-grid">Try again</button></p>` : '';
+  const rows = status + (!list.length ? (data.loading || data.err ? '' : `<p style="color:var(--mut)">None mapped within 2 km.</p>`) : '')
+    + (!list.length ? '' : list.map((x, i) => `<div class="li"><span class="dot" style="${x.kind === 'moto' ? 'background:#ffd400;border:1.5px solid #1d2a23' : 'background:#2f6fde'}"></span><div>${esc(x.title)}<small>${esc(fmtDist(x.d))} · ${Math.max(1, Math.round(x.d/1.35/60))} min walk · ${esc(x.sub)}</small></div><button class="ib" data-n="${i}" style="background:#eef3f0">Go</button></div>`).join(''));
   modal(`<h3>Nearby</h3>
     <div class="chips" id="nTabs"><button class="chip${nearTab === 'moto' ? ' on' : ''}" data-t="moto">Motorbike bays</button><button class="chip${nearTab === 'hire' ? ' on' : ''}" data-t="hire">Cycle hire</button></div>
     <div id="nearList" style="margin-top:10px">${rows}</div>
     <p style="color:var(--mut);font-size:13px">${nearTab === 'hire' ? 'Shows docking stations and hire bays mapped on OpenStreetMap, like Santander Cycles. Live Lime and Forest bikes aren’t public, so check their apps for those.' : 'Bays mapped on OpenStreetMap within 2 km. Check the signs for times and charges.'}</p>
     <div class="row"><button class="btn" id="nClose">Close</button></div>`);
   $('nClose').onclick = closeModal;
+  if($('nRetry')) $('nRetry').onclick = () => openNearby(true);
   $('nTabs').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return; nearTab = b.dataset.t; renderNearby(at, data) };
-  if(list) $('nearList').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const x = list[+b.dataset.n]; closeModal(); showPlace({title:x.title, sub:x.sub, lat:x.lat, lon:x.lon, pc:'', num:''}, true) });
+  $('nearList').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const x = list[+b.dataset.n]; closeModal(); showPlace({title:x.title, sub:x.sub, lat:x.lat, lon:x.lon, pc:'', num:''}, true) });
 }
 $('nearBtn').onclick = openNearby;
 
