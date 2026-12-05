@@ -242,6 +242,12 @@ map.on('load', () => {
   map.addLayer({id:'d-label', type:'symbol', source:'detail', minzoom:15.5, filter:['in',['get','k'],['literal',['gate','entrance']]],
     layout:{'text-field':['get','t'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15.5,11,18,14],'text-offset':[0,1.1],'text-anchor':'top','text-optional':true},
     paint:{'text-color':['match',['get','k'],'gate','#b91c1c','#0b6b36'],...halo}});
+  const PC = ['match',['get','pt'],'wc','#0e7490','water','#0284c7','play','#16a34a','#65a30d'];
+  map.addLayer({id:'d-pam', type:'circle', source:'detail', minzoom:14.5, filter:['==',['get','k'],'pam'],
+    paint:{'circle-radius':['interpolate',['linear'],['zoom'],14.5,4,17,7,19,10],'circle-color':'#fff','circle-stroke-color':PC,'circle-stroke-width':['interpolate',['linear'],['zoom'],14.5,2,18,3.5]}});
+  map.addLayer({id:'d-pam-l', type:'symbol', source:'detail', minzoom:15.6, filter:['==',['get','k'],'pam'],
+    layout:{'text-field':['get','t'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15.6,10.5,18,13],'text-offset':[0,1.1],'text-anchor':'top','text-optional':true,'text-max-width':8},
+    paint:{'text-color':PC,'text-halo-color':'#fff','text-halo-width':1.8}});
   map.addLayer({id:'d-moto', type:'circle', source:'detail', minzoom:13.8, filter:['==',['get','k'],'moto'],
     paint:{'circle-radius':['interpolate',['linear'],['zoom'],15.5,7,19,11],'circle-color':'#ffd400','circle-stroke-color':'#1d2a23','circle-stroke-width':1.5}});
   map.addLayer({id:'d-moto-m', type:'symbol', source:'detail', minzoom:13.8, filter:['==',['get','k'],'moto'],
@@ -329,6 +335,10 @@ function restyle(src, F, FB){
       'fill-extrusion-opacity':['interpolate',['linear'],['zoom'],13.5,0,14.5,0.92]}}, firstRoad);
   map.addSource('dem3d', {type:'raster-dem', tiles:[DEM], encoding:'terrarium', tileSize:256, maxzoom:15});
   // park names
+  map.addLayer({id:'park-pitch', type:'line', source:src, 'source-layer':'landuse', minzoom:15, filter:['in',['get','class'],['literal',['pitch','playground','track']]],
+    paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],15,0.8,18,2],'line-opacity':0.9}}, firstRoad);
+  map.addLayer({id:'park-edge', type:'line', source:src, 'source-layer':'park', minzoom:13,
+    paint:{'line-color':'#8fcf80','line-width':['interpolate',['linear'],['zoom'],13,0.8,17,2],'line-opacity':0.9}}, firstRoad);
   map.addLayer({id:'park-names', type:'symbol', source:src, 'source-layer':'park', minzoom:13, filter:['has','name'],
     layout:{'text-field':['get','name'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],13.5,11,17,14],'text-max-width':8},
     paint:{'text-color':'#2f7a3a','text-halo-color':'#fff','text-halo-width':1.6}});
@@ -364,6 +374,9 @@ way["barrier"~"^(gate|lift_gate)$"](${bb});
 node["entrance"](${bb});
 way["building"]["name"](${bb});
 way["leisure"="park"]["opening_hours"](${bb});
+node["amenity"~"^(toilets|drinking_water)$"](${bb});
+nwr["leisure"="playground"](${bb});
+way["leisure"="pitch"]["sport"](${bb});
 nwr["amenity"="motorcycle_parking"](${bb});
 );out center tags;`;
   detailBusy = true;
@@ -378,10 +391,15 @@ nwr["amenity"="motorcycle_parking"](${bb});
       else if(t.barrier === 'bollard' || t.barrier === 'block'){ k='bollard' }
       else if(t.barrier){ k='gate'; label = t.barrier==='kissing_gate'?'Kissing gate':t.barrier==='cycle_barrier'?'Cycle barrier':t.barrier.includes('turnstile')?'Turnstile':'Gate';
         if(t.locked==='yes') label += ' (locked)'; else if(t.access==='private') label += ' (private)'; else if(t.access==='no') label += ' (no access)' }
+      else if(t.amenity === 'toilets'){ k='pam'; label = (t.fee === 'yes' ? 'Toilets (paid)' : 'Toilets') + (t.wheelchair === 'yes' ? ' ♿' : ''); el.pt = 'wc' }
+      else if(t.amenity === 'drinking_water'){ k='pam'; label = 'Drinking water'; el.pt = 'water' }
+      else if(t.leisure === 'playground'){ k='pam'; label = t.name || 'Playground'; el.pt = 'play' }
+      else if(t.leisure === 'pitch'){ k='pam'; const sp = String(t.sport).split(';')[0]; const SP = {soccer:'Football', tennis:'Tennis', basketball:'Basketball', cricket:'Cricket', rugby_union:'Rugby', rugby_league:'Rugby', multi:'Multi-sport', netball:'Netball', bowls:'Bowls', table_tennis:'Table tennis', skateboard:'Skate park', athletics:'Running track', baseball:'Baseball', volleyball:'Volleyball', fitness:'Outdoor gym'};
+        label = (SP[sp] || sp.replace(/_/g,' ').replace(/^./, c => c.toUpperCase())) + (['skateboard','athletics','fitness'].includes(sp) ? '' : ['tennis','basketball','netball','volleyball'].includes(sp) ? ' court' : ' pitch'); el.pt = 'pitch' }
       else if(t.leisure === 'park' && t.opening_hours){ k='phours'; label = (t.name ? t.name+'\n' : '') + 'Open ' + t.opening_hours.replace(/sunset|dusk/gi,'dusk').slice(0,60) }
       else if(t.building && t.name){ k='bname'; label = t.name }
       if(!k) continue;
-      detailFeats.set(el.type+el.id, {type:'Feature', geometry:{type:'Point', coordinates:[lon,lat]}, properties:{k, t:label, lat, lon}});
+      detailFeats.set(el.type+el.id, {type:'Feature', geometry:{type:'Point', coordinates:[lon,lat]}, properties:{k, t:label, lat, lon, pt: el.pt || ''}});
     }
     fetched.push(box);
     map.getSource('detail')?.setData({type:'FeatureCollection', features:[...detailFeats.values()]});
@@ -611,15 +629,21 @@ $('menuBtn').onclick = () => {
   const favList = favs.length ? favs.slice().sort((a,b) => CATS.indexOf(a.cat)-CATS.indexOf(b.cat)).map(f => `<div class="li"><span class="dot"></span><div>${esc(f.name)}<small>${esc(f.cat)}</small></div><button class="ib" data-go="${f.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No saved spots yet. Press and hold the map, or tap the pin button, to save one.</p>';
   const noteList = notes.length ? notes.map(n => `<div class="li"><span class="dot" style="background:#e0b400"></span><div>${esc(n.label)}<small>${esc(n.text.slice(0,60))}</small></div><button class="ib" data-go="${n.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No notes yet.</p>';
   const shapeList = kind => { const L = shapes.filter(x => x.kind === kind); return L.length ? L.map(x => `<div class="li"><span class="dot" style="background:${x.mode==='walk'?'#8b5cf6':'#ff4fa3'}"></span><div>${esc(x.name)}<small>${x.mode==='walk'?'Walk':'Bike'} · ${esc(fmtDist(x.dist))}${kind==='route' ? ' · '+mins(x)+' min' : ' around'}</small></div><button class="ib" data-shape="${x.id}">Open</button></div>`).join('') : `<p style="color:var(--mut)">None yet.</p>` };
-  modal(`<div class="row" style="margin-top:0"><button class="btn p" id="dRoute">Draw a route</button><button class="btn p" id="dArea">Draw an area</button></div>
+  modal(`<div class="row" style="margin-top:0"><button class="btn${keepAwake ? ' p' : ''}" id="awakeBtn">Keep screen on: ${keepAwake ? 'On' : 'Off'}</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn p" id="dRoute">Draw a route</button><button class="btn p" id="dArea">Draw an area</button></div>
     <h3 style="margin-top:20px">My routes</h3>${shapeList('route')}<h3 style="margin-top:20px">My areas</h3>${shapeList('area')}
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
-    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red</b> gates · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#12A150">door badges</b> the entrance for your destination (dashed = best guess) · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#0e7490">teal rings</b> toilets · <b style="color:#0284c7">blue rings</b> drinking water · <b style="color:#16a34a">green rings</b> playgrounds · <b style="color:#65a30d">olive rings</b> sports pitches · <b style="color:#e02424">red</b> gates · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#12A150">door badges</b> the entrance for your destination (dashed = best guess) · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal;
   $('dRoute').onclick = () => pickMode('route');
+  $('awakeBtn').onclick = async () => {
+    keepAwake = !keepAwake; S.set('awake', keepAwake);
+    if(keepAwake){ await wakeOn(); toast(navigator.wakeLock ? 'Screen will stay on while Artemis is open' : 'Your iPhone needs an iOS update for this') } else if(!nav){ wakeOff(); toast('Screen will sleep as normal') }
+    $('awakeBtn').textContent = 'Keep screen on: ' + (keepAwake ? 'On' : 'Off'); $('awakeBtn').classList.toggle('p', keepAwake);
+  };
   $('dArea').onclick = () => pickMode('area');
   $('mbox').querySelectorAll('[data-shape]').forEach(b => b.onclick = () => { closeModal(); openShape(b.dataset.shape) });
   $('mbox').querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
@@ -746,7 +770,11 @@ async function startNav(mode, via, fromHere=true){
 }
 $('goWalk').onclick = () => startNav('walk');
 $('goBike').onclick = () => startNav('bike');
-document.addEventListener('visibilitychange', async () => { if(nav && document.visibilityState === 'visible'){ try{ wake = await navigator.wakeLock?.request('screen') }catch(e){} } });
+let keepAwake = S.get('awake', false);
+async function wakeOn(){ try{ if(!wake || wake.released) wake = await navigator.wakeLock?.request('screen') }catch(e){} }
+function wakeOff(){ try{ wake?.release() }catch(e){} wake = null }
+document.addEventListener('visibilitychange', () => { if((nav || keepAwake) && document.visibilityState === 'visible') wakeOn() });
+if(keepAwake) document.addEventListener('click', function once(){ wakeOn(); document.removeEventListener('click', once) });
 
 function distToLine(p, coords){
   let best = Infinity; const k = Math.cos(p.lat*Math.PI/180)*111320, K = 110540;
@@ -793,7 +821,7 @@ async function navTick(){
   } else nav.off = 0;
 }
 function endNav(){
-  const wasShape = nav && nav.via; nav = null; if(wasShape){ dest = null; destMarker?.remove() } try{ wake?.release() }catch(e){} wake = null; speechSynthesis?.cancel();
+  const wasShape = nav && nav.via; nav = null; if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
   map.getSource('route')?.setData({type:'FeatureCollection', features:[]});
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
   headingUp = false; $('compBtn').classList.remove('on'); map.rotateTo(0, {duration:400});
