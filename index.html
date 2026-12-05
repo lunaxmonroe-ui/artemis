@@ -206,7 +206,8 @@ const map = new maplibregl.Map({
 });
 map.touchPitch && map.touchPitch.disable();
 
-map.on('load', () => {
+map.on('load', async () => {
+  await loadIcons();
   const src = Object.keys(map.getStyle().sources).find(k => map.getStyle().sources[k].type === 'vector') || 'openmaptiles'; VSRC = src;
   const firstSym = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
   const F = ['Noto Sans Regular'], FB = ['Noto Sans Bold'];
@@ -235,12 +236,12 @@ map.on('load', () => {
   map.addLayer({id:'a-housenum', type:'symbol', source:src, 'source-layer':'housenumber', minzoom:14.2,
     layout:{'text-field':['get','housenumber'],'text-font':F,'text-size':['interpolate',['linear'],['zoom'],14,9.5,16,11,17,12.5,19,16],'text-padding':1},
     paint:{'text-color':'#2b3530',...halo}});
-  map.addLayer({id:'a-bike', type:'circle', source:src, 'source-layer':'poi', minzoom:14,
+  map.addLayer({id:'a-bike', type:'symbol', source:src, 'source-layer':'poi', minzoom:14,
     filter:['in',['get','subclass'],['literal',['bicycle_parking','bicycle_rental']]],
-    paint:{'circle-radius':6,'circle-color':'#2f6fde','circle-stroke-color':'#fff','circle-stroke-width':2}});
+    layout:{'icon-image':['match',['get','subclass'],'bicycle_rental','i-hire','i-bikepark'],'icon-size':['interpolate',['linear'],['zoom'],13,0.55,16,0.8,19,1.05],'icon-allow-overlap':true}});
   map.addLayer({id:'a-bike-l', type:'symbol', source:src, 'source-layer':'poi', minzoom:15.5,
     filter:['in',['get','subclass'],['literal',['bicycle_parking','bicycle_rental']]],
-    layout:{'text-field':'Bikes','text-font':F,'text-size':11,'text-offset':[0,1.2],'text-anchor':'top'},
+    layout:{'text-field':['match',['get','subclass'],'bicycle_rental','Bike hire','Bike parking'],'text-font':F,'text-size':11,'text-offset':[0,1.5],'text-anchor':'top','text-optional':true},
     paint:{'text-color':'#2f6fde',...halo}});
   map.addLayer({id:'a-poi', type:'symbol', source:src, 'source-layer':'poi', minzoom:14,
     filter:['all',['has','name'],['!=',['get','class'],'railway'],['!',['in',['get','subclass'],['literal',['bicycle_parking','bicycle_rental']]]]],
@@ -249,26 +250,23 @@ map.on('load', () => {
 
   // extra detail from OpenStreetMap: gates, bollards, entrances, block names
   map.addSource('detail', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
-  map.addLayer({id:'d-bollard', type:'circle', source:'detail', minzoom:14.5, filter:['==',['get','k'],'bollard'],
-    paint:{'circle-radius':['interpolate',['linear'],['zoom'],16,2,19,4.5],'circle-color':'#3b3f3d','circle-stroke-color':'#fff','circle-stroke-width':1}});
-  map.addLayer({id:'d-gate', type:'circle', source:'detail', minzoom:13.8, filter:['==',['get','k'],'gate'],
-    paint:{'circle-radius':['interpolate',['linear'],['zoom'],16,4,19,8],'circle-color':'#e02424','circle-stroke-color':'#fff','circle-stroke-width':2}});
-  map.addLayer({id:'d-ent', type:'circle', source:'detail', minzoom:14.5, filter:['==',['get','k'],'entrance'],
-    paint:{'circle-radius':['interpolate',['linear'],['zoom'],14.5,4.5,17,8,19,12],'circle-color':'#12A150','circle-stroke-color':'#fff','circle-stroke-width':3}});
+  map.addLayer({id:'d-bollard', type:'symbol', source:'detail', minzoom:14.5, filter:['==',['get','k'],'bollard'],
+    layout:{'icon-image':'i-bollard','icon-size':['interpolate',['linear'],['zoom'],14.5,0.4,17,0.6,19,0.85],'icon-allow-overlap':true}});
+  map.addLayer({id:'d-gate', type:'symbol', source:'detail', minzoom:13.8, filter:['==',['get','k'],'gate'],
+    layout:{'icon-image':'i-gate','icon-size':['interpolate',['linear'],['zoom'],13,0.55,16,0.8,19,1.05],'icon-allow-overlap':true}});
+  map.addLayer({id:'d-ent', type:'symbol', source:'detail', minzoom:14.5, filter:['==',['get','k'],'entrance'],
+    layout:{'icon-image':'i-door','icon-size':['interpolate',['linear'],['zoom'],13,0.55,16,0.8,19,1.05],'icon-allow-overlap':true}});
   map.addLayer({id:'d-label', type:'symbol', source:'detail', minzoom:15.5, filter:['in',['get','k'],['literal',['gate','entrance']]],
-    layout:{'text-field':['get','t'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15.5,11,18,14],'text-offset':[0,1.1],'text-anchor':'top','text-optional':true},
+    layout:{'text-field':['get','t'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15.5,11,18,14],'text-offset':[0,1.5],'text-anchor':'top','text-optional':true},
     paint:{'text-color':['match',['get','k'],'gate','#b91c1c','#0b6b36'],...halo}});
   const PC = ['match',['get','pt'],'wc','#0e7490','water','#0284c7','play','#16a34a','#65a30d'];
-  map.addLayer({id:'d-pam', type:'circle', source:'detail', minzoom:14.5, filter:['==',['get','k'],'pam'],
-    paint:{'circle-radius':['interpolate',['linear'],['zoom'],14.5,4,17,7,19,10],'circle-color':'#fff','circle-stroke-color':PC,'circle-stroke-width':['interpolate',['linear'],['zoom'],14.5,2,18,3.5]}});
+  map.addLayer({id:'d-pam', type:'symbol', source:'detail', minzoom:14.5, filter:['==',['get','k'],'pam'],
+    layout:{'icon-image':['match',['get','pt'],'wc','i-wc','water','i-water','play','i-play','i-pitch'],'icon-size':['interpolate',['linear'],['zoom'],13,0.55,16,0.8,19,1.05],'icon-allow-overlap':true}});
   map.addLayer({id:'d-pam-l', type:'symbol', source:'detail', minzoom:15.6, filter:['==',['get','k'],'pam'],
-    layout:{'text-field':['get','t'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15.6,10.5,18,13],'text-offset':[0,1.1],'text-anchor':'top','text-optional':true,'text-max-width':8},
+    layout:{'text-field':['get','t'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15.6,10.5,18,13],'text-offset':[0,1.5],'text-anchor':'top','text-optional':true,'text-max-width':8},
     paint:{'text-color':PC,'text-halo-color':'#fff','text-halo-width':1.8}});
-  map.addLayer({id:'d-moto', type:'circle', source:'detail', minzoom:13.8, filter:['==',['get','k'],'moto'],
-    paint:{'circle-radius':['interpolate',['linear'],['zoom'],15.5,7,19,11],'circle-color':'#ffd400','circle-stroke-color':'#1d2a23','circle-stroke-width':1.5}});
-  map.addLayer({id:'d-moto-m', type:'symbol', source:'detail', minzoom:13.8, filter:['==',['get','k'],'moto'],
-    layout:{'text-field':'M','text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15.5,9,19,14],'text-allow-overlap':true,'text-ignore-placement':true},
-    paint:{'text-color':'#1d2a23'}});
+  map.addLayer({id:'d-moto', type:'symbol', source:'detail', minzoom:13.8, filter:['==',['get','k'],'moto'],
+    layout:{'icon-image':'i-moto','icon-size':['interpolate',['linear'],['zoom'],13,0.55,16,0.8,19,1.05],'icon-allow-overlap':true}});
   map.addLayer({id:'d-phours', type:'symbol', source:'detail', minzoom:13.8, filter:['==',['get','k'],'phours'],
     layout:{'text-field':['get','t'],'text-font':F,'text-size':12,'text-max-width':12,'text-offset':[0,2.2],'text-anchor':'top'},
     paint:{'text-color':'#2f7a3a','text-halo-color':'#fff','text-halo-width':1.8}});
@@ -278,17 +276,48 @@ map.on('load', () => {
 
   // your notes and favourite spots
   map.addSource('mine', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
-  map.addLayer({id:'m-note', type:'circle', source:'mine', filter:['==',['get','k'],'note'],
-    paint:{'circle-radius':7,'circle-color':'#e0b400','circle-stroke-color':'#fff','circle-stroke-width':2}});
-  map.addLayer({id:'m-fav', type:'circle', source:'mine', filter:['==',['get','k'],'fav'],
-    paint:{'circle-radius':9,'circle-color':'#12A150','circle-stroke-color':'#fff','circle-stroke-width':3}});
+  map.addLayer({id:'m-note', type:'symbol', source:'mine', filter:['==',['get','k'],'note'],
+    layout:{'icon-image':'i-note','icon-size':['interpolate',['linear'],['zoom'],12,0.6,17,0.95],'icon-allow-overlap':true}});
+  map.addLayer({id:'m-fav', type:'symbol', source:'mine', filter:['==',['get','k'],'fav'],
+    layout:{'icon-image':'i-star','icon-size':['interpolate',['linear'],['zoom'],12,0.65,17,1],'icon-allow-overlap':true}});
   map.addLayer({id:'m-fav-l', type:'symbol', source:'mine', minzoom:13, filter:['==',['get','k'],'fav'],
-    layout:{'text-field':['get','t'],'text-font':FB,'text-size':13,'text-offset':[0,1.3],'text-anchor':'top'},
+    layout:{'text-field':['get','t'],'text-font':FB,'text-size':13,'text-offset':[0,1.6],'text-anchor':'top'},
     paint:{'text-color':'#0b6b36',...halo}});
   drawMine();
   loadDetail();
   initDrawLayers();
+  if(S.get('3d', false)) set3d(true, true);
 });
+
+/* ---------- map icons (drawn here, no downloads) ---------- */
+function badge(bg, inner, shape='circle', ring='#fff'){
+  const b = shape === 'square' ? `<rect x="4" y="4" width="40" height="40" rx="11" fill="${bg}" stroke="${ring}" stroke-width="3.5"/>` : `<circle cx="24" cy="24" r="20" fill="${bg}" stroke="${ring}" stroke-width="3.5"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><g filter="url(#s)">${b}</g><defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.2" flood-opacity=".35"/></filter></defs><g transform="translate(12 12)" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+}
+const BIKE = '<circle cx="5.5" cy="16" r="3.6"/><circle cx="18.5" cy="16" r="3.6"/><path d="M5.5 16l4-8h6l3 8M9.5 8l3.5 8M15 5h2.5"/>';
+const TXT = (t, sz, col='#fff') => `<text x="12" y="${12 + sz*0.36}" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="${sz}" fill="${col}" stroke="none">${t}</text>`;
+const ICONS = {
+  'i-gate': badge('#e02424', '<path d="M4 4v16M20 4v16M4 8h16M4 16h16M9 8v8M15 8v8"/>', 'square'),
+  'i-bollard': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect x="17" y="8" width="14" height="32" rx="7" fill="#2f3532" stroke="#fff" stroke-width="3"/><rect x="17" y="15" width="14" height="4" fill="#f2c200"/></svg>`,
+  'i-door': badge('#12A150', '<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.5" cy="12.5" r="1.3" fill="#fff" stroke="none"/>', 'square'),
+  'i-bikepark': badge('#2f6fde', TXT('P', 13) + '<g transform="translate(5 13) scale(.58)">' + BIKE + '</g>', 'square'),
+  'i-hire': badge('#1e3a8a', BIKE),
+  'i-moto': badge('#ffd400', TXT('M', 17, '#1d2a23'), 'circle', '#1d2a23'),
+  'i-wc': badge('#0e7490', TXT('WC', 11), 'square'),
+  'i-water': badge('#0284c7', '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z" fill="#fff" stroke="none"/>'),
+  'i-play': badge('#16a34a', '<path d="M3 5h18M6 5l-2.5 16M18 5l2.5 16M10 5v8M14 5v8M8.5 13h7"/>'),
+  'i-pitch': badge('#65a30d', '<circle cx="12" cy="12" r="8"/><path d="M12 8.5l3 2.2-1.1 3.6h-3.8L9 10.7z" fill="#fff"/>'),
+  'i-tube': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><circle cx="24" cy="24" r="13" fill="#fff" stroke="#dc241f" stroke-width="7"/><rect x="4" y="20" width="40" height="8" fill="#10316b" stroke="#fff" stroke-width="1.5"/></svg>`,
+  'i-over': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><circle cx="24" cy="24" r="13" fill="#fff" stroke="#ee7c0e" stroke-width="7"/><rect x="4" y="20" width="40" height="8" fill="#10316b" stroke="#fff" stroke-width="1.5"/></svg>`,
+  'i-star': badge('#12A150', '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="#fff"/>'),
+  'i-note': badge('#e0b400', '<path d="M5 4h14v12l-4 4H5z"/><path d="M8 9h8M8 13h5"/>', 'square')
+};
+async function loadIcons(){
+  await Promise.all(Object.entries(ICONS).map(([name, svg]) => new Promise(ok => {
+    const img = new Image(); img.onload = () => { try{ if(!map.hasImage(name)) map.addImage(name, img, {pixelRatio:2}) }catch(e){} ok() }; img.onerror = () => ok();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  })));
+}
 
 /* ---------- Lime × Organic Maps look ---------- */
 function restyle(src, F, FB){
@@ -360,10 +389,10 @@ function restyle(src, F, FB){
     paint:{'text-color':'#2f7a3a','text-halo-color':'#fff','text-halo-width':1.6}});
   // Tube and Overground stations
   const stn = ['all',['==',['get','class'],'railway'],['in',['get','subclass'],['literal',['station','subway','halt']]]];
-  map.addLayer({id:'stn-dot', type:'circle', source:src, 'source-layer':'poi', minzoom:12, filter:stn,
-    paint:{'circle-radius':['interpolate',['linear'],['zoom'],12,4,17,8],'circle-color':'#fff','circle-stroke-color':['match',['get','subclass'],'subway','#dc241f','#ee7c0e'],'circle-stroke-width':['interpolate',['linear'],['zoom'],12,2,17,3.5]}});
+  map.addLayer({id:'stn-dot', type:'symbol', source:src, 'source-layer':'poi', minzoom:12, filter:stn,
+    layout:{'icon-image':['match',['get','subclass'],'subway','i-tube','i-over'],'icon-size':['interpolate',['linear'],['zoom'],12,0.55,17,0.95],'icon-allow-overlap':true}});
   map.addLayer({id:'stn-name', type:'symbol', source:src, 'source-layer':'poi', minzoom:13, filter:stn,
-    layout:{'text-field':['get','name'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],13,11,17,14],'text-offset':[0,1.1],'text-anchor':'top','text-max-width':8},
+    layout:{'text-field':['get','name'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],13,11,17,14],'text-offset':[0,1.5],'text-anchor':'top','text-max-width':8},
     paint:{'text-color':'#10316b','text-halo-color':'#fff','text-halo-width':1.8}});
 }
 
@@ -652,7 +681,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
-    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#0e7490">teal rings</b> toilets · <b style="color:#0284c7">blue rings</b> drinking water · <b style="color:#16a34a">green rings</b> playgrounds · <b style="color:#65a30d">olive rings</b> sports pitches · <b style="color:#e02424">red</b> gates · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#12A150">door badges</b> the entrance for your destination (dashed = best guess) · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#12A150">green door</b> entrances (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#12A150">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#e6007e">hot pink</b> directions · <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal;
   $('dRoute').onclick = () => pickMode('route');
@@ -1047,7 +1076,7 @@ function set3d(on, quick){
   else { map.touchPitch.disable(); map.easeTo({pitch:0, duration: quick ? 0 : 700}) }
 }
 $('d3Btn').onclick = () => set3d(!is3d);
-map.on('load', () => { if(S.get('3d', false)) set3d(true, true) });
+
 
 /* ---------- draw your own routes and areas ---------- */
 let shapes = S.get('shapes', []), draw = null, drawMarkers = [], snapT, snapSeq = 0, shown = null, ptTapT = 0;
