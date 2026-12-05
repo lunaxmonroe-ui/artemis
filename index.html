@@ -608,7 +608,7 @@ async function flatMatch(v){
 }
 
 // Handles pasted Uber addresses like "Flat 3, 12 Holloway Road, London N7 8AB"
-const normAddr = s => String(s || '').toLowerCase().replace(/\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/g, '').replace(/\b(flat|apartment|apt|unit|london|uk|united kingdom)\b/g, '').replace(/[^a-z0-9]/g, '');
+const normAddr = s => String(s || '').toLowerCase().replace(/\b(?:flat|apartment|apt|unit)\s*([a-z0-9]{1,3})\b[\s,]+(\d+)\b/g, '$2$1').replace(/\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/g, '').replace(/\b(flat|apartment|apt|unit|london|uk|united kingdom)\b/g, '').replace(/[^a-z0-9]/g, '');
 function mySpot(text){
   const k = normAddr(text); if(k.length < 5) return null;
   return favs.find(f => { const n = normAddr(f.name); return n.length >= 5 && (k.startsWith(n) || n.startsWith(k) || k.includes(n)) }) || null;
