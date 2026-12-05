@@ -86,7 +86,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div class="top" id="top">
   <div class="bar">
     <input id="q" type="search" placeholder="Address, postcode or paste from Uber" autocomplete="off" enterkeyhint="search">
+    <button class="ib" id="scanBtn" aria-label="Scan a screenshot">Scan</button>
     <button class="ib" id="pasteBtn" aria-label="Paste address">Paste</button>
+    <input type="file" id="scanFile" accept="image/*" class="hide">
     <button class="ib" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </div>
   <div id="sug" class="hide"></div>
@@ -107,6 +109,11 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <button id="noteBtn" class="hide"></button>
   <div class="sub" id="cSub"></div>
   <div id="cDoor" class="hide"></div>
+  <div id="autoBar" class="hide" style="margin-top:12px;background:#fde7f2;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <b id="autoTxt" style="flex:1;color:#c2006b;min-width:150px"></b>
+    <button class="ib" id="autoSwap" style="background:#fff">Walk instead</button>
+    <button class="ib" id="autoCancel" style="background:#fff">Cancel</button>
+  </div>
   <div class="note hide" id="cNote"></div>
   <div class="row">
     <button class="btn p" id="goWalk">Walk here</button>
@@ -581,19 +588,63 @@ async function smartSearch(raw){
     try{
       const fs = await photon(q);
       const best = fs.find(f => (!pc || postcodeOf(f.properties.postcode) === pc || !f.properties.postcode) && (!num || String(f.properties.housenumber||'').toLowerCase() === num.toLowerCase())) || (num ? null : fs[0]);
-      if(best){ const L = photonLabel(best.properties); return showPlace({title:L.title, sub: sub || L.sub, lat:best.geometry.coordinates[1], lon:best.geometry.coordinates[0], pc: pc || best.properties.postcode || '', num: num || best.properties.housenumber || '', street: best.properties.street || (streetM ? streetM[2] : '')}, true) }
+      if(best){ const L = photonLabel(best.properties); { showPlace({title:L.title, sub: sub || L.sub, lat:best.geometry.coordinates[1], lon:best.geometry.coordinates[0], pc: pc || best.properties.postcode || '', num: num || best.properties.housenumber || '', street: best.properties.street || (streetM ? streetM[2] : '')}, true); return true } }
     }catch(e){}
   }
   if(pc){
     try{ const d = await getJSON('https://api.postcodes.io/postcodes/'+encodeURIComponent(pc.replace(/\s/g,'')));
-      return showPlace({title: streetM ? `${num} ${streetM[2]}` : pc, sub: (sub ? sub+' · ' : '')+'Postcode centre only, check numbers', lat:d.result.latitude, lon:d.result.longitude, pc, num, street: streetM ? streetM[2] : ''}, true) }catch(e){}
+      { showPlace({title: streetM ? `${num} ${streetM[2]}` : pc, sub: (sub ? sub+' · ' : '')+'Postcode centre only, check numbers', lat:d.result.latitude, lon:d.result.longitude, pc, num, street: streetM ? streetM[2] : ''}, true); return true } }catch(e){}
   }
   toast("Couldn't find that address. Try the postcode on its own.");
+  return false;
 }
 $('pasteBtn').onclick = async () => {
-  try{ const t = await navigator.clipboard.readText(); if(!t) throw 0; $('q').value = t.replace(/\s+/g,' ').trim(); smartSearch(t) }
+  try{ const t = await navigator.clipboard.readText(); if(!t) throw 0; $('q').value = t.replace(/\s+/g,' ').trim(); if(await smartSearch(t)) autoStart() }
   catch(e){ $('q').focus(); toast('Press and hold in the search box, then tap Paste') }
 };
+
+/* ---------- Scan a screenshot (reads the address with on-phone text recognition) ---------- */
+let ocrWorker = null;
+async function getOCR(){
+  if(ocrWorker) return ocrWorker;
+  if(!window.Tesseract){ await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc) }) }
+  ocrWorker = await Tesseract.createWorker('eng');
+  return ocrWorker;
+}
+function addressFromText(text){
+  const lines = text.split(/\n+/).map(l => l.replace(/[|•·]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const pcRe = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
+  const streetRe = /\b\d+[A-Z]?\s*,?\s+[A-Za-z'.\- ]+?\b(Road|Rd|Street|St|Lane|Ln|Avenue|Ave|Close|Grove|Gardens|Gdns|Way|Place|Terrace|Crescent|Square|Hill|Park|Rise|Mews|Walk|Court|Row|Drive|Green|Parade|Yard|Vale|View|Approach)\b/i;
+  const i = lines.findIndex(l => pcRe.test(l));
+  if(i >= 0){ const parts = [lines[i]]; for(let k = i-1; k >= Math.max(0, i-2); k--){ if(/\d|flat|house|court|block/i.test(lines[k]) && lines[k].length < 70) parts.unshift(lines[k]); else break } return parts.join(', ') }
+  const j = lines.findIndex(l => streetRe.test(l));
+  return j >= 0 ? lines[j] : '';
+}
+$('scanBtn').onclick = () => { $('scanFile').value = ''; $('scanFile').click() };
+$('scanFile').onchange = async () => {
+  const f = $('scanFile').files[0]; if(!f) return;
+  toast(ocrWorker ? 'Reading the address…' : 'Getting the text reader ready (first time only)…', 6000);
+  try{
+    const w = await getOCR(); toast('Reading the address…', 4000);
+    const { data } = await w.recognize(f);
+    const addr = addressFromText(data.text || '');
+    if(!addr){ toast("Couldn't spot an address in that screenshot. Make sure the address is on screen.", 4000); return }
+    $('q').value = addr;
+    if(await smartSearch(addr)) autoStart();
+  }catch(e){ toast("Couldn't read that screenshot. Try again.") }
+};
+
+/* after Scan or Paste: start directions after a short countdown */
+let autoT = null, autoMode = S.get('autoMode', 'bike');
+function autoStop(){ clearInterval(autoT); autoT = null; $('autoBar').classList.add('hide') }
+function autoStart(){
+  autoStop(); let n = 3;
+  const paint = () => { $('autoTxt').textContent = `Starting ${autoMode === 'walk' ? 'walking' : 'cycling'} route in ${n}…`; $('autoSwap').textContent = autoMode === 'walk' ? 'Cycle instead' : 'Walk instead' };
+  paint(); $('autoBar').classList.remove('hide');
+  autoT = setInterval(() => { n--; if(n <= 0){ autoStop(); if(dest) startNav(autoMode) } else paint() }, 1000);
+}
+$('autoSwap').onclick = () => { autoMode = autoMode === 'walk' ? 'bike' : 'walk'; S.set('autoMode', autoMode); autoStart() };
+$('autoCancel').onclick = autoStop;
 
 /* ---------- place card ---------- */
 let dest = null, destMarker = null;
@@ -672,7 +723,7 @@ function updateDoor(p){
   $('goApple').href = `https://maps.apple.com/?daddr=${door.lat},${door.lon}&q=${encodeURIComponent(p.title)}`;
 }
 $('doorBtn').onclick = () => { if(!dest) return; markingDoor = true; toast('Now tap the door on the map', 4000) };
-function closeCard(){ markingDoor = false; if(!nav) doorMarker?.remove(); $('card').classList.add('hide'); $('fabs').style.bottom = ''; if(!nav && destMarker) destMarker.remove(); if(!nav) dest = null }
+function closeCard(){ autoStop(); markingDoor = false; if(!nav) doorMarker?.remove(); $('card').classList.add('hide'); $('fabs').style.bottom = ''; if(!nav && destMarker) destMarker.remove(); if(!nav) dest = null }
 $('cardX').onclick = closeCard;
 
 async function reverse(lat, lon){
