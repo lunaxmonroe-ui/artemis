@@ -254,6 +254,9 @@ map.on('load', async () => {
     layout:{'icon-image':'i-bollard','icon-size':['interpolate',['linear'],['zoom'],14.5,0.4,17,0.6,19,0.85],'icon-allow-overlap':true}});
   map.addLayer({id:'d-gate', type:'symbol', source:'detail', minzoom:13.8, filter:['==',['get','k'],'gate'],
     layout:{'icon-image':'i-gate','icon-size':['interpolate',['linear'],['zoom'],13,0.55,16,0.8,19,1.05],'icon-allow-overlap':true}});
+  map.addSource('gdoors', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addLayer({id:'g-door', type:'symbol', source:'gdoors', minzoom:16.8,
+    layout:{'icon-image':'i-door-guess','icon-size':['interpolate',['linear'],['zoom'],16.8,0.42,18,0.58,19.5,0.8],'icon-padding':1}});
   map.addLayer({id:'d-ent', type:'symbol', source:'detail', minzoom:14.5, filter:['==',['get','k'],'entrance'],
     layout:{'icon-image':'i-door','icon-size':['interpolate',['linear'],['zoom'],13,0.55,16,0.8,19,1.05],'icon-allow-overlap':true}});
   map.addLayer({id:'d-label', type:'symbol', source:'detail', minzoom:15.5, filter:['in',['get','k'],['literal',['gate','entrance']]],
@@ -299,6 +302,7 @@ const TXT = (t, sz, col='#fff') => `<text x="12" y="${12 + sz*0.36}" text-anchor
 const ICONS = {
   'i-gate': badge('#e02424', '<path d="M4 4v16M20 4v16M4 8h16M4 16h16M9 8v8M15 8v8"/>', 'square'),
   'i-bollard': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect x="17" y="8" width="14" height="32" rx="7" fill="#2f3532" stroke="#fff" stroke-width="3"/><rect x="17" y="15" width="14" height="4" fill="#f2c200"/></svg>`,
+  'i-door-guess': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="10" fill="#fff" stroke="#12A150" stroke-width="3.5" stroke-dasharray="6 4"/><g transform="translate(12 12)" fill="none" stroke="#12A150" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.5" cy="12.5" r="1.3" fill="#12A150" stroke="none"/></g></svg>`,
   'i-door': badge('#12A150', '<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.5" cy="12.5" r="1.3" fill="#fff" stroke="none"/>', 'square'),
   'i-bikepark': badge('#2f6fde', TXT('P', 13) + '<g transform="translate(5 13) scale(.58)">' + BIKE + '</g>', 'square'),
   'i-hire': badge('#1e3a8a', BIKE),
@@ -449,10 +453,68 @@ nwr["amenity"="motorcycle_parking"](${bb});
     fetched.push(box);
     map.getSource('detail')?.setData({type:'FeatureCollection', features:[...detailFeats.values()]});
     if(dest && !nav && dest.door?.kind !== 'mine') updateDoor(dest);
+    clearTimeout(guessT); guessT = setTimeout(guessAllDoors, 200);
   }catch(err){ /* busy server: try again on next move */ }
   detailBusy = false;
 }
-let detailT; map.on('moveend', () => { clearTimeout(detailT); detailT = setTimeout(loadDetail, 700) });
+let detailT; map.on('moveend', () => { clearTimeout(detailT); detailT = setTimeout(loadDetail, 700); clearTimeout(guessT); guessT = setTimeout(guessAllDoors, 450) });
+
+/* likely entrances for every building with no mapped one: the side facing the nearest street */
+let guessT;
+function guessAllDoors(){
+  const src = map.getSource('gdoors'); if(!src) return;
+  if(map.getZoom() < 16.8){ return }
+  const b = map.getBounds(), W = b.getWest(), S0 = b.getSouth(), E = b.getEast(), N = b.getNorth();
+  const o = {lat:(S0+N)/2, lon:(W+E)/2}, kx = Math.cos(o.lat*Math.PI/180)*111320, ky = 110540;
+  const XY = c => [(c[0]-o.lon)*kx, (c[1]-o.lat)*ky];
+  const inView = c => c[0] > W-0.002 && c[0] < E+0.002 && c[1] > S0-0.0015 && c[1] < N+0.0015;
+  // road segments in a 40 m grid
+  const CELL = 40, grid = new Map(), key = (x, y) => Math.floor(x/CELL) + ',' + Math.floor(y/CELL);
+  let roads = [];
+  try{ roads = map.querySourceFeatures(VSRC, {sourceLayer:'transportation'}) }catch(e){ return }
+  const skip = new Set(['path','rail','transit','ferry','aerialway','busway','track','service']);
+  for(const f of roads){
+    if(skip.has(f.properties.class)) continue;
+    const g = f.geometry, lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+    for(const l of lines) for(let i=0; i<l.length-1; i++){
+      if(!inView(l[i]) && !inView(l[i+1])) continue;
+      const a = XY(l[i]), c = XY(l[i+1]);
+      const x0 = Math.min(a[0], c[0]) - CELL, x1 = Math.max(a[0], c[0]) + CELL, y0 = Math.min(a[1], c[1]) - CELL, y1 = Math.max(a[1], c[1]) + CELL;
+      for(let x = Math.floor(x0/CELL); x <= Math.floor(x1/CELL); x++) for(let y = Math.floor(y0/CELL); y <= Math.floor(y1/CELL); y++){
+        const k = x + ',' + y; if(!grid.has(k)) grid.set(k, []); grid.get(k).push([a, c]);
+      }
+    }
+  }
+  const segD = (p, a, c) => { const dx = c[0]-a[0], dy = c[1]-a[1], L = dx*dx+dy*dy; let t = L ? ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy) };
+  const roadDist = p => { const L = grid.get(key(p[0], p[1])); if(!L) return Infinity; let m = Infinity; for(const [a, c] of L){ const d = segD(p, a, c); if(d < m) m = d } return m };
+  // mapped entrances, so we don't guess where one is known
+  const known = []; for(const f of detailFeats.values()) if(f.properties.k === 'entrance') known.push(XY(f.geometry.coordinates));
+  let blds = [];
+  try{ blds = map.querySourceFeatures(VSRC, {sourceLayer:'building'}) }catch(e){ return }
+  const seen = new Set(), out = [];
+  for(const f of blds){
+    const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    for(const pl of polys){
+      const ring = pl[0]; if(!ring || ring.length < 4 || !inView(ring[0])) continue;
+      const id = ring[0][0].toFixed(6) + ring[0][1].toFixed(6) + ring.length; if(seen.has(id)) continue; seen.add(id);
+      const R = ring.map(XY);
+      let area = 0; for(let i=0; i<R.length-1; i++) area += R[i][0]*R[i+1][1] - R[i+1][0]*R[i][1]; area = Math.abs(area)/2;
+      if(area < 20 || area > 6000) continue;
+      if(known.some(k => inRing(k, R) || R.some(r => Math.hypot(r[0]-k[0], r[1]-k[1]) < 3))) continue;
+      let best = null, bd = Infinity;
+      for(let i=0; i<R.length-1; i++){
+        const a = R[i], c = R[i+1], len = Math.hypot(c[0]-a[0], c[1]-a[1]); if(len < 2.5) continue;
+        const m = [(a[0]+c[0])/2, (a[1]+c[1])/2], d = roadDist(m) - Math.min(len, 12)*0.15;
+        if(d < bd){ bd = d; best = m }
+      }
+      if(!best || bd > 35) continue;
+      out.push({type:'Feature', geometry:{type:'Point', coordinates:[best[0]/kx + o.lon, best[1]/ky + o.lat]}, properties:{}});
+      if(out.length > 600) break;
+    }
+    if(out.length > 600) break;
+  }
+  src.setData({type:'FeatureCollection', features:out});
+}
 
 /* ---------- search ---------- */
 let sugT, sugSeq = 0;
@@ -681,7 +743,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
-    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#12A150">green door</b> entrances (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#12A150">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#e6007e">hot pink</b> directions · <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#12A150">green door</b> entrances · <b style="color:#12A150">dashed door</b> likely entrance (our best guess) (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#12A150">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#e6007e">hot pink</b> directions · <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal;
   $('dRoute').onclick = () => pickMode('route');
