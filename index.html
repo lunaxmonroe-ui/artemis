@@ -565,6 +565,7 @@ async function suggest(v){
   const mine = favs.filter(f => f.name.toLowerCase().includes(v.toLowerCase())).slice(0,3)
     .map(f => ({title:f.name, sub:'Saved · '+f.cat, lat:f.lat, lon:f.lon, pc:f.pc||'', num:f.num||''}));
   try{ list = (await photon(v)).map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }) }catch(e){}
+  try{ const fx = await flatMatch(v); if(fx) list.unshift(fx) }catch(e){}
   if(seq !== sugSeq) return;
   const all = [...mine, ...list];
   const box = $('sug');
@@ -572,6 +573,23 @@ async function suggest(v){
   box.innerHTML = all.map((r,i) => `<button data-i="${i}">${esc(r.title)}<small>${esc(r.sub)}</small></button>`).join('');
   box.querySelectorAll('button').forEach(b => b.onclick = () => { const r = all[+b.dataset.i]; box.classList.add('hide'); $('q').blur(); showPlace(r, true) });
   box.classList.remove('hide');
+}
+
+// "31c Beacon Hill" / "31 C Beacon Hill": the database knows building 31, not flat C, so find 31 on that street
+const baseNum = n => String(n || '').toLowerCase().replace(/\s+/g, '').match(/^\d+/)?.[0] || '';
+async function flatMatch(v){
+  const m = String(v).trim().match(/^(?:flat\s*)?(\d+)\s*([a-z])\b\s*,?\s+(.{3,})$/i); if(!m) return null;
+  const [, num, letter, rest] = m, streetQ = rest.replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i, '').replace(/,?\s*london\b/i, '').trim().toLowerCase();
+  const fs = await photon(`${num} ${rest}`);
+  const onStreet = f => (f.properties.street || f.properties.name || '').toLowerCase().includes(streetQ.split(',')[0].trim());
+  const hit = fs.find(f => baseNum(f.properties.housenumber) === num && onStreet(f));
+  const full = num + letter.toUpperCase();
+  if(hit){ const p = hit.properties;
+    return {title:`${full} ${p.street || rest}`, sub:`No. ${num}, flat ${letter.toUpperCase()}${p.postcode ? ' · ' + p.postcode : ''}`, lat:hit.geometry.coordinates[1], lon:hit.geometry.coordinates[0], pc:p.postcode || '', num:full, street:p.street || ''} }
+  const st = fs.find(f => onStreet(f) && !f.properties.housenumber);
+  if(st){ const p = st.properties;
+    return {title:`${full} ${p.name || p.street || rest}`, sub:`Number ${num} isn't mapped yet, showing the street${p.postcode ? ' · ' + p.postcode : ''}`, lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0], pc:p.postcode || '', num:full, street:p.name || p.street || ''} }
+  return null;
 }
 
 // Handles pasted Uber addresses like "Flat 3, 12 Holloway Road, London N7 8AB"
@@ -589,7 +607,7 @@ async function smartSearch(raw){
   for(const q of tries){
     try{
       const fs = await photon(q);
-      const best = fs.find(f => (!pc || postcodeOf(f.properties.postcode) === pc || !f.properties.postcode) && (!num || String(f.properties.housenumber||'').toLowerCase() === num.toLowerCase())) || (num ? null : fs[0]);
+      const best = fs.find(f => (!pc || postcodeOf(f.properties.postcode) === pc || !f.properties.postcode) && (!num || String(f.properties.housenumber||'').toLowerCase() === num.toLowerCase())) || (num ? fs.find(f => (!pc || postcodeOf(f.properties.postcode) === pc || !f.properties.postcode) && baseNum(f.properties.housenumber) === baseNum(num) && (!streetM || (f.properties.street||'').toLowerCase().includes(streetM[2].trim().toLowerCase()))) || null : fs[0]);
       if(best){ const L = photonLabel(best.properties); { showPlace({title:L.title, sub: sub || L.sub, lat:best.geometry.coordinates[1], lon:best.geometry.coordinates[0], pc: pc || best.properties.postcode || '', num: num || best.properties.housenumber || '', street: best.properties.street || (streetM ? streetM[2] : '')}, true); return true } }
     }catch(e){}
   }
