@@ -95,6 +95,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 </div>
 
 <div class="fabs" id="fabs">
+ <button class="fab" id="layBtn" aria-label="Map layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
  <button class="fab hide" id="tripBtn" aria-label="Your trip" style="font-weight:800;font-size:13px;background:var(--g);color:#fff">Trip</button>
  <button class="fab" id="nearBtn" aria-label="Find nearby bays" style="font-weight:800;font-size:15px">Bays</button>
   <button class="fab" id="d3Btn" aria-label="Switch 3D view" style="font-weight:800;font-size:16px">3D</button>
@@ -311,6 +312,7 @@ map.on('load', async () => {
   drawMine();
   loadDetail();
   initDrawLayers();
+  initLayers();
   if(S.get('3d', false)) set3d(true, true);
 });
 
@@ -457,7 +459,7 @@ nwr["amenity"="bicycle_rental"](${bb});
     for(const el of d.elements || []){
       const t = el.tags || {}; const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) continue;
       let k, label = '';
-      if(t.amenity === 'bicycle_rental'){ k='hire'; label = (t.name || t.network || 'Bike hire') + '|' + (hireInfo(t) || 'Bike hire') }
+      if(t.amenity === 'bicycle_rental'){ k='hire'; el.net = String(t.network || t.operator || t.brand || t.name || '').toLowerCase(); label = (t.name || t.network || 'Bike hire') + '|' + (hireInfo(t) || 'Bike hire') }
       else if(t.amenity === 'motorcycle_parking'){ k='moto';
         label = [t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Paid' : 'Free or paid not mapped', t.capacity ? t.capacity + (t.capacity === '1' ? ' space' : ' spaces') : '', t.covered === 'yes' ? 'Covered' : '', t.access === 'private' ? 'Private' : t.access === 'customers' ? 'Customers only' : '', t.maxstay ? 'Max stay ' + t.maxstay : ''].filter(Boolean).join(' · ') }
       else if(t.entrance){ k='entrance'; label = t.ref || t['addr:flats'] || t.name || (t.entrance==='main' ? 'Main entrance' : 'Entrance'); if(t['addr:flats']) label = 'Flats '+t['addr:flats'] }
@@ -472,7 +474,7 @@ nwr["amenity"="bicycle_rental"](${bb});
       else if(t.leisure === 'park' && t.opening_hours){ k='phours'; label = (t.name ? t.name+'\n' : '') + 'Open ' + t.opening_hours.replace(/sunset|dusk/gi,'dusk').slice(0,60) }
       else if(t.building && t.name){ k='bname'; label = t.name }
       if(!k) continue;
-      detailFeats.set(el.type+el.id, {type:'Feature', geometry:{type:'Point', coordinates:[lon,lat]}, properties:{k, t:label, lat, lon, pt: el.pt || ''}});
+      detailFeats.set(el.type+el.id, {type:'Feature', geometry:{type:'Point', coordinates:[lon,lat]}, properties:{k, t:label, lat, lon, pt: el.pt || '', net: el.net || ''}});
     }
     fetched.push(box);
     map.getSource('detail')?.setData({type:'FeatureCollection', features:[...detailFeats.values()]});
@@ -743,7 +745,10 @@ map.on('click', async e => {
     S.set('doors', doors); $('doorBtn').textContent = 'Move entrance'; updateDoor(dest); toast('Entrance saved for this address'); return;
   }
   $('sug').classList.add('hide');
-  const hit = map.queryRenderedFeatures(e.point, {layers:['m-fav','m-note','d-moto'].filter(l => map.getLayer(l))})[0];
+  const hit = map.queryRenderedFeatures(e.point, {layers:['m-fav','m-note','d-moto','l-food','l-dock','l-bay'].filter(l => map.getLayer(l))})[0];
+  if(hit && hit.layer.id === 'l-food'){ const pr = hit.properties; return showPlace({title:pr.name, sub:[pr.type, [pr.num, pr.street].filter(Boolean).join(' '), pr.pc].filter(Boolean).join(' · '), lat:+pr.lat, lon:+pr.lon, pc:pr.pc||'', num:pr.num||'', street:pr.street||'', food:true}, false) }
+  if(hit && hit.layer.id === 'l-dock'){ const pr = hit.properties, c = hit.geometry.coordinates; return showPlace({title:pr.name, sub:'Santander · ' + pr.lbl + ' (live)', lat:c[1], lon:c[0], pc:'', num:''}, false) }
+  if(hit && hit.layer.id === 'l-bay'){ const pr = hit.properties, n = pr.net || ''; return showPlace({title: /lime/.test(n) ? 'Lime bay' : /forest/.test(n) ? 'Forest bay' : String(pr.t).split('|')[0], sub:String(pr.t).split('|')[1] || 'Bike hire bay', lat:+pr.lat, lon:+pr.lon, pc:'', num:''}, false) }
   if(hit && hit.properties.k === 'moto'){ const pr = hit.properties; return showPlace({title:'Motorcycle bay', sub:pr.t, lat:+pr.lat, lon:+pr.lon, pc:'', num:''}, false) }
   if(hit){
     const id = hit.properties.id;
@@ -930,8 +935,17 @@ function viaFrom(p){ // remaining waypoints of a followed drawn route
   let k = 0, best = Infinity; nav.via.forEach((v, i) => { const d = dist(p, v); if(d < best){ best = d; k = i } });
   return nav.via.slice(k + 1).length ? nav.via.slice(k + 1) : [dest];
 }
+/* iPhone shows an "Undo Typing" box when the phone is shaken (e.g. on a bumpy ride) and a text box still has
+   typing history. Setting a box's value from code wipes that history, so do it for every box before navigating. */
+function clearUndo(){
+  try{ document.activeElement?.blur() }catch(e){}
+  document.querySelectorAll('input:not([type=file]), textarea').forEach(el => {
+    const v = el.value; el.value = v + ' '; el.value = v;
+  });
+}
 async function startNav(mode, via, fromHere=true){
   if(!dest) return;
+  clearUndo();
   speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); // unlocks voice on iPhone
   startGPS(); enableCompass();
   if(!me){ toast('Waiting for your location…'); for(let i=0; i<40 && !me; i++) await new Promise(r => setTimeout(r, 250)) }
@@ -941,6 +955,7 @@ async function startNav(mode, via, fromHere=true){
     const r = await getRoute(pts, mode);
     nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastReroute:Date.now(), arrived:false, via: via || null};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
+    prepHazards();
   }catch(e){ return toast('Route service is busy. Try again, or use Apple Maps.') }
   $('card').classList.add('hide'); $('top').classList.add('hide'); $('shapeCard').classList.add('hide');
   $('navTop').classList.remove('hide'); $('navBot').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 90px)';
@@ -974,10 +989,11 @@ async function navTick(){
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
     nav.arrived = true; const n = findNote(dest);
     const extra = trip.active && !nav.via ? tripArrived() : '';
-    speak('You have arrived' + (n ? '. Note: ' + n.text : '') + extra);
+    speak('You have arrived' + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
     $('navDist').textContent = 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; return;
   }
+  hazardTick();
   // move to next step once we pass the turn
   while(nav.i < st.length - 1){
     const loc = st[nav.i].maneuver.location;
@@ -998,7 +1014,7 @@ async function navTick(){
     nav.off++;
     if(nav.off >= 3 && Date.now() - nav.lastReroute > 12000){
       nav.lastReroute = Date.now(); nav.off = 0; speak('Rerouting');
-      try{ const r = await getRoute([me, ...viaFrom(me)], nav.mode); Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}) }catch(e){}
+      try{ const r = await getRoute([me, ...viaFrom(me)], nav.mode); Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }catch(e){}
     }
   } else nav.off = 0;
 }
@@ -1211,6 +1227,293 @@ function renderNearby(at, data){
   $('nearList').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const x = list[+b.dataset.n]; closeModal(); showPlace({title:x.title, sub:x.sub, lat:x.lat, lon:x.lon, pc:'', num:''}, true) });
 }
 $('nearBtn').onclick = openNearby;
+
+/* ---------- extra layers: satellite, roads & crossings, food pickups, hire bikes, ride surface ---------- */
+const LDEF = {roads:true, food:true, hire:true, surface:true, bikepark:false};
+let L = Object.assign({}, LDEF, S.get('layers', {}));
+let satMode = S.get('sat', 'auto'); // 'off' | 'auto' (fades in when zoomed right in) | 'on'
+const FOODC = ['restaurant','fast_food','cafe','bar','pub','ice_cream','bakery'];
+const fbadge = inner => badge('#b45309', inner);
+Object.assign(ICONS, {
+  'i-signal': badge('#1f2937', '<rect x="8" y="2" width="8" height="20" rx="3"/><circle cx="12" cy="7" r="1.9" fill="#ef4444" stroke="none"/><circle cx="12" cy="12" r="1.9" fill="#f59e0b" stroke="none"/><circle cx="12" cy="17" r="1.9" fill="#22c55e" stroke="none"/>', 'square'),
+  'i-pcross': badge('#1f2937', '<circle cx="12" cy="4.5" r="2.2" fill="#22c55e" stroke="none"/><path d="M12 8v6l-3.5 6.5M12 14l3.5 6.5M7.5 11l4.5-2.5 4.5 2.5" stroke="#22c55e"/>', 'square'),
+  'i-zebra': badge('#111827', '<path d="M3 5h18M3 9.7h18M3 14.3h18M3 19h18" stroke-width="2.6"/>', 'square'),
+  'i-toucan': badge('#15803d', '<g transform="translate(0 1)">' + BIKE + '</g>', 'square'),
+  'i-arrow': `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="24" viewBox="0 0 36 24"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h24M21 5l8 7-8 7" stroke="#fff" stroke-width="7"/><path d="M5 12h24M21 5l8 7-8 7" stroke="#55655b" stroke-width="3.2"/></g></svg>`,
+  'i-twoway': `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28" viewBox="0 0 40 28"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9h26M26 4l6 5-6 5M34 19H8M14 14l-6 5 6 5" stroke="#fff" stroke-width="6.5"/><path d="M6 9h26M26 4l6 5-6 5M34 19H8M14 14l-6 5 6 5" stroke="#12A150" stroke-width="3"/></g></svg>`,
+  'i-santander': badge('#ec0000', BIKE),
+  'i-lime': badge('#2fbf3a', TXT('L', 16)),
+  'i-forest': badge('#0f766e', TXT('F', 16)),
+  'i-f-burger': fbadge('<path d="M4 11a8 6 0 0 1 16 0zM4 14.5h16M5 17.5h14v.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18z"/>'),
+  'i-f-pizza': fbadge('<path d="M3.5 6q8.5-4 17 0L12 21z"/><circle cx="10" cy="9.5" r="1.3" fill="#fff" stroke="none"/><circle cx="14" cy="10.5" r="1.3" fill="#fff" stroke="none"/><circle cx="12" cy="14" r="1.3" fill="#fff" stroke="none"/>'),
+  'i-f-coffee': fbadge('<path d="M4.5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM15.5 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3"/>'),
+  'i-f-chicken': fbadge('<ellipse cx="14.5" cy="9.5" rx="5.5" ry="4.6" transform="rotate(-45 14.5 9.5)"/><path d="M10.6 13.4L6 18M4.3 16.3l3.4 3.4"/>'),
+  'i-f-asian': fbadge('<path d="M3 12h18a9 7 0 0 1-18 0zM13.5 3l-3 8M19 4l-6 7"/>'),
+  'i-f-curry': fbadge('<path d="M3 12h18a9 7 0 0 1-18 0zM8 3.5c1.2 1.5-1.2 2.5 0 4.5M12 3c1.2 1.5-1.2 2.5 0 4.5M16 3.5c1.2 1.5-1.2 2.5 0 4.5"/>'),
+  'i-f-kebab': fbadge('<path d="M12 2v20M8 5.5h8v3.5H8zM7 11h10v3.5H7zM8 16.5h8V20H8z"/>'),
+  'i-f-fish': fbadge('<path d="M2.5 12c4-6 11-6 15 0-4 6-11 6-15 0zM17.5 12l4-3.5v7z"/><circle cx="8" cy="11" r="1.1" fill="#fff" stroke="none"/>'),
+  'i-f-sweet': fbadge('<path d="M7.5 11l4.5 10 4.5-10M6.5 10.5a5.5 5.5 0 0 1 11 0z"/>'),
+  'i-f-shop': fbadge('<path d="M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6M9.5 13v4M14.5 13v4"/>'),
+  'i-f-food': fbadge('<path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2 0-3.5 3-3.5 7.5H17"/>')
+});
+function foodType(t){
+  const c = String(t.cuisine || '').toLowerCase(), a = t.amenity, s = t.shop;
+  if(s) return ['bakery','pastry'].includes(s) ? 'sweet' : 'shop';
+  if(/burger/.test(c)) return 'burger';
+  if(/pizza/.test(c)) return 'pizza';
+  if(/chicken|wings/.test(c)) return 'chicken';
+  if(/fish|seafood/.test(c)) return 'fish';
+  if(/kebab|turkish|lebanese|greek|middle_eastern|shawarma|persian|kurdish/.test(c)) return 'kebab';
+  if(/indian|nepal|pakistan|bangladesh|curry|sri_lankan/.test(c)) return 'curry';
+  if(/chinese|japanese|sushi|thai|vietnam|korean|asian|noodle|ramen|malaysian|poke/.test(c)) return 'asian';
+  if(a === 'ice_cream' || /ice_cream|dessert|donut|cake|waffle|crepe/.test(c)) return 'sweet';
+  if(a === 'cafe' || /coffee/.test(c)) return 'coffee';
+  return 'food';
+}
+const FOODNAME = {burger:'Burgers', pizza:'Pizza', chicken:'Chicken', fish:'Fish & chips / seafood', kebab:'Kebabs & grill', curry:'Indian', asian:'Asian', sweet:'Desserts & bakery', coffee:'Café', shop:'Shop', food:'Restaurant / takeaway'};
+const ROUGH = /^(sett|cobblestone|unhewn_cobblestone|gravel|fine_gravel|unpaved|dirt|ground|grass|compacted|pebblestone|mud|sand|earth|woodchips)$/;
+
+function isDark(){ // rough London sunrise/sunset by month (clock time)
+  const d = new Date(), h = d.getHours() + d.getMinutes()/60, m = d.getMonth();
+  const rise = [8.0,7.4,6.5,6.3,5.3,4.8,5.0,5.7,6.5,7.3,7.0,7.8][m], set = [16.3,17.1,18.0,19.9,20.6,21.2,21.2,20.4,19.3,18.2,16.4,15.9][m];
+  return h < rise - 0.3 || h > set + 0.3;
+}
+
+const LGROUPS = {
+  roads:['l-bus','l-contra','l-oneway','l-oneway-r','l-cross'],
+  food:['l-food','l-food-l'],
+  hire:['l-dock','l-dock-l','l-bay','l-bay-l'],
+  surface:['l-rough','l-cobble','l-unlit']
+};
+let poiFilter = null, bikeFilter = null;
+function initLayers(){
+  const F = ['Noto Sans Regular'], FB = ['Noto Sans Bold'], halo = {'text-halo-color':'#fff','text-halo-width':1.8};
+  const add = (def, before) => { try{ map.addLayer(def, before && map.getLayer(before) ? before : undefined) }catch(e){ console.warn(def.id, e) } };
+  // satellite (Esri World Imagery), under our paths, route, labels and icons
+  map.addSource('sat', {type:'raster', tileSize:256, maxzoom:19, attribution:'Imagery © Esri, Maxar, Earthstar Geographics',
+    tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}']});
+  add({id:'sat', type:'raster', source:'sat', layout:{visibility:'none'}, paint:{'raster-opacity':1, 'raster-fade-duration':200}}, 'a-path');
+  map.addSource('lyr', {type:'geojson', data:EMPTY});
+  // ride surface
+  add({id:'l-unlit', type:'line', source:'lyr', minzoom:14.5, filter:['==',['get','k'],'unlit'], layout:{'line-cap':'butt'},
+    paint:{'line-color':'#312e81','line-width':['interpolate',['linear'],['zoom'],14.5,2.5,18,6],'line-dasharray':[1.5,1],'line-opacity':0.4}}, 'route-case');
+  add({id:'l-rough', type:'line', source:'lyr', minzoom:14.5, filter:['==',['get','k'],'rough'],
+    paint:{'line-color':'#a16207','line-width':['interpolate',['linear'],['zoom'],14.5,2,18,5],'line-dasharray':[2,1.2],'line-opacity':0.85}}, 'route-case');
+  add({id:'l-cobble', type:'line', source:'lyr', minzoom:14.5, filter:['==',['get','k'],'cobble'], layout:{'line-cap':'round'},
+    paint:{'line-color':'#78573a','line-width':['interpolate',['linear'],['zoom'],14.5,2.5,18,6],'line-dasharray':[0.2,1.6],'line-opacity':0.9}}, 'route-case');
+  // roads & crossings
+  add({id:'l-bus', type:'line', source:'lyr', minzoom:14, filter:['==',['get','k'],'bus'],
+    paint:{'line-color':'#e03131','line-width':['interpolate',['linear'],['zoom'],14,1.5,18,6],'line-opacity':0.5}}, 'route-case');
+  add({id:'l-oneway', type:'symbol', source:VSRC, 'source-layer':'transportation', minzoom:16, filter:['==',['get','oneway'],1],
+    layout:{'symbol-placement':'line','symbol-spacing':110,'icon-image':'i-arrow','icon-size':['interpolate',['linear'],['zoom'],16,0.55,19,0.85],'icon-rotation-alignment':'map','icon-allow-overlap':false,'icon-padding':2}});
+  add({id:'l-oneway-r', type:'symbol', source:VSRC, 'source-layer':'transportation', minzoom:16, filter:['==',['get','oneway'],-1],
+    layout:{'symbol-placement':'line','symbol-spacing':110,'icon-image':'i-arrow','icon-rotate':180,'icon-size':['interpolate',['linear'],['zoom'],16,0.55,19,0.85],'icon-rotation-alignment':'map','icon-padding':2}});
+  add({id:'l-contra', type:'symbol', source:'lyr', minzoom:16, filter:['==',['get','k'],'contra'],
+    layout:{'symbol-placement':'line','symbol-spacing':160,'icon-image':'i-twoway','icon-size':['interpolate',['linear'],['zoom'],16,0.5,19,0.8],'icon-rotation-alignment':'map'}});
+  add({id:'l-cross', type:'symbol', source:'lyr', minzoom:15.3, filter:['in',['get','k'],['literal',['signal','pcross','zebra','toucan']]],
+    layout:{'icon-image':['match',['get','k'],'signal','i-signal','pcross','i-pcross','zebra','i-zebra','i-toucan'],'icon-size':['interpolate',['linear'],['zoom'],15.3,0.4,17,0.55,19,0.8],'icon-allow-overlap':['step',['zoom'],false,17.5,true],'icon-padding':1}});
+  // food pickups
+  add({id:'l-food', type:'symbol', source:'lyr', minzoom:15, filter:['==',['get','k'],'food'],
+    layout:{'icon-image':['concat','i-f-',['get','ft']],'icon-size':['interpolate',['linear'],['zoom'],15,0.45,17,0.65,19,0.9],'icon-allow-overlap':['step',['zoom'],false,17,true],'icon-padding':1}});
+  add({id:'l-food-l', type:'symbol', source:'lyr', minzoom:16, filter:['==',['get','k'],'food'],
+    layout:{'text-field':['get','name'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],16,11,19,14],'text-offset':[0,1.4],'text-anchor':'top','text-max-width':8,'text-optional':true},
+    paint:{'text-color':'#92400e',...halo}});
+  // hire bikes: Santander live docks + Lime / Forest bays
+  map.addSource('docks', {type:'geojson', data:EMPTY});
+  add({id:'l-bay', type:'symbol', source:'detail', minzoom:14.5, filter:['all',['==',['get','k'],'hire'],['!',['in','santander',['coalesce',['get','net'],'']]]],
+    layout:{'icon-image':['case',['in','lime',['coalesce',['get','net'],'']],'i-lime',['in','forest',['coalesce',['get','net'],'']],'i-forest','i-hire'],'icon-size':['interpolate',['linear'],['zoom'],14.5,0.45,17,0.65,19,0.9],'icon-allow-overlap':true}});
+  add({id:'l-bay-l', type:'symbol', source:'detail', minzoom:16, filter:['all',['==',['get','k'],'hire'],['!',['in','santander',['coalesce',['get','net'],'']]]],
+    layout:{'text-field':['case',['in','lime',['coalesce',['get','net'],'']],'Lime bay',['in','forest',['coalesce',['get','net'],'']],'Forest bay','Bike hire'],'text-font':FB,'text-size':11.5,'text-offset':[0,1.4],'text-anchor':'top','text-optional':true},
+    paint:{'text-color':['case',['in','lime',['coalesce',['get','net'],'']],'#1f8a29',['in','forest',['coalesce',['get','net'],'']],'#0f766e','#1e3a8a'],...halo}});
+  add({id:'l-dock', type:'symbol', source:'docks', minzoom:13,
+    layout:{'icon-image':'i-santander','icon-size':['interpolate',['linear'],['zoom'],13,0.4,16,0.6,19,0.9],'icon-allow-overlap':['step',['zoom'],false,15.5,true]},
+    paint:{'icon-opacity':['case',['>',['get','nb'],0],1,0.45]}});
+  add({id:'l-dock-l', type:'symbol', source:'docks', minzoom:15,
+    layout:{'text-field':['get','lbl'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15,10.5,18,13],'text-offset':[0,1.5],'text-anchor':'top','text-optional':true},
+    paint:{'text-color':['case',['>',['get','nb'],0],'#b00000','#6b7280'],...halo}});
+  poiFilter = map.getFilter('a-poi'); bikeFilter = map.getFilter('a-bike');
+  applyLayers();
+  map.on('zoom', () => { if(satMode === 'auto') applySat() });
+}
+function applySat(){
+  if(!map.getLayer('sat')) return;
+  const z = map.getZoom(), on = satMode === 'on' || (satMode === 'auto' && z >= 16.6);
+  map.setLayoutProperty('sat', 'visibility', on ? 'visible' : 'none');
+  map.setPaintProperty('sat', 'raster-opacity', satMode === 'on' ? 1 : ['interpolate',['linear'],['zoom'],16.6,0,17.4,1]);
+}
+function applyLayers(){
+  for(const [g, ids] of Object.entries(LGROUPS)) for(const id of ids){ try{ map.setLayoutProperty(id, 'visibility', L[g] ? 'visible' : 'none') }catch(e){} }
+  try{ map.setFilter('a-poi', L.food && poiFilter ? ['all', poiFilter, ['!',['in',['get','class'],['literal',FOODC]]]] : poiFilter) }catch(e){}
+  const bf = L.bikepark ? (L.hire ? ['==',['get','subclass'],'bicycle_parking'] : bikeFilter) : (L.hire ? null : ['==',['get','subclass'],'bicycle_rental']);
+  for(const id of ['a-bike','a-bike-l']){ try{ map.setLayoutProperty(id, 'visibility', bf ? 'visible' : 'none'); if(bf) map.setFilter(id, bf) }catch(e){} }
+  try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark() ? 0.75 : 0.35) }catch(e){}
+  applySat();
+  if(L.hire) startDocks(); else stopDocks();
+  loadLayers();
+}
+setInterval(() => { try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark() ? 0.75 : 0.35) }catch(e){} }, 300000);
+
+/* layer data from OpenStreetMap, loaded as you go */
+const lFetched = {roads:[], food:[], surface:[]}, lyrFeats = new Map(); let lBusy = false;
+async function loadLayers(){
+  if(lBusy || map.getZoom() < 14.8 || !map.getSource('lyr')) return;
+  const b = map.getBounds(), w=b.getWest(), s=b.getSouth(), e=b.getEast(), n=b.getNorth();
+  const need = ['roads','food','surface'].filter(g => L[g] && !lFetched[g].some(f => w>=f[0] && s>=f[1] && e<=f[2] && n<=f[3]));
+  if(!need.length) return;
+  const px=(e-w)*0.4, py=(n-s)*0.4, box=[w-px, s-py, e+px, n+py], bb = `${box[1]},${box[0]},${box[3]},${box[2]}`;
+  const pts = [], lines = [];
+  if(need.includes('roads')){
+    pts.push(`node["highway"="traffic_signals"](${bb});`, `node["highway"="crossing"](${bb});`);
+    lines.push(`way["oneway"="yes"]["oneway:bicycle"="no"](${bb});`, `way["highway"]["busway"~"lane"](${bb});`, `way["highway"]["busway:left"~"lane"](${bb});`, `way["highway"]["busway:right"~"lane"](${bb});`, `way["highway"]["busway:both"~"lane"](${bb});`, `way["highway"]["lanes:bus"](${bb});`);
+  }
+  if(need.includes('food')) pts.push(`nwr["amenity"~"^(restaurant|fast_food|cafe|ice_cream)$"]["name"](${bb});`, `nwr["shop"~"^(supermarket|convenience|bakery|pastry|alcohol|greengrocer|deli|butcher)$"]["name"](${bb});`);
+  if(need.includes('surface')) lines.push(`way["highway"]["surface"~"^(sett|cobblestone|unhewn_cobblestone|gravel|fine_gravel|unpaved|dirt|ground|grass|compacted|pebblestone|mud|sand|earth|woodchips)$"](${bb});`, `way["highway"~"^(path|footway|cycleway|bridleway|track|steps|pedestrian|service|living_street|residential|unclassified)$"]["lit"="no"](${bb});`);
+  const q = `[out:json][timeout:25];${pts.length ? '(' + pts.join('') + ');out center tags;' : ''}${lines.length ? '(' + lines.join('') + ');out geom;' : ''}`;
+  lBusy = true;
+  try{
+    const d = await overpass(q, 22000);
+    for(const el of d.elements || []){
+      const t = el.tags || {}, id = el.type + el.id;
+      if(el.geometry && el.type === 'way'){
+        const coords = el.geometry.map(p => [p.lon, p.lat]); if(coords.length < 2) continue;
+        const ln = k => lyrFeats.set(id + k, {type:'Feature', geometry:{type:'LineString', coordinates:coords}, properties:{k}});
+        if(t['oneway:bicycle'] === 'no' && t.oneway === 'yes') ln('contra');
+        if(/lane/.test((t.busway||'') + (t['busway:left']||'') + (t['busway:right']||'') + (t['busway:both']||'')) || t['lanes:bus']) ln('bus');
+        if(ROUGH.test(t.surface || '')) ln(/sett|cobble/.test(t.surface) ? 'cobble' : 'rough');
+        if(t.lit === 'no') ln('unlit');
+        continue;
+      }
+      const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) continue;
+      let p = null;
+      if(t.amenity || t.shop){ if(!t.name) continue; const ft = foodType(t);
+        p = {k:'food', ft, name:t.name, lat, lon, pc:t['addr:postcode'] || '', num:t['addr:housenumber'] || '', street:t['addr:street'] || '', type:FOODNAME[ft]} }
+      else if(t.highway === 'traffic_signals') p = {k:'signal'};
+      else if(t.highway === 'crossing'){
+        const ref = t.crossing_ref || '', c = t.crossing || '';
+        if(ref === 'toucan' || (c === 'traffic_signals' && (t.bicycle === 'yes' || t.bicycle === 'designated'))) p = {k:'toucan'};
+        else if(c === 'traffic_signals' || /pelican|puffin|pegasus/.test(ref)) p = {k:'pcross'};
+        else if(ref === 'zebra' || c === 'zebra') p = {k:'zebra'};
+      }
+      if(p) lyrFeats.set(id, {type:'Feature', geometry:{type:'Point', coordinates:[lon, lat]}, properties:p});
+    }
+    for(const g of need) lFetched[g].push(box);
+    map.getSource('lyr')?.setData({type:'FeatureCollection', features:[...lyrFeats.values()]});
+    if(nav) prepHazards();
+  }catch(err){ /* busy server: tries again on the next move */ }
+  lBusy = false;
+}
+let lT; map.on('moveend', () => { clearTimeout(lT); lT = setTimeout(loadLayers, 900) });
+
+/* Santander Cycles: live bikes and spaces from TfL, refreshed every minute */
+let docks = [], docksT = null, docksAt = 0;
+async function fetchDocks(){
+  if(document.visibilityState !== 'visible') return;
+  try{
+    const d = await getJSON('https://api.tfl.gov.uk/BikePoint');
+    docks = d.map(b => { const ap = {}; (b.additionalProperties || []).forEach(x => ap[x.key] = x.value);
+      const nb = +ap.NbBikes || 0, ne = +ap.NbEBikes || 0, free = +ap.NbEmptyDocks || 0, locked = ap.Locked === 'true' || ap.Installed === 'false';
+      return {name:String(b.commonName || 'Santander dock'), lat:b.lat, lon:b.lon, nb: locked ? 0 : nb, ne: locked ? 0 : ne, free, locked} });
+    docksAt = Date.now();
+    map.getSource('docks')?.setData({type:'FeatureCollection', features:docks.map(x => ({type:'Feature', geometry:{type:'Point', coordinates:[x.lon, x.lat]},
+      properties:{name:x.name, nb:x.nb, ne:x.ne, free:x.free, lbl: x.locked ? 'Closed' : `${x.nb} bike${x.nb === 1 ? '' : 's'}${x.ne ? ` (${x.ne} e)` : ''} · ${x.free} free`}}))});
+  }catch(e){}
+}
+function startDocks(){ if(docksT) return; fetchDocks(); docksT = setInterval(fetchDocks, 60000) }
+function stopDocks(){ clearInterval(docksT); docksT = null; map.getSource('docks')?.setData(EMPTY) }
+document.addEventListener('visibilitychange', () => { if(docksT && document.visibilityState === 'visible' && Date.now() - docksAt > 50000) fetchDocks() });
+
+/* nearest hire bike: walking directions to the closest Santander dock with bikes, or Lime / Forest bay */
+async function nearestBike(){
+  closeModal(); startGPS();
+  if(!me){ toast('Finding your location…'); for(let i=0; i<24 && !me; i++) await new Promise(r => setTimeout(r, 250)) }
+  if(!me) return toast("Can't find your location yet. Try again outside.");
+  if(!docks.length) await fetchDocks();
+  const c = [];
+  for(const x of docks) if(x.nb > 0) c.push({title:x.name, sub:`Santander · ${x.nb} bike${x.nb === 1 ? '' : 's'}${x.ne ? `, ${x.ne} e-bike${x.ne === 1 ? '' : 's'}` : ''} (live)`, lat:x.lat, lon:x.lon});
+  const addBay = (lat, lon, net, name) => { if(/santander/.test(net)) return; const lime = /lime/.test(net), forest = /forest/.test(net); if(!lime && !forest) return;
+    c.push({title: lime ? 'Lime bay' : 'Forest bay', sub: (name && !/^(lime|forest)$/i.test(name) ? name + ' · ' : '') + 'Bay only, check the app for bikes', lat, lon}) };
+  for(const f of detailFeats.values()) if(f.properties.k === 'hire') addBay(f.properties.lat, f.properties.lon, f.properties.net || '', String(f.properties.t).split('|')[0]);
+  if(!c.some(x => dist(me, x) < 600)){
+    try{ const d = await overpass(`[out:json][timeout:15];nwr["amenity"="bicycle_rental"](around:1500,${me.lat},${me.lon});out center tags;`, 12000);
+      for(const el of d.elements || []){ const t = el.tags || {}; addBay(el.lat ?? el.center?.lat, el.lon ?? el.center?.lon, String(t.network || t.operator || t.brand || t.name || '').toLowerCase(), t.name) } }catch(e){}
+  }
+  c.forEach(x => x.d = dist(me, x)); c.sort((a, b) => a.d - b.d);
+  const best = c[0]; if(!best || best.d > 3000) return toast('No hire bikes found nearby');
+  toast(`${best.title} · ${fmtDist(best.d)} away`, 3500);
+  showPlace({...best, pc:'', num:''}, false); startNav('walk');
+}
+
+/* heads-up for cobbles, rough and unlit paths on the route ahead */
+function prepHazards(){
+  if(!nav) return; nav.hz = [];
+  const co = nav.route.geometry.coordinates; if(co.length < 2) return;
+  const o = {lat:co[0][1], lon:co[0][0]}, kx = Math.cos(o.lat*Math.PI/180)*111320, ky = 110540, XY = c => [(c[0]-o.lon)*kx, (c[1]-o.lat)*ky];
+  const R = co.map(XY), cum = [0]; for(let i=1; i<R.length; i++) cum[i] = cum[i-1] + Math.hypot(R[i][0]-R[i-1][0], R[i][1]-R[i-1][1]);
+  nav.rxy = R; nav.cum = cum; nav.o = o;
+  if(!L.surface) return;
+  const CELL = 30, grid = new Map(), key = (x, y) => Math.floor(x/CELL) + ',' + Math.floor(y/CELL);
+  for(const f of lyrFeats.values()){
+    const k = f.properties.k; if(!['cobble','rough','unlit'].includes(k)) continue;
+    const l = f.geometry.coordinates.map(XY);
+    for(let i=0; i<l.length-1; i++){ const a = l[i], b = l[i+1];
+      for(let x = Math.floor((Math.min(a[0],b[0])-8)/CELL); x <= Math.floor((Math.max(a[0],b[0])+8)/CELL); x++)
+        for(let y = Math.floor((Math.min(a[1],b[1])-8)/CELL); y <= Math.floor((Math.max(a[1],b[1])+8)/CELL); y++){ const kk = x+','+y; if(!grid.has(kk)) grid.set(kk, []); grid.get(kk).push([a, b, k]) } }
+  }
+  if(!grid.size) return;
+  const segD = (p, a, c) => { const dx = c[0]-a[0], dy = c[1]-a[1], Lq = dx*dx+dy*dy; let t = Lq ? ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/Lq : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy) };
+  let run = null;
+  for(let i=0; i<R.length-1; i++){
+    const segLen = cum[i+1] - cum[i];
+    for(let s = 0; s < segLen; s += 8){
+      const t = segLen ? s/segLen : 0, p = [R[i][0] + (R[i+1][0]-R[i][0])*t, R[i][1] + (R[i+1][1]-R[i][1])*t], at = cum[i] + s;
+      let kind = null; for(const [a, b, k] of grid.get(key(p[0], p[1])) || []) if(segD(p, a, b) < 6){ kind = k === 'unlit' && kind ? kind : k; if(k !== 'unlit') break }
+      if(kind){ if(run && run.k === kind && at - run.end < 30) run.end = at; else { run = {k:kind, at, end:at}; nav.hz.push(run) } }
+    }
+  }
+  nav.hz = nav.hz.filter(h => h.end - h.at >= 8 || h.k !== 'unlit');
+  for(const h of nav.hz) if(h.at < 20) h.done = true; // already on it at the start
+}
+function hazardTick(){
+  if(!nav?.hz?.length || !me || !nav.rxy) return;
+  const R = nav.rxy, o = nav.o, kx = Math.cos(o.lat*Math.PI/180)*111320, ky = 110540, p = [(me.lon-o.lon)*kx, (me.lat-o.lat)*ky];
+  let best = Infinity, prog = 0;
+  for(let i=0; i<R.length-1; i++){ const a = R[i], c = R[i+1], dx = c[0]-a[0], dy = c[1]-a[1], Lq = dx*dx+dy*dy; let t = Lq ? ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/Lq : 0; t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy); if(d < best){ best = d; prog = nav.cum[i] + Math.sqrt(Lq)*t } }
+  const look = nav.mode === 'walk' ? 40 : 90;
+  for(const h of nav.hz){
+    if(h.done) continue; const ahead = h.at - prog;
+    if(ahead < -10){ h.done = true; continue }
+    if(ahead <= look){ h.done = true;
+      if(h.k === 'unlit' && !isDark()) continue;
+      const what = h.k === 'cobble' ? 'Cobbles' : h.k === 'rough' ? 'Rough surface' : 'Unlit path';
+      toast('⚠ ' + what + (ahead > 10 ? ' in ' + fmtDist(ahead) : ' here'), 3500);
+      if(!window.speechSynthesis?.speaking) speak(what + ' ahead');
+    }
+  }
+}
+
+/* layers sheet */
+function openLayers(){
+  const sw = (g, name, sub) => `<div class="li"><div>${name}<small>${sub}</small></div><button class="ib" data-l="${g}" style="min-width:64px;background:${L[g] ? 'var(--g)' : '#eef3f0'};color:${L[g] ? '#fff' : 'inherit'}">${L[g] ? 'On' : 'Off'}</button></div>`;
+  modal(`<h3>Layers</h3>
+    <label>Satellite</label>
+    <div class="chips" id="satChips">${[['off','Off'],['auto','When zoomed right in'],['on','Always']].map(([v, t]) => `<button class="chip${satMode === v ? ' on' : ''}" data-s="${v}">${t}</button>`).join('')}</div>
+    <div style="margin-top:12px">
+    ${sw('roads', 'Roads & crossings', 'One-way arrows, green ⇄ where bikes can go both ways, traffic lights, crossings, red bus lanes')}
+    ${sw('food', 'Food pickups', 'Restaurants, takeaways and shops with type icons. Tap one for its entrance and your pickup note')}
+    ${sw('hire', 'Hire bikes', 'Santander docks with live bikes and free spaces, Lime and Forest bays')}
+    ${sw('bikepark', 'Bike parking', 'Blue P stands for locking up a bike. Off by default to keep the map clear')}
+    ${sw('surface', 'Ride surface', 'Cobbles and rough paths, plus unlit paths (darker after sunset). Warns you on the route ahead')}
+    </div>
+    <div class="row"><button class="btn p" id="nearBike">Walk to nearest hire bike</button></div>
+    <p style="color:var(--mut);font-size:13px">Key: <b style="color:#1f2937">traffic light</b> lights · <b style="color:#22c55e">green man</b> light-controlled crossing · <b>black stripes</b> zebra · <b style="color:#15803d">green bike</b> toucan (bike) crossing · <b style="color:#e03131">red line</b> bus lane · <b style="color:#b45309">brown badges</b> food and shops · <b style="color:#ec0000">red bike</b> Santander dock (faded = empty) · <b style="color:#2fbf3a">L</b> Lime bay · <b style="color:#0f766e">F</b> Forest bay · <b style="color:#78573a">dots</b> cobbles · <b style="color:#a16207">dashes</b> rough surface · <b style="color:#312e81">navy dashes</b> unlit. Details show from street level zoom. Satellite © Esri.</p>
+    <div class="row"><button class="btn" id="lClose">Close</button></div>`);
+  $('lClose').onclick = closeModal;
+  $('nearBike').onclick = nearestBike;
+  $('satChips').onclick = e => { const b = e.target.closest('[data-s]'); if(!b) return; satMode = b.dataset.s; S.set('sat', satMode); applySat(); openLayers() };
+  $('mbox').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const g = b.dataset.l; L[g] = !L[g]; S.set('layers', L); applyLayers(); openLayers() });
+}
+$('layBtn').onclick = openLayers;
 
 /* ---------- 3D view ---------- */
 let is3d = false;
