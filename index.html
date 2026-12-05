@@ -229,7 +229,7 @@ map.on('load', () => {
   map.addLayer({id:'route-case', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'},
     paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],12,6,18,14]}}, firstSym);
   map.addLayer({id:'route-line', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#12A150','line-width':['interpolate',['linear'],['zoom'],12,3.5,18,9]}}, firstSym);
+    paint:{'line-color':'#e6007e','line-width':['interpolate',['linear'],['zoom'],12,3.5,18,9]}}, firstSym);
 
   // house numbers and place names from the base tiles
   map.addLayer({id:'a-housenum', type:'symbol', source:src, 'source-layer':'housenumber', minzoom:14.2,
