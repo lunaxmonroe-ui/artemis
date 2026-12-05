@@ -93,6 +93,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 </div>
 
 <div class="fabs" id="fabs">
+ <button class="fab hide" id="tripBtn" aria-label="Your trip" style="font-weight:800;font-size:13px;background:var(--g);color:#fff">Trip</button>
  <button class="fab" id="nearBtn" aria-label="Find nearby bays" style="font-weight:800;font-size:15px">Bays</button>
   <button class="fab" id="d3Btn" aria-label="Switch 3D view" style="font-weight:800;font-size:16px">3D</button>
   <button class="fab" id="pinBtn" aria-label="Pin a favourite spot here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11z"/><path d="M12 7v6M9 10h6"/></svg></button>
@@ -116,6 +117,11 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
     <button class="btn" id="doorBtn">Mark entrance</button>
     <button class="btn" id="saveBtn">Save spot</button>
   </div>
+  <div class="row">
+    <button class="btn" id="lookBtn">Look around</button>
+    <button class="btn" id="stopBtn">Add stop</button>
+    <button class="btn" id="queueBtn">New trip</button>
+  </div>
 </div>
 
 <div id="navTop" class="hide">
@@ -125,6 +131,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="navBot" class="hide">
   <div id="navSum"></div>
   <button class="ib" id="muteBtn" style="background:#eef3f0">Voice on</button>
+  <button class="ib hide" id="nextBtn" style="background:var(--g);color:#fff">Next stop</button>
   <button class="ib" id="endBtn" style="background:#ffe3e0;color:#b3261e">End</button>
 </div>
 
@@ -148,6 +155,14 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div class="sub" id="sSub"></div>
   <div class="row" id="sRouteRow"><button class="btn p" id="sFollow">Follow route</button><button class="btn" id="sRev">Reverse</button></div>
   <div class="row"><button class="btn" id="sEdit">Edit</button><button class="btn" id="sRen">Rename</button><button class="btn" id="sDel" style="color:#b3261e">Delete</button></div>
+</div>
+
+<div id="look" class="hide" style="position:fixed;inset:0;z-index:11;background:#000">
+  <div id="mlyView" style="position:absolute;inset:0"></div>
+  <div style="position:absolute;left:10px;right:10px;top:calc(var(--st) + 10px);display:flex;gap:8px;align-items:center;z-index:2">
+    <div id="lookTitle" style="flex:1;background:rgba(255,255,255,.95);border-radius:14px;padding:8px 12px;font-weight:700;font-size:15px"></div>
+    <button class="ib" id="lookX" style="background:#fff;border-radius:14px">Close</button>
+  </div>
 </div>
 
 <div class="modal hide" id="modal"><div class="mbox" id="mbox"></div></div>
@@ -633,12 +648,14 @@ $('menuBtn').onclick = () => {
     <div class="row" style="margin-top:8px"><button class="btn p" id="dRoute">Draw a route</button><button class="btn p" id="dArea">Draw an area</button></div>
     <h3 style="margin-top:20px">My routes</h3>${shapeList('route')}<h3 style="margin-top:20px">My areas</h3>${shapeList('area')}
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
+    <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
     <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#0e7490">teal rings</b> toilets · <b style="color:#0284c7">blue rings</b> drinking water · <b style="color:#16a34a">green rings</b> playgrounds · <b style="color:#65a30d">olive rings</b> sports pitches · <b style="color:#e02424">red</b> gates · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#12A150">door badges</b> the entrance for your destination (dashed = best guess) · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal;
   $('dRoute').onclick = () => pickMode('route');
+  $('mlyBtn').onclick = () => mlySetup();
   $('awakeBtn').onclick = async () => {
     keepAwake = !keepAwake; S.set('awake', keepAwake);
     if(keepAwake){ await wakeOn(); toast(navigator.wakeLock ? 'Screen will stay on while Artemis is open' : 'Your iPhone needs an iOS update for this') } else if(!nav){ wakeOff(); toast('Screen will sleep as normal') }
@@ -792,7 +809,8 @@ async function navTick(){
   const toDest = dist(me, nav.via ? dest : (dest.door || dest));
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
     nav.arrived = true; const n = findNote(dest);
-    speak('You have arrived' + (n ? '. Note: ' + n.text : ''));
+    const extra = trip.active && !nav.via ? tripArrived() : '';
+    speak('You have arrived' + (n ? '. Note: ' + n.text : '') + extra);
     $('navDist').textContent = 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; return;
   }
@@ -810,7 +828,7 @@ async function navTick(){
   let rem = d; for(let j = nav.i; j < st.length; j++) rem += st[j].distance;
   const speed = nav.mode === 'walk' ? 1.35 : 4.5, mins = Math.max(1, Math.round(rem/speed/60));
   const eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
-  $('navSum').innerHTML = `${mins} min · ${esc(fmtDist(rem))}<small>${nav.mode === 'walk' ? 'Walking' : 'Cycling'} · arrive ${eta}</small>`;
+  $('navSum').innerHTML = `${mins} min · ${esc(fmtDist(rem))}<small>${nav.mode === 'walk' ? 'Walking' : 'Cycling'} · arrive ${eta}${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}</small>`;
   // off route? recalculate
   if(distToLine(me, nav.route.geometry.coordinates) > (nav.mode === 'walk' ? 30 : 45) && me.acc < 40){
     nav.off++;
@@ -820,14 +838,146 @@ async function navTick(){
     }
   } else nav.off = 0;
 }
-function endNav(){
+function endNav(switching){
+  if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
+  $('nextBtn').classList.add('hide');
   const wasShape = nav && nav.via; nav = null; if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
   map.getSource('route')?.setData({type:'FeatureCollection', features:[]});
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
   headingUp = false; $('compBtn').classList.remove('on'); map.rotateTo(0, {duration:400});
+  if(switching) return;
   if(dest) showPlace(dest, false); else $('fabs').style.bottom = '';
 }
-$('endBtn').onclick = endNav;
+$('endBtn').onclick = () => endNav();
+
+/* ---------- multi-stop trips and a queue of trips ---------- */
+let trip = S.get('trip', {stops:[], active:false, mode:'bike', total:0});
+trip.active = false; // a trip only runs while you're navigating it
+const saveTrip = () => { S.set('trip', trip); const n = trip.stops.length; $('tripBtn').classList.toggle('hide', !n); $('tripBtn').textContent = n ? 'Trip ' + n : 'Trip' };
+saveTrip();
+function addStop(p, newTrip){
+  const g = trip.stops.length ? Math.max(...trip.stops.map(x => x.g)) : 1;
+  trip.stops.push({id:uid(), title:p.title, sub:p.sub||'', lat:p.lat, lon:p.lon, pc:p.pc||'', num:p.num||'', street:p.street||'', g: newTrip && trip.stops.length ? g + 1 : g});
+  saveTrip(); const s = trip.stops[trip.stops.length-1];
+  toast(`Added to trip ${groupNo(s.g)} as stop ${trip.stops.filter(x => x.g === s.g).length}`);
+}
+const groups = () => [...new Set(trip.stops.map(x => x.g))];
+const groupNo = g => groups().indexOf(g) + 1;
+$('stopBtn').onclick = () => dest && addStop(dest, false);
+$('queueBtn').onclick = () => dest && addStop(dest, true);
+$('tripBtn').onclick = openTrip;
+function openTrip(){
+  const G = groups();
+  const body = trip.stops.length ? G.map((g, gi) => `<h3 style="margin:16px 0 4px">Trip ${gi+1}</h3>` + trip.stops.filter(x => x.g === g).map((x, i) => {
+      const idx = trip.stops.indexOf(x);
+      return `<div class="li"><span class="dot" style="background:${i === 0 ? '#0b6b36' : '#12A150'}"></span><div>${i+1}. ${esc(x.title)}<small>${esc(x.sub || '')}</small></div>
+        <button class="ib" data-up="${idx}" aria-label="Move up">↑</button><button class="ib" data-dn="${idx}" aria-label="Move down">↓</button><button class="ib" data-rm="${idx}" aria-label="Remove" style="color:#b3261e">✕</button></div>` }).join('')).join('')
+    : '<p style="color:var(--mut)">No stops yet. Open an address and tap Add stop, or New trip to queue a separate trip.</p>';
+  modal(`<h3>Your trip</h3>${body}
+    <div class="row">${trip.stops.length ? '<button class="btn p" id="tStart">Start</button><button class="btn" id="tClear" style="color:#b3261e">Clear all</button>' : ''}<button class="btn" id="tClose">Close</button></div>`);
+  $('tClose').onclick = closeModal;
+  const mv = (i, d) => { const j = i + d; if(j < 0 || j >= trip.stops.length) return; if(trip.stops[j].g !== trip.stops[i].g) return; [trip.stops[i], trip.stops[j]] = [trip.stops[j], trip.stops[i]]; saveTrip(); openTrip() };
+  $('mbox').querySelectorAll('[data-up]').forEach(b => b.onclick = () => mv(+b.dataset.up, -1));
+  $('mbox').querySelectorAll('[data-dn]').forEach(b => b.onclick = () => mv(+b.dataset.dn, 1));
+  $('mbox').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { trip.stops.splice(+b.dataset.rm, 1); saveTrip(); openTrip() });
+  if(trip.stops.length){
+    $('tClear').onclick = () => { trip = {stops:[], active:false, mode:trip.mode, total:0}; saveTrip(); closeModal(); toast('Trip cleared') };
+    $('tStart').onclick = startTripAsk;
+  }
+}
+function startTripAsk(){
+  const canSort = groups().some(g => trip.stops.filter(x => x.g === g).length >= 3);
+  let mode = trip.mode || 'bike', order = 'keep';
+  modal(`<h3>Start trip</h3><label>How are you going?</label><div class="chips" id="tMode"><button class="chip${mode==='bike'?' on':''}" data-v="bike">Bike</button><button class="chip${mode==='walk'?' on':''}" data-v="walk">Walk</button></div>
+    ${canSort ? `<label>Stop order</label><div class="chips" id="tOrder"><button class="chip on" data-v="keep">Keep my order</button><button class="chip" data-v="quick">Quickest drop-offs</button></div><p style="color:var(--mut);font-size:13px;margin:6px 0 0">Quickest keeps the first stop of each trip (the restaurant) first.</p>` : ''}
+    <div class="row"><button class="btn p" id="tGo">Go</button><button class="btn" id="tBack">Back</button></div>`);
+  const chipPick = (id, set) => { const box = $(id); if(!box) return; box.onclick = e => { const b = e.target.closest('[data-v]'); if(!b) return; set(b.dataset.v); box.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)) } };
+  chipPick('tMode', v => mode = v); chipPick('tOrder', v => order = v);
+  $('tBack').onclick = openTrip;
+  $('tGo').onclick = () => {
+    if(order === 'quick') quickOrder();
+    trip.mode = mode; trip.active = true; trip.total = trip.stops.length; saveTrip(); closeModal(); goStop();
+  };
+}
+function quickOrder(){
+  const out = [];
+  for(const g of groups()){
+    const L = trip.stops.filter(x => x.g === g); if(L.length < 3){ out.push(...L); continue }
+    const first = L[0], rest = L.slice(1); let best = rest, bestD = Infinity;
+    const len = seq => seq.reduce((a, p, i) => a + dist(i ? seq[i-1] : first, p), 0);
+    if(rest.length <= 6){
+      const perm = (arr, pre=[]) => { if(!arr.length){ const d = len(pre); if(d < bestD){ bestD = d; best = pre } return } arr.forEach((x, i) => perm([...arr.slice(0,i), ...arr.slice(i+1)], [...pre, x])) };
+      perm(rest);
+    } else { best = []; let cur = first, left = rest.slice(); while(left.length){ left.sort((a, b) => dist(cur, a) - dist(cur, b)); cur = left.shift(); best.push(cur) } }
+    out.push(first, ...best);
+  }
+  trip.stops = out;
+}
+async function goStop(){
+  const s = trip.stops[0]; if(!s){ trip.active = false; saveTrip(); return }
+  $('nextBtn').classList.add('hide');
+  const p = {title:s.title, sub:s.sub, lat:s.lat, lon:s.lon, pc:s.pc, num:s.num, street:s.street};
+  showPlace(p, false); await new Promise(r => setTimeout(r, 400)); updateDoor(p);
+  const doneN = trip.total - trip.stops.length + 1;
+  if(nav) endNav(true);
+  startNav(trip.mode);
+  toast(`Stop ${doneN} of ${trip.total}: ${s.title}`);
+}
+function tripArrived(){
+  const s = trip.stops[0], next = trip.stops[1];
+  const label = !next ? 'Finish' : next.g !== s.g ? 'Next trip' : 'Next stop';
+  $('nextBtn').textContent = label; $('nextBtn').classList.remove('hide');
+  return next ? (next.g !== s.g ? '. That trip is done. Tap next trip when ready' : '. Tap next stop when ready') : '. That was your last stop';
+}
+$('nextBtn').onclick = () => {
+  trip.stops.shift(); saveTrip();
+  if(!trip.stops.length){ trip.active = false; saveTrip(); endNav(); toast('All stops done 🎉'); return }
+  goStop();
+};
+
+/* ---------- Look around: Mapillary street photos ---------- */
+let mlyViewer = null;
+function loadAsset(tag, attrs){ return new Promise((ok, no) => { const el = document.createElement(tag); Object.assign(el, attrs); el.onload = ok; el.onerror = no; document.head.appendChild(el) }) }
+function mlySetup(then){
+  modal(`<h3>Set up Look around</h3>
+    <p style="margin:0 0 8px">Street photos come from Mapillary, which is free. One-time setup:</p>
+    <ol style="padding-left:20px;margin:0">
+      <li>Open <a href="https://www.mapillary.com/dashboard/developers" target="_blank" rel="noopener">mapillary.com/dashboard/developers</a> and sign up or log in.</li>
+      <li>Tap <b>Register application</b>. Any name and website (e.g. Artemis and your github.io link), tick <b>Read</b>, then save.</li>
+      <li>Copy the <b>Client Token</b> (it starts with MLY|) and paste it below.</li>
+    </ol>
+    <label for="mlyTok">Client Token</label><input id="mlyTok" placeholder="MLY|…" autocomplete="off">
+    <div class="row"><button class="btn p" id="mlyOk">Save</button><button class="btn" id="mlyC">Cancel</button></div>`);
+  $('mlyTok').value = S.get('mly', '');
+  $('mlyC').onclick = closeModal;
+  $('mlyOk').onclick = () => { const t = $('mlyTok').value.trim(); if(!/^MLY\|/.test(t)) return toast('That should start with MLY|'); S.set('mly', t); closeModal(); toast('Look around is ready'); then && then() };
+}
+async function lookAround(p){
+  const token = S.get('mly', ''); if(!token) return mlySetup(() => lookAround(p));
+  const t = p.door || p; toast('Looking for street photos…', 1800);
+  const bbox = [t.lon-0.0012, t.lat-0.0008, t.lon+0.0012, t.lat+0.0008].map(v => v.toFixed(6)).join(',');
+  let imgs;
+  try{
+    const r = await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(token)}&fields=id,computed_geometry,geometry,captured_at&bbox=${bbox}&limit=200`);
+    if(r.status === 401 || r.status === 403){ toast('Your Mapillary token needs checking'); return mlySetup(() => lookAround(p)) }
+    imgs = (await r.json()).data || [];
+  }catch(e){ return toast("Couldn't reach Mapillary. Try again.") }
+  const withD = imgs.map(i => { const c = (i.computed_geometry || i.geometry).coordinates; return {...i, d: dist(t, {lon:c[0], lat:c[1]})} }).sort((a, b) => a.d - b.d);
+  const best = withD.find(i => i.d < 80);
+  if(!best) return toast('No street photos here yet');
+  try{
+    if(!window.mapillary){
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css'; document.head.appendChild(css);
+      await loadAsset('script', {src:'https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js'});
+    }
+    $('look').classList.remove('hide');
+    $('lookTitle').textContent = p.title + (best.captured_at ? ' · photo from ' + new Date(best.captured_at).toLocaleDateString('en-GB', {month:'short', year:'numeric'}) : '');
+    mlyViewer?.remove();
+    mlyViewer = new mapillary.Viewer({accessToken:token, container:'mlyView', imageId:String(best.id), component:{cover:false}});
+  }catch(e){ $('look').classList.add('hide'); toast("Couldn't open street photos") }
+}
+$('lookBtn').onclick = () => dest && lookAround(dest);
+$('lookX').onclick = () => { try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = ''; $('look').classList.add('hide') };
 
 /* ---------- Nearby: motorbike bays and cycle hire ---------- */
 let nearCache = null, nearTab = 'moto';
