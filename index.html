@@ -567,6 +567,7 @@ async function suggest(v){
     .map(f => ({title:f.name, sub:'Saved · '+f.cat, lat:f.lat, lon:f.lon, pc:f.pc||'', num:f.num||''}));
   try{ list = (await photon(v)).map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }) }catch(e){}
   try{ const fx = await flatMatch(v); if(fx) list.unshift(fx) }catch(e){}
+  try{ const mb = await mapbox(v); if(mb.length){ const key = x => (x.title + x.pc).toLowerCase().replace(/\W/g, ''); const seen = new Set(mb.map(key)); list = [...mb, ...list.filter(x => !seen.has(key(x)))] } }catch(e){}
   if(seq !== sugSeq) return;
   const all = [...mine, ...list];
   const box = $('sug');
@@ -578,6 +579,40 @@ async function suggest(v){
 
 // "31c Beacon Hill" / "31 C Beacon Hill": the database knows building 31, not flat C, so find 31 on that street
 const baseNum = n => String(n || '').toLowerCase().replace(/\s+/g, '').match(/^\d+/)?.[0] || '';
+/* Better address search: Mapbox (optional, your own free key) */
+const mbxKey = () => S.get('mbx', '');
+async function mapbox(q, limit = 6){
+  const k = mbxKey(); if(!k) return [];
+  const c = map.getCenter();
+  const u = `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(q)}&country=gb&language=en&autocomplete=true&limit=${limit}&proximity=${c.lng.toFixed(5)},${c.lat.toFixed(5)}&bbox=${LONDON.minLon},${LONDON.minLat},${LONDON.maxLon},${LONDON.maxLat}&access_token=${encodeURIComponent(k)}`;
+  const r = await fetch(u); if(r.status === 401 || r.status === 403){ toast('Your Mapbox key needs checking (☰ › Better address search)'); return [] }
+  if(!r.ok) return [];
+  const d = await r.json();
+  return (d.features || []).map(f => { const p = f.properties || {}, cx = p.context || {}, co = p.coordinates || {};
+    const num = cx.address?.address_number || '', street = cx.address?.street_name || cx.street?.name || '', pc = cx.postcode?.name || '';
+    return {title: p.name || p.full_address || q, sub: [p.place_formatted || '', ''].filter(Boolean).join(''), lat: co.latitude ?? f.geometry.coordinates[1], lon: co.longitude ?? f.geometry.coordinates[0], pc, num, street, src:'mbx'} });
+}
+function mbxSetup(){
+  modal(`<h3>Better address search</h3>
+    <p style="margin:0 0 8px">Adds Mapbox's address database, which knows far more house and flat numbers. Free, no card needed:</p>
+    <ol style="padding-left:20px;margin:0">
+      <li>Open <a href="https://account.mapbox.com/auth/signup/" target="_blank" rel="noopener">account.mapbox.com/auth/signup</a>, fill in the form and choose <b>Start without a credit card</b>. Confirm the email they send.</li>
+      <li>On your Mapbox account page, find <b>Default public token</b> (starts with <b>pk.</b>) and copy it.</li>
+      <li>Paste it below.</li>
+    </ol>
+    <label for="mbxTok">Public token</label><input id="mbxTok" placeholder="pk.…" autocomplete="off">
+    <div class="row"><button class="btn p" id="mbxOk">Save</button>${mbxKey() ? '<button class="btn" id="mbxDel" style="color:#b3261e">Remove</button>' : ''}<button class="btn" id="mbxC">Cancel</button></div>`);
+  $('mbxTok').value = mbxKey();
+  $('mbxC').onclick = closeModal;
+  if($('mbxDel')) $('mbxDel').onclick = () => { S.set('mbx', ''); closeModal(); toast('Mapbox search removed') };
+  $('mbxOk').onclick = async () => {
+    const t = $('mbxTok').value.trim(); if(!/^pk\./.test(t)) return toast('That should start with pk.');
+    S.set('mbx', t); closeModal(); toast('Checking your key…');
+    const test = await mapbox('Holloway Road', 1).catch(() => []);
+    toast(test.length ? 'Better address search is on' : "Saved, but Mapbox didn't answer. Check the token was copied in full", 3500);
+  };
+}
+
 // backup: look the number up in OpenStreetMap's own address records (covers numbers the search engine doesn't know)
 async function osmAddr(num, street){
   const st = String(street).replace(/[^A-Za-z' -]/g, '').trim(); if(!num || st.length < 3) return null;
@@ -625,6 +660,13 @@ async function smartSearch(raw){
   const blockM = text.match(/\b([A-Z][A-Za-z']+(?:\s[A-Z][A-Za-z']+)*\s(?:House|Court|Lodge|Mansions|Tower|Point|Building|Estate))\b/);
   const sub = [flat && 'Flat '+flat, blockM && blockM[1], pc].filter(Boolean).join(' · ');
   toast('Finding address…', 1500);
+  if(mbxKey()){
+    try{
+      const mb = await mapbox(text.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i, '').trim(), 5);
+      const ok = mb.find(m => (!pc || !m.pc || postcodeOf(m.pc) === pc) && (!num || String(m.num).toLowerCase() === num.toLowerCase() || baseNum(m.num) === baseNum(num))) || (num ? null : mb[0]);
+      if(ok){ showPlace({title: num && baseNum(ok.num) === baseNum(num) && String(ok.num).toLowerCase() !== num.toLowerCase() ? `${num.toUpperCase()} ${ok.street}` : ok.title, sub:[sub, ok.sub].filter(Boolean).join(' · '), lat:ok.lat, lon:ok.lon, pc:ok.pc || pc, num: num || ok.num, street:ok.street}, true); return true }
+    }catch(e){}
+  }
   const tries = [streetM && `${num} ${streetM[2]} ${pc}`, blockM && `${blockM[1]} ${pc}`, text.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i,'')].filter(Boolean);
   for(const q of tries){
     try{
@@ -865,6 +907,7 @@ $('menuBtn').onclick = () => {
     <div class="row" style="margin-top:8px"><button class="btn p" id="dRoute">Draw a route</button><button class="btn p" id="dArea">Draw an area</button></div>
     <h3 style="margin-top:20px">My routes</h3>${shapeList('route')}<h3 style="margin-top:20px">My areas</h3>${shapeList('area')}
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
+    <h3 style="margin-top:20px">Address search</h3><div class="row" style="margin-top:0"><button class="btn${S.get('mbx','') ? '' : ' p'}" id="mbxBtn">${S.get('mbx','') ? 'Better address search: On' : 'Turn on better address search'}</button></div>
     <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
@@ -873,6 +916,7 @@ $('menuBtn').onclick = () => {
   $('mClose').onclick = closeModal;
   $('dRoute').onclick = () => pickMode('route');
   $('mlyBtn').onclick = () => mlySetup();
+  $('mbxBtn').onclick = () => mbxSetup();
   $('awakeBtn').onclick = async () => {
     keepAwake = !keepAwake; S.set('awake', keepAwake);
     if(keepAwake){ await wakeOn(); toast(navigator.wakeLock ? 'Screen will stay on while Artemis is open' : 'Your iPhone needs an iOS update for this') } else if(!nav){ wakeOff(); toast('Screen will sleep as normal') }
