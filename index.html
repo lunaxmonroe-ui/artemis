@@ -60,10 +60,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .li div{flex:1;min-width:0}.li small{display:block;color:var(--mut)}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--g);flex:none}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 110px);z-index:10;background:#1d2621;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;max-width:90vw;text-align:center}
-.me{width:22px;height:22px;position:relative}
-.me i{position:absolute;inset:3px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
-.me b{position:absolute;left:50%;top:-16px;width:0;height:0;margin-left:-9px;border:9px solid transparent;border-bottom:22px solid rgba(26,115,232,.45);border-top:0;display:none}
-.me.h b{display:block}
+.me{width:34px;height:34px;position:relative;--r:40px}
+.me .glow{position:absolute;left:50%;top:50%;width:var(--r);height:var(--r);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,122,0,.28) 0%,rgba(255,122,0,.16) 55%,rgba(255,122,0,0) 72%);border:1px solid rgba(255,122,0,.25);transition:width .4s,height .4s;pointer-events:none}
+.me svg{position:absolute;inset:0;width:34px;height:34px;filter:drop-shadow(0 1px 3px rgba(150,60,0,.45)) drop-shadow(0 0 6px rgba(255,140,0,.55))}
 .maplibregl-ctrl-attrib{font-size:10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -116,6 +115,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
 <script>
 {
 /* ---------- helpers ---------- */
@@ -141,6 +141,9 @@ function noteKey(pc, num){ return pc && num ? pc.replace(/\s/g,'')+'|'+String(nu
 async function getJSON(url, opts){ const r = await fetch(url, opts); if(!r.ok) throw new Error(r.status); return r.json() }
 
 /* ---------- map ---------- */
+const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+let demSource = null;
+try{ if(window.mlcontour){ demSource = new mlcontour.DemSource({url:DEM, encoding:'terrarium', maxzoom:13, worker:true}); demSource.setupMaplibre(maplibregl) } }catch(e){ demSource = null }
 const map = new maplibregl.Map({
   container:'map', style:'https://tiles.openfreemap.org/styles/positron',
   center:[-0.112,51.565], zoom:13.5, attributionControl:{compact:true}, pitchWithRotate:false
@@ -152,6 +155,7 @@ map.on('load', () => {
   const firstSym = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
   const F = ['Noto Sans Regular'], FB = ['Noto Sans Bold'];
   const halo = {'text-halo-color':'#fff','text-halo-width':1.6};
+  try{ restyle(src, F, FB) }catch(e){ console.warn('restyle', e) }
 
   // paths, cycleways and steps from the base tiles
   map.addLayer({id:'a-path', type:'line', source:src, 'source-layer':'transportation', minzoom:15,
@@ -183,7 +187,7 @@ map.on('load', () => {
     layout:{'text-field':'Bikes','text-font':F,'text-size':11,'text-offset':[0,1.2],'text-anchor':'top'},
     paint:{'text-color':'#2f6fde',...halo}});
   map.addLayer({id:'a-poi', type:'symbol', source:src, 'source-layer':'poi', minzoom:16,
-    filter:['all',['has','name'],['!',['in',['get','subclass'],['literal',['bicycle_parking','bicycle_rental']]]]],
+    filter:['all',['has','name'],['!=',['get','class'],'railway'],['!',['in',['get','subclass'],['literal',['bicycle_parking','bicycle_rental']]]]],
     layout:{'text-field':['get','name'],'text-font':F,'text-size':['interpolate',['linear'],['zoom'],16,11,19,14],'text-max-width':8,'text-padding':2},
     paint:{'text-color':['match',['get','class'],['restaurant','fast_food','cafe','bar','pub','ice_cream','bakery'],'#0b6b36','#59645e'],...halo}});
 
@@ -198,6 +202,9 @@ map.on('load', () => {
   map.addLayer({id:'d-label', type:'symbol', source:'detail', minzoom:17.3, filter:['in',['get','k'],['literal',['gate','entrance']]],
     layout:{'text-field':['get','t'],'text-font':F,'text-size':12,'text-offset':[0,1.1],'text-anchor':'top','text-optional':true},
     paint:{'text-color':['match',['get','k'],'gate','#b35f00','#0b6b36'],...halo}});
+  map.addLayer({id:'d-phours', type:'symbol', source:'detail', minzoom:15.5, filter:['==',['get','k'],'phours'],
+    layout:{'text-field':['get','t'],'text-font':F,'text-size':12,'text-max-width':12,'text-offset':[0,2.2],'text-anchor':'top'},
+    paint:{'text-color':'#2f7a3a','text-halo-color':'#fff','text-halo-width':1.8}});
   map.addLayer({id:'d-bname', type:'symbol', source:'detail', minzoom:16.3, filter:['==',['get','k'],'bname'],
     layout:{'text-field':['get','t'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],16,11,19,15],'text-max-width':7},
     paint:{'text-color':'#1d2a23',...halo}});
@@ -214,6 +221,73 @@ map.on('load', () => {
   drawMine();
   loadDetail();
 });
+
+/* ---------- Lime × Organic Maps look ---------- */
+function restyle(src, F, FB){
+  const layers = map.getStyle().layers;
+  const set = (id, p, v) => { try{ map.setPaintProperty(id, p, v) }catch(e){} };
+  const lay = (id, p, v) => { try{ map.setLayoutProperty(id, p, v) }catch(e){} };
+  const roadColor = ['match',['get','class'],
+    ['motorway','trunk','primary'],'#c9d8cd',
+    ['secondary','tertiary'],'#dde7e0',
+    '#ffffff'];
+  let firstRoad = null, firstBuilding = null;
+  for(const l of layers){
+    const sl = l['source-layer'], id = l.id;
+    if(l.type === 'background') set(id, 'background-color', '#f6f6f2');
+    if(sl === 'landcover' && l.type === 'fill'){ set(id, 'fill-color', ['match',['get','class'],'wood','#bfe0b6','grass','#d5edcb','farmland','#ecf3e1','wetland','#d3ead9','sand','#f3ecd4','ice','#f2f7fa','#dbeed2']); set(id, 'fill-opacity', 1) }
+    if(sl === 'landuse' && l.type === 'fill'){ set(id, 'fill-color', ['match',['get','class'],'cemetery','#d6ebd0','hospital','#f8e6e6','school','#f5efdc','university','#f5efdc','stadium','#dcefd4','pitch','#cdeac4','playground','#d9f0d1','industrial','#eeebe6','commercial','#f3efe9','retail','#f3efe9','#efefea']); set(id, 'fill-opacity', 1) }
+    if(sl === 'park' && l.type === 'fill'){ set(id, 'fill-color', '#c9e8bf'); set(id, 'fill-opacity', 1); try{ map.setPaintProperty(id,'fill-outline-color','#a9d79c') }catch(e){} }
+    if(sl === 'water' && l.type === 'fill') set(id, 'fill-color', '#a9d3f0');
+    if(sl === 'waterway' && l.type === 'line') set(id, 'line-color', '#8fc3ea');
+    if(sl === 'building'){ lay(id, 'visibility', 'none'); if(!firstBuilding) firstBuilding = id }
+    if(sl === 'transportation' && l.type === 'line'){
+      if(!firstRoad) firstRoad = id;
+      if(/rail|transit|subway|tram/.test(id)) lay(id, 'visibility', 'none');
+      else if(/casing|outline/.test(id)) set(id, 'line-color', ['match',['get','class'],['motorway','trunk','primary'],'#aebfb3',['secondary','tertiary'],'#c6d2c9','#d6dad6']);
+      else set(id, 'line-color', roadColor);
+    }
+    if(sl === 'transportation_name' && l.type === 'symbol'){
+      lay(id, 'text-font', FB);
+      lay(id, 'text-size', ['interpolate',['linear'],['zoom'],12,11,14,13,16,15.5,18,18]);
+      set(id, 'text-color', '#1f2b24'); set(id, 'text-halo-color', '#ffffff'); set(id, 'text-halo-width', 2.2);
+    }
+    if(sl === 'poi' && l.type === 'symbol') lay(id, 'visibility', 'none'); // replaced by our own, cleaner POI layers
+  }
+  const under = firstBuilding || firstRoad;
+  // hill shading (medium)
+  map.addSource('dem', {type:'raster-dem', tiles:[DEM], encoding:'terrarium', tileSize:256, maxzoom:15});
+  map.addLayer({id:'hills', type:'hillshade', source:'dem',
+    paint:{'hillshade-exaggeration':0.45,'hillshade-shadow-color':'#56705c','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#4d6654','hillshade-illumination-direction':315}}, under);
+  // contour lines, zoomed in only
+  if(demSource){
+    try{
+      map.addSource('contours', {type:'vector', maxzoom:16, tiles:[demSource.contourProtocolUrl({
+        thresholds:{13:[10,50],14:[5,25],15:[5,25],16:[2,10]}, elevationKey:'ele', levelKey:'level', contourLayer:'contours'})]});
+      map.addLayer({id:'contour-lines', type:'line', source:'contours', 'source-layer':'contours', minzoom:13.5,
+        paint:{'line-color':'#9a8a6a','line-opacity':['match',['get','level'],1,0.45,0.22],'line-width':['match',['get','level'],1,1,0.6]}}, under);
+      map.addLayer({id:'contour-labels', type:'symbol', source:'contours', 'source-layer':'contours', minzoom:15, filter:['>',['get','level'],0],
+        layout:{'symbol-placement':'line','text-field':['concat',['number-format',['get','ele'],{}],' m'],'text-font':F,'text-size':10},
+        paint:{'text-color':'#8a7a58','text-halo-color':'#fff','text-halo-width':1.2}});
+    }catch(e){}
+  }
+  // tinted buildings with a soft shadow
+  map.addLayer({id:'b-shadow', type:'fill', source:src, 'source-layer':'building', minzoom:14.5,
+    paint:{'fill-color':'#6d7a70','fill-opacity':['interpolate',['linear'],['zoom'],14.5,0,16,0.16],'fill-translate':[1.6,1.6]}}, firstRoad);
+  map.addLayer({id:'b-fill', type:'fill', source:src, 'source-layer':'building', minzoom:14,
+    paint:{'fill-color':'#ebe6de','fill-outline-color':'#d3cbbf','fill-opacity':['interpolate',['linear'],['zoom'],14,0,15,1]}}, firstRoad);
+  // park names
+  map.addLayer({id:'park-names', type:'symbol', source:src, 'source-layer':'park', minzoom:13.5, filter:['has','name'],
+    layout:{'text-field':['get','name'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],13.5,11,17,14],'text-max-width':8},
+    paint:{'text-color':'#2f7a3a','text-halo-color':'#fff','text-halo-width':1.6}});
+  // Tube and Overground stations
+  const stn = ['all',['==',['get','class'],'railway'],['in',['get','subclass'],['literal',['station','subway','halt']]]];
+  map.addLayer({id:'stn-dot', type:'circle', source:src, 'source-layer':'poi', minzoom:12, filter:stn,
+    paint:{'circle-radius':['interpolate',['linear'],['zoom'],12,4,17,8],'circle-color':'#fff','circle-stroke-color':['match',['get','subclass'],'subway','#dc241f','#ee7c0e'],'circle-stroke-width':['interpolate',['linear'],['zoom'],12,2,17,3.5]}});
+  map.addLayer({id:'stn-name', type:'symbol', source:src, 'source-layer':'poi', minzoom:13, filter:stn,
+    layout:{'text-field':['get','name'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],13,11,17,14],'text-offset':[0,1.1],'text-anchor':'top','text-max-width':8},
+    paint:{'text-color':'#10316b','text-halo-color':'#fff','text-halo-width':1.8}});
+}
 
 function drawMine(){
   const src = map.getSource('mine'); if(!src) return;
@@ -237,6 +311,7 @@ node["barrier"~"^(gate|lift_gate|kissing_gate|swing_gate|turnstile|stile|cycle_b
 way["barrier"~"^(gate|lift_gate)$"](${bb});
 node["entrance"](${bb});
 way["building"]["name"](${bb});
+way["leisure"="park"]["opening_hours"](${bb});
 );out center tags;`;
   detailBusy = true;
   try{
@@ -248,6 +323,7 @@ way["building"]["name"](${bb});
       else if(t.barrier === 'bollard' || t.barrier === 'block'){ k='bollard' }
       else if(t.barrier){ k='gate'; label = t.barrier==='kissing_gate'?'Kissing gate':t.barrier==='cycle_barrier'?'Cycle barrier':t.barrier.includes('turnstile')?'Turnstile':'Gate';
         if(t.locked==='yes') label += ' (locked)'; else if(t.access==='private') label += ' (private)'; else if(t.access==='no') label += ' (no access)' }
+      else if(t.leisure === 'park' && t.opening_hours){ k='phours'; label = (t.name ? t.name+'\n' : '') + 'Open ' + t.opening_hours.replace(/sunset|dusk/gi,'dusk').slice(0,60) }
       else if(t.building && t.name){ k='bname'; label = t.name }
       if(!k) continue;
       detailFeats.set(el.type+el.id, {type:'Feature', geometry:{type:'Point', coordinates:[lon,lat]}, properties:{k, t:label}});
@@ -434,7 +510,10 @@ $('menuBtn').onclick = () => {
 
 /* ---------- location, compass, follow ---------- */
 let me = null, follow = false, headingUp = false, compass = null, meMarker = null;
-const meEl = document.createElement('div'); meEl.className = 'me'; meEl.innerHTML = '<b></b><i></i>';
+const meEl = document.createElement('div'); meEl.className = 'me';
+meEl.innerHTML = '<span class="glow"></span><svg viewBox="0 0 34 34"><path d="M17 3 L28 29 L17 23 L6 29 Z" fill="#ff7a00" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>';
+function updateGlow(){ if(!me) return; const mpp = 156543.03392*Math.cos(me.lat*Math.PI/180)/Math.pow(2, map.getZoom()); const r = Math.max(34, Math.min(320, 2*(me.acc||10)/mpp)); meEl.style.setProperty('--r', r.toFixed(0)+'px') }
+map.on('zoom', updateGlow);
 function heading(){ return (me && me.speed > 2 && me.course != null) ? me.course : compass }
 function startGPS(){
   if(startGPS.on || !navigator.geolocation) return; startGPS.on = true;
@@ -448,7 +527,7 @@ function startGPS(){
   }, err => { toast(err.code === 1 ? 'Allow location for Safari in Settings › Privacy › Location Services' : 'Waiting for GPS…') },
   {enableHighAccuracy:true, maximumAge:1000, timeout:20000});
 }
-function updateCone(){ const h = heading(); meEl.classList.toggle('h', h != null); if(meMarker && h != null) meMarker.setRotation(h) }
+function updateCone(){ const h = heading(); if(meMarker && h != null) meMarker.setRotation(h); updateGlow() }
 function recenter(){
   if(!me) return; const h = heading();
   const opts = {center:[me.lon, me.lat], duration:700};
