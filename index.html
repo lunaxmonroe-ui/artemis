@@ -562,7 +562,8 @@ $('q').addEventListener('input', () => {
 $('q').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('q').blur(); smartSearch($('q').value) } });
 async function suggest(v){
   const seq = ++sugSeq; let list = [];
-  const mine = favs.filter(f => f.name.toLowerCase().includes(v.toLowerCase())).slice(0,3)
+  const kv = normAddr(v);
+  const mine = favs.filter(f => f.name.toLowerCase().includes(v.toLowerCase()) || (kv.length >= 4 && normAddr(f.name).includes(kv))).slice(0,3)
     .map(f => ({title:f.name, sub:'Saved · '+f.cat, lat:f.lat, lon:f.lon, pc:f.pc||'', num:f.num||''}));
   try{ list = (await photon(v)).map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }) }catch(e){}
   try{ const fx = await flatMatch(v); if(fx) list.unshift(fx) }catch(e){}
@@ -607,9 +608,16 @@ async function flatMatch(v){
 }
 
 // Handles pasted Uber addresses like "Flat 3, 12 Holloway Road, London N7 8AB"
+const normAddr = s => String(s || '').toLowerCase().replace(/\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/g, '').replace(/\b(flat|apartment|apt|unit|london|uk|united kingdom)\b/g, '').replace(/[^a-z0-9]/g, '');
+function mySpot(text){
+  const k = normAddr(text); if(k.length < 5) return null;
+  return favs.find(f => { const n = normAddr(f.name); return n.length >= 5 && (k.startsWith(n) || n.startsWith(k) || k.includes(n)) }) || null;
+}
 async function smartSearch(raw){
   const text = String(raw||'').replace(/\s+/g,' ').trim(); if(!text) return;
   $('sug').classList.add('hide');
+  const mine = mySpot(text);
+  if(mine){ showPlace({title:mine.name, sub:'Your saved spot · ' + mine.cat, lat:mine.lat, lon:mine.lon, pc:mine.pc || postcodeOf(text) || '', num:mine.num || '', street:''}, true); return true }
   const pc = postcodeOf(text);
   const flat = (text.match(/\b(?:flat|apt|apartment|unit)\s*([0-9A-Z]+)/i) || [])[1] || '';
   const streetM = text.match(/\b(\d+[A-Z]?)\s*,?\s+([A-Za-z'.\- ]+?(?:Road|Rd|Street|St|Lane|Ln|Avenue|Ave|Close|Cl|Grove|Gardens|Gdns|Way|Place|Pl|Terrace|Crescent|Square|Sq|Hill|Park|Rise|Mews|Walk|Court|Row|Drive|Green|Parade|Yard|Vale|View|Approach))\b/i);
@@ -766,7 +774,11 @@ $('cardX').onclick = closeCard;
 
 async function reverse(lat, lon){
   try{ const d = await getJSON(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1&lang=en`);
-    const f = (d.features||[])[0]; if(f){ const L = photonLabel(f.properties); return {title:L.title, sub:L.sub, pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} } }catch(e){}
+    const f = (d.features||[])[0]; if(f){ const pr = f.properties;
+      if(!pr.housenumber){ // no house here in the data: show the street, and the postcode only as a rough guide
+        const street = pr.street || (pr.type === 'street' ? pr.name : '') || '';
+        return {title: street || 'Dropped pin', sub: [pr.district || pr.locality || '', pr.postcode ? 'nearest postcode ' + pr.postcode + ' (approx)' : ''].filter(Boolean).join(' · '), pc:'', num:'', street} }
+      const L = photonLabel(pr); return {title:L.title, sub:L.sub, pc:pr.postcode||'', num:pr.housenumber||'', street:pr.street||''} } }catch(e){}
   return {title:'Dropped pin', sub:`${lat.toFixed(5)}, ${lon.toFixed(5)}`, pc:'', num:''};
 }
 
