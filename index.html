@@ -93,6 +93,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 </div>
 
 <div class="fabs" id="fabs">
+ <button class="fab" id="nearBtn" aria-label="Find nearby bays" style="font-weight:800;font-size:15px">Bays</button>
   <button class="fab" id="d3Btn" aria-label="Switch 3D view" style="font-weight:800;font-size:16px">3D</button>
   <button class="fab" id="pinBtn" aria-label="Pin a favourite spot here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11z"/><path d="M12 7v6M9 10h6"/></svg></button>
   <button class="fab" id="compBtn" aria-label="Turn map to face my direction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 5l3 7h-6z" fill="currentColor"/></svg></button>
@@ -310,10 +311,10 @@ function restyle(src, F, FB){
       map.addSource('contours', {type:'vector', maxzoom:16, tiles:[demSource.contourProtocolUrl({
         thresholds:{13:[10,50],14:[5,25],15:[5,25],16:[2,10]}, elevationKey:'ele', levelKey:'level', contourLayer:'contours'})]});
       map.addLayer({id:'contour-lines', type:'line', source:'contours', 'source-layer':'contours', minzoom:13,
-        paint:{'line-color':'#9a8a6a','line-opacity':['match',['get','level'],1,0.45,0.22],'line-width':['match',['get','level'],1,1,0.6]}}, under);
+        paint:{'line-color':'#b3a688','line-opacity':['match',['get','level'],1,0.22,0.09],'line-width':['match',['get','level'],1,0.8,0.5]}}, under);
       map.addLayer({id:'contour-labels', type:'symbol', source:'contours', 'source-layer':'contours', minzoom:14.5, filter:['>',['get','level'],0],
         layout:{'symbol-placement':'line','text-field':['concat',['number-format',['get','ele'],{}],' m'],'text-font':F,'text-size':10},
-        paint:{'text-color':'#8a7a58','text-halo-color':'#fff','text-halo-width':1.2}});
+        paint:{'text-color':'#a39672','text-halo-color':'#fff','text-halo-width':1.2,'text-opacity':0.7}});
     }catch(e){}
   }
   // tinted buildings with a soft shadow
@@ -799,6 +800,44 @@ function endNav(){
   if(dest) showPlace(dest, false); else $('fabs').style.bottom = '';
 }
 $('endBtn').onclick = endNav;
+
+/* ---------- Nearby: motorbike bays and cycle hire ---------- */
+let nearCache = null, nearTab = 'moto';
+function motoInfo(t){ return [t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Paid' : '', t.capacity ? t.capacity + (t.capacity === '1' ? ' space' : ' spaces') : '', t.covered === 'yes' ? 'Covered' : '', t.access === 'private' ? 'Private' : t.access === 'customers' ? 'Customers only' : '', t.maxstay ? 'Max stay ' + t.maxstay : ''].filter(Boolean).join(' · ') }
+function hireInfo(t){ return [t.network || t.operator || '', t.capacity ? t.capacity + ' docks' : '', t.bicycle_rental === 'dropoff_point' ? 'Drop-off bay' : ''].filter((v, i, a) => v && a.indexOf(v) === i).join(' · ') }
+async function openNearby(){
+  startGPS(); closeCard();
+  const at = me ? {lat:me.lat, lon:me.lon} : {lat:map.getCenter().lat, lon:map.getCenter().lng};
+  renderNearby(at, nearCache && dist(nearCache.at, at) < 150 ? nearCache : null);
+  if(nearCache && dist(nearCache.at, at) < 150 && Date.now() - nearCache.t < 180000) return;
+  const q = `[out:json][timeout:20];(nwr["amenity"="motorcycle_parking"](around:2000,${at.lat},${at.lon});nwr["amenity"="bicycle_rental"](around:2000,${at.lat},${at.lon}););out center tags;`;
+  try{
+    const d = await getJSON('https://overpass-api.de/api/interpreter', {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+    const items = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
+      const moto = t.amenity === 'motorcycle_parking';
+      return {kind: moto ? 'moto' : 'hire', lat, lon, d: dist(at, {lat, lon}),
+        title: moto ? (t.name || 'Motorcycle bay') : (t.name || t.network || 'Bike hire'),
+        sub: moto ? (motoInfo(t) || 'No details mapped') : (hireInfo(t) || 'Bike hire')} }).filter(Boolean).sort((a, b) => a.d - b.d);
+    nearCache = {at, t:Date.now(), items};
+  }catch(e){ nearCache = {at, t:0, items:[], err:true} }
+  if(!$('modal').classList.contains('hide') && $('nearList')) renderNearby(at, nearCache);
+}
+function renderNearby(at, data){
+  const list = data ? data.items.filter(x => x.kind === nearTab).slice(0, 12) : null;
+  const rows = !data ? '<p style="color:var(--mut)">Finding bays near you…</p>'
+    : data.err ? '<p style="color:var(--mut)">The map data server is busy. Try again in a moment.</p>'
+    : !list.length ? `<p style="color:var(--mut)">None mapped within 2 km.</p>`
+    : list.map((x, i) => `<div class="li"><span class="dot" style="${x.kind === 'moto' ? 'background:#ffd400;border:1.5px solid #1d2a23' : 'background:#2f6fde'}"></span><div>${esc(x.title)}<small>${esc(fmtDist(x.d))} · ${Math.max(1, Math.round(x.d/1.35/60))} min walk · ${esc(x.sub)}</small></div><button class="ib" data-n="${i}" style="background:#eef3f0">Go</button></div>`).join('');
+  modal(`<h3>Nearby</h3>
+    <div class="chips" id="nTabs"><button class="chip${nearTab === 'moto' ? ' on' : ''}" data-t="moto">Motorbike bays</button><button class="chip${nearTab === 'hire' ? ' on' : ''}" data-t="hire">Cycle hire</button></div>
+    <div id="nearList" style="margin-top:10px">${rows}</div>
+    <p style="color:var(--mut);font-size:13px">${nearTab === 'hire' ? 'Shows docking stations and hire bays mapped on OpenStreetMap, like Santander Cycles. Live Lime and Forest bikes aren’t public, so check their apps for those.' : 'Bays mapped on OpenStreetMap within 2 km. Check the signs for times and charges.'}</p>
+    <div class="row"><button class="btn" id="nClose">Close</button></div>`);
+  $('nClose').onclick = closeModal;
+  $('nTabs').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return; nearTab = b.dataset.t; renderNearby(at, data) };
+  if(list) $('nearList').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const x = list[+b.dataset.n]; closeModal(); showPlace({title:x.title, sub:x.sub, lat:x.lat, lon:x.lon, pc:'', num:''}, true) });
+}
+$('nearBtn').onclick = openNearby;
 
 /* ---------- 3D view ---------- */
 let is3d = false;
