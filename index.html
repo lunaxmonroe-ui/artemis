@@ -200,6 +200,7 @@ const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}
 let demSource = null;
 try{ if(window.mlcontour){ demSource = new mlcontour.DemSource({url:DEM, encoding:'terrarium', maxzoom:13, worker:true}); demSource.setupMaplibre(maplibregl) } }catch(e){ demSource = null }
 const map = new maplibregl.Map({
+  maxPitch:60,
   container:'map', style:'https://tiles.openfreemap.org/styles/positron',
   center:[-0.112,51.565], zoom:13.5, attributionControl:{compact:true}, pitchWithRotate:false
 });
@@ -325,7 +326,7 @@ function restyle(src, F, FB){
   // hill shading (medium)
   map.addSource('dem', {type:'raster-dem', tiles:[DEM], encoding:'terrarium', tileSize:256, maxzoom:15});
   map.addLayer({id:'hills', type:'hillshade', source:'dem',
-    paint:{'hillshade-exaggeration':0.45,'hillshade-shadow-color':'#56705c','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#4d6654','hillshade-illumination-direction':315}}, under);
+    paint:{'hillshade-exaggeration':['interpolate',['linear'],['zoom'],12,0.45,14.5,0.35,16,0.12,17,0],'hillshade-shadow-color':'#56705c','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#4d6654','hillshade-illumination-direction':315}}, under);
   // contour lines, zoomed in only
   if(demSource){
     try{
@@ -1042,7 +1043,7 @@ function set3d(on, quick){
   const vis = (id, v) => { try{ map.setLayoutProperty(id, 'visibility', v) }catch(e){} };
   vis('b-3d', on ? 'visible' : 'none'); vis('b-fill', on ? 'none' : 'visible'); vis('b-shadow', on ? 'none' : 'visible');
   try{ map.setTerrain(on ? {source:'dem3d', exaggeration:1.6} : null) }catch(e){}
-  if(on){ map.touchPitch.enable(); map.dragRotate.enable(); map.easeTo({pitch:58, duration: quick ? 0 : 900}) }
+  if(on){ map.touchPitch.enable(); map.dragRotate.enable(); map.easeTo({pitch:48, duration: quick ? 0 : 900}) }
   else { map.touchPitch.disable(); map.easeTo({pitch:0, duration: quick ? 0 : 700}) }
 }
 $('d3Btn').onclick = () => set3d(!is3d);
