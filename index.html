@@ -954,16 +954,23 @@ function mlySetup(then){
 }
 async function lookAround(p){
   const token = S.get('mly', ''); if(!token) return mlySetup(() => lookAround(p));
+  if(!p.door) updateDoor(p);
   const t = p.door || p; toast('Looking for street photos…', 1800);
   const bbox = [t.lon-0.0012, t.lat-0.0008, t.lon+0.0012, t.lat+0.0008].map(v => v.toFixed(6)).join(',');
   let imgs;
   try{
-    const r = await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(token)}&fields=id,computed_geometry,geometry,captured_at&bbox=${bbox}&limit=200`);
+    const r = await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(token)}&fields=id,computed_geometry,geometry,captured_at,is_pano,computed_compass_angle,compass_angle&bbox=${bbox}&limit=200`);
     if(r.status === 401 || r.status === 403){ toast('Your Mapillary token needs checking'); return mlySetup(() => lookAround(p)) }
     imgs = (await r.json()).data || [];
   }catch(e){ return toast("Couldn't reach Mapillary. Try again.") }
-  const withD = imgs.map(i => { const c = (i.computed_geometry || i.geometry).coordinates; return {...i, d: dist(t, {lon:c[0], lat:c[1]})} }).sort((a, b) => a.d - b.d);
-  const best = withD.find(i => i.d < 80);
+  // pick the photo that best faces the entrance: close by, and (for normal photos) pointing at it
+  const brg = (a, b) => { const y = Math.sin((b.lon-a.lon)*Math.PI/180)*Math.cos(b.lat*Math.PI/180), x = Math.cos(a.lat*Math.PI/180)*Math.sin(b.lat*Math.PI/180)-Math.sin(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.cos((b.lon-a.lon)*Math.PI/180); return (Math.atan2(y, x)*180/Math.PI + 360) % 360 };
+  const scored = imgs.map(i => { const c = (i.computed_geometry || i.geometry).coordinates, at = {lon:c[0], lat:c[1]}, d = dist(t, at);
+    let off = 0; const ca = i.computed_compass_angle ?? i.compass_angle;
+    if(!i.is_pano && ca != null){ off = Math.abs(((brg(at, t) - ca + 540) % 360) - 180); }
+    const facing = i.is_pano || off < 50;
+    return {...i, d, score: d + (facing ? 0 : 60) + off * 0.15 + (d < 4 ? 8 : 0)} }).filter(i => i.d < 80).sort((a, b) => a.score - b.score);
+  const best = scored[0];
   if(!best) return toast('No street photos here yet');
   try{
     if(!window.mapillary){
@@ -971,9 +978,20 @@ async function lookAround(p){
       await loadAsset('script', {src:'https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js'});
     }
     $('look').classList.remove('hide');
-    $('lookTitle').textContent = p.title + (best.captured_at ? ' · photo from ' + new Date(best.captured_at).toLocaleDateString('en-GB', {month:'short', year:'numeric'}) : '');
+    const dl = p.door ? (p.door.kind === 'mine' ? 'Your entrance' : p.door.kind === 'mapped' ? 'Entrance' : 'Likely entrance') : '';
+    $('lookTitle').textContent = (dl ? '🚪 ' + dl + ' · ' : '') + p.title + (best.captured_at ? ' · photo from ' + new Date(best.captured_at).toLocaleDateString('en-GB', {month:'short', year:'numeric'}) : '');
     mlyViewer?.remove();
-    mlyViewer = new mapillary.Viewer({accessToken:token, container:'mlyView', imageId:String(best.id), component:{cover:false}});
+    mlyViewer = new mapillary.Viewer({accessToken:token, container:'mlyView', imageId:String(best.id), component:{cover:false, marker:true}});
+    if(p.door){
+      try{
+        const mk = new mapillary.SimpleMarker('door', {lat:t.lat, lng:t.lon}, {ballColor:'#ffffff', ballOpacity:1, color: p.door.kind === 'guess' ? '#ffffff' : '#12A150', opacity:0.95, radius:0.7});
+        mlyViewer.getComponent('marker').add([mk]);
+      }catch(e){}
+      // turn a 360° photo to face the entrance
+      if(best.is_pano){ try{ const c = (best.computed_geometry || best.geometry).coordinates, ca = best.computed_compass_angle ?? best.compass_angle ?? 0;
+        const rel = ((brg({lon:c[0], lat:c[1]}, t) - ca + 360) % 360) / 360;
+        mlyViewer.on('load', () => { try{ mlyViewer.setCenter([rel, 0.52]) }catch(e){} }) }catch(e){} }
+    }
   }catch(e){ $('look').classList.add('hide'); toast("Couldn't open street photos") }
 }
 $('lookBtn').onclick = () => dest && lookAround(dest);
