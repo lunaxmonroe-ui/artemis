@@ -69,6 +69,14 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .dpt.first{width:28px;height:28px;background:var(--c,#ff4fa3);border-color:#fff}
 .drow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .drow b{font-size:19px}
+.door{display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.door .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#12A150;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.door .ic svg{width:26px;height:26px}
+.door.guess .ic{background:#fff;border:3px dashed #12A150}
+.door b{margin-top:4px;background:#12A150;color:#fff;font-size:13px;padding:3px 9px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.door.guess b{background:#fff;color:#0b6b36;border:2px solid #12A150}
+.door{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+#cDoor{margin-top:10px;font-size:15px;font-weight:600;color:#0b6b36}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -95,6 +103,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <button class="ib x" id="cardX" aria-label="Close">✕</button>
   <h2 id="cTitle"></h2>
   <div class="sub" id="cSub"></div>
+  <div id="cDoor" class="hide"></div>
   <div class="note hide" id="cNote"></div>
   <div class="row">
     <button class="btn p" id="goWalk">Walk here</button>
@@ -103,6 +112,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   </div>
   <div class="row">
     <button class="btn" id="noteBtn">Add note</button>
+    <button class="btn" id="doorBtn">Mark entrance</button>
     <button class="btn" id="saveBtn">Save spot</button>
   </div>
 </div>
@@ -169,6 +179,7 @@ function noteKey(pc, num){ return pc && num ? pc.replace(/\s/g,'')+'|'+String(nu
 async function getJSON(url, opts){ const r = await fetch(url, opts); if(!r.ok) throw new Error(r.status); return r.json() }
 
 /* ---------- map ---------- */
+let VSRC = 'openmaptiles';
 const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 let demSource = null;
 try{ if(window.mlcontour){ demSource = new mlcontour.DemSource({url:DEM, encoding:'terrarium', maxzoom:13, worker:true}); demSource.setupMaplibre(maplibregl) } }catch(e){ demSource = null }
@@ -179,7 +190,7 @@ const map = new maplibregl.Map({
 map.touchPitch && map.touchPitch.disable();
 
 map.on('load', () => {
-  const src = Object.keys(map.getStyle().sources).find(k => map.getStyle().sources[k].type === 'vector') || 'openmaptiles';
+  const src = Object.keys(map.getStyle().sources).find(k => map.getStyle().sources[k].type === 'vector') || 'openmaptiles'; VSRC = src;
   const firstSym = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
   const F = ['Noto Sans Regular'], FB = ['Noto Sans Bold'];
   const halo = {'text-halo-color':'#fff','text-halo-width':1.6};
@@ -226,9 +237,9 @@ map.on('load', () => {
   map.addLayer({id:'d-gate', type:'circle', source:'detail', minzoom:13.8, filter:['==',['get','k'],'gate'],
     paint:{'circle-radius':['interpolate',['linear'],['zoom'],16,4,19,8],'circle-color':'#e02424','circle-stroke-color':'#fff','circle-stroke-width':2}});
   map.addLayer({id:'d-ent', type:'circle', source:'detail', minzoom:14.5, filter:['==',['get','k'],'entrance'],
-    paint:{'circle-radius':['interpolate',['linear'],['zoom'],16.5,3.5,19,7],'circle-color':'#12A150','circle-stroke-color':'#fff','circle-stroke-width':2}});
+    paint:{'circle-radius':['interpolate',['linear'],['zoom'],14.5,4.5,17,8,19,12],'circle-color':'#12A150','circle-stroke-color':'#fff','circle-stroke-width':3}});
   map.addLayer({id:'d-label', type:'symbol', source:'detail', minzoom:15.5, filter:['in',['get','k'],['literal',['gate','entrance']]],
-    layout:{'text-field':['get','t'],'text-font':F,'text-size':12,'text-offset':[0,1.1],'text-anchor':'top','text-optional':true},
+    layout:{'text-field':['get','t'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15.5,11,18,14],'text-offset':[0,1.1],'text-anchor':'top','text-optional':true},
     paint:{'text-color':['match',['get','k'],'gate','#b91c1c','#0b6b36'],...halo}});
   map.addLayer({id:'d-moto', type:'circle', source:'detail', minzoom:13.8, filter:['==',['get','k'],'moto'],
     paint:{'circle-radius':['interpolate',['linear'],['zoom'],15.5,7,19,11],'circle-color':'#ffd400','circle-stroke-color':'#1d2a23','circle-stroke-width':1.5}});
@@ -373,6 +384,7 @@ nwr["amenity"="motorcycle_parking"](${bb});
     }
     fetched.push(box);
     map.getSource('detail')?.setData({type:'FeatureCollection', features:[...detailFeats.values()]});
+    if(dest && !nav && dest.door?.kind !== 'mine') updateDoor(dest);
   }catch(err){ /* busy server: try again on next move */ }
   detailBusy = false;
 }
@@ -400,7 +412,7 @@ async function suggest(v){
   const seq = ++sugSeq; let list = [];
   const mine = favs.filter(f => f.name.toLowerCase().includes(v.toLowerCase())).slice(0,3)
     .map(f => ({title:f.name, sub:'Saved · '+f.cat, lat:f.lat, lon:f.lon, pc:f.pc||'', num:f.num||''}));
-  try{ list = (await photon(v)).map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||''} }) }catch(e){}
+  try{ list = (await photon(v)).map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }) }catch(e){}
   if(seq !== sugSeq) return;
   const all = [...mine, ...list];
   const box = $('sug');
@@ -426,12 +438,12 @@ async function smartSearch(raw){
     try{
       const fs = await photon(q);
       const best = fs.find(f => (!pc || postcodeOf(f.properties.postcode) === pc || !f.properties.postcode) && (!num || String(f.properties.housenumber||'').toLowerCase() === num.toLowerCase())) || (num ? null : fs[0]);
-      if(best){ const L = photonLabel(best.properties); return showPlace({title:L.title, sub: sub || L.sub, lat:best.geometry.coordinates[1], lon:best.geometry.coordinates[0], pc: pc || best.properties.postcode || '', num: num || best.properties.housenumber || ''}, true) }
+      if(best){ const L = photonLabel(best.properties); return showPlace({title:L.title, sub: sub || L.sub, lat:best.geometry.coordinates[1], lon:best.geometry.coordinates[0], pc: pc || best.properties.postcode || '', num: num || best.properties.housenumber || '', street: best.properties.street || (streetM ? streetM[2] : '')}, true) }
     }catch(e){}
   }
   if(pc){
     try{ const d = await getJSON('https://api.postcodes.io/postcodes/'+encodeURIComponent(pc.replace(/\s/g,'')));
-      return showPlace({title: streetM ? `${num} ${streetM[2]}` : pc, sub: (sub ? sub+' · ' : '')+'Postcode centre only, check numbers', lat:d.result.latitude, lon:d.result.longitude, pc, num}, true) }catch(e){}
+      return showPlace({title: streetM ? `${num} ${streetM[2]}` : pc, sub: (sub ? sub+' · ' : '')+'Postcode centre only, check numbers', lat:d.result.latitude, lon:d.result.longitude, pc, num, street: streetM ? streetM[2] : ''}, true) }catch(e){}
   }
   toast("Couldn't find that address. Try the postcode on its own.");
 }
@@ -456,15 +468,72 @@ function showPlace(p, fly){
   $('card').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 250px)';
   if(!destMarker){ const el = document.createElement('div'); el.innerHTML = '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 43s15-14 15-26A15 15 0 0 0 2 17c0 12 15 26 15 26z" fill="#12A150" stroke="#fff" stroke-width="3"/><circle cx="17" cy="17" r="5.5" fill="#fff"/></svg>'; destMarker = new maplibregl.Marker({element:el, anchor:'bottom'}) }
   destMarker.setLngLat([p.lon, p.lat]).addTo(map);
-  if(fly) map.flyTo({center:[p.lon, p.lat], zoom:Math.max(map.getZoom(), 17.5), speed:1.6});
+  p.door = null; $('cDoor').classList.add('hide'); doorMarker?.remove();
+  $('doorBtn').textContent = findDoorMark(p) ? 'Move entrance' : 'Mark entrance';
+  if(fly){ map.flyTo({center:[p.lon, p.lat], zoom:Math.max(map.getZoom(), 17.5), speed:1.6}); map.once('moveend', () => setTimeout(() => updateDoor(p), 500)) }
+  else setTimeout(() => updateDoor(p), 50);
   if(n && fly) speak('Note: ' + n.text);
 }
-function closeCard(){ $('card').classList.add('hide'); $('fabs').style.bottom = ''; if(!nav && destMarker) destMarker.remove(); if(!nav) dest = null }
+
+/* ---------- entrances: yours > mapped > best guess ---------- */
+let doors = S.get('doors', []), doorMarker = null, markingDoor = false;
+function findDoorMark(p){ const k = noteKey(p.pc, p.num); return doors.find(d => (k && d.key === k) || dist(d, p) < 20) }
+const toXY = (c, o) => [(c[0]-o.lon)*Math.cos(o.lat*Math.PI/180)*111320, (c[1]-o.lat)*110540];
+function inRing(pt, ring){ let c = false; for(let i=0, j=ring.length-1; i<ring.length; j=i++){ const [xi,yi] = ring[i], [xj,yj] = ring[j]; if(((yi>pt[1]) !== (yj>pt[1])) && (pt[0] < (xj-xi)*(pt[1]-yi)/(yj-yi)+xi)) c = !c } return c }
+function guessDoor(p){
+  let rings = [];
+  try{ for(const f of map.querySourceFeatures(VSRC, {sourceLayer:'building'})){
+    const g = f.geometry; const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    for(const pl of polys){ const r = pl[0]; if(r && r.length > 3 && dist({lon:r[0][0], lat:r[0][1]}, p) < 120) rings.push(r) }
+  } }catch(e){ return null }
+  if(!rings.length) return null;
+  const P = [p.lon, p.lat];
+  let ring = rings.find(r => inRing(P, r));
+  if(!ring){ let best = Infinity; for(const r of rings){ const d = distToLine(p, r); if(d < best){ best = d; ring = r } } if(best > 20) return null }
+  // the street the address is on, else the nearest road
+  let roads = [];
+  try{
+    if(p.street) roads = map.querySourceFeatures(VSRC, {sourceLayer:'transportation_name'}).filter(f => (f.properties.name||'').toLowerCase() === p.street.toLowerCase());
+    if(!roads.length) roads = map.querySourceFeatures(VSRC, {sourceLayer:'transportation'}).filter(f => !['path','rail','transit','ferry'].includes(f.properties.class));
+  }catch(e){}
+  const lines = roads.flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []).filter(l => l.length > 1 && distToLine(p, l) < 150);
+  if(!lines.length) return null;
+  let bestEdge = null, bd = Infinity;
+  for(let i=0; i<ring.length-1; i++){
+    const a = ring[i], b = ring[i+1], len = dist({lon:a[0],lat:a[1]}, {lon:b[0],lat:b[1]}); if(len < 2) continue;
+    const m = {lon:(a[0]+b[0])/2, lat:(a[1]+b[1])/2};
+    const d = Math.min(...lines.map(l => distToLine(m, l))) - Math.min(len, 12) * 0.15; // favour proper frontages over tiny corners
+    if(d < bd){ bd = d; bestEdge = m }
+  }
+  return bestEdge ? {...bestEdge, kind:'guess'} : null;
+}
+function updateDoor(p){
+  if(p !== dest) return;
+  let door = null; const mine = findDoorMark(p);
+  if(mine) door = {lat:mine.eLat, lon:mine.eLon, kind:'mine'};
+  if(!door){ let best = 35, hit = null;
+    for(const f of detailFeats.values()) if(f.properties.k === 'entrance'){ const c = {lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]}; const d = dist(c, p); if(d < best){ best = d; hit = {...c, t:f.properties.t} } }
+    if(hit) door = {lat:hit.lat, lon:hit.lon, kind:'mapped', t:hit.t} }
+  if(!door) door = guessDoor(p);
+  p.door = door; doorMarker?.remove();
+  if(!door){ $('cDoor').classList.add('hide'); return }
+  const label = door.kind === 'mine' ? 'Your entrance' : door.kind === 'mapped' ? (door.t && door.t !== 'Entrance' ? door.t : 'Entrance') : 'Likely entrance';
+  const el = document.createElement('div'); el.className = 'door' + (door.kind === 'guess' ? ' guess' : '');
+  const ink = door.kind === 'guess' ? '#12A150' : '#fff';
+  el.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="14.5" cy="12.5" r="1.2" fill="${ink}" stroke="none"/></svg></div><b></b>`;
+  el.querySelector('b').textContent = label;
+  doorMarker = new maplibregl.Marker({element:el, anchor:'bottom', offset:[0, 8]}).setLngLat([door.lon, door.lat]).addTo(map);
+  $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : 'Likely entrance (best guess, facing the street)');
+  $('cDoor').classList.remove('hide');
+  $('goApple').href = `https://maps.apple.com/?daddr=${door.lat},${door.lon}&q=${encodeURIComponent(p.title)}`;
+}
+$('doorBtn').onclick = () => { if(!dest) return; markingDoor = true; toast('Now tap the door on the map', 4000) };
+function closeCard(){ markingDoor = false; if(!nav) doorMarker?.remove(); $('card').classList.add('hide'); $('fabs').style.bottom = ''; if(!nav && destMarker) destMarker.remove(); if(!nav) dest = null }
 $('cardX').onclick = closeCard;
 
 async function reverse(lat, lon){
   try{ const d = await getJSON(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1&lang=en`);
-    const f = (d.features||[])[0]; if(f){ const L = photonLabel(f.properties); return {title:L.title, sub:L.sub, pc:f.properties.postcode||'', num:f.properties.housenumber||''} } }catch(e){}
+    const f = (d.features||[])[0]; if(f){ const L = photonLabel(f.properties); return {title:L.title, sub:L.sub, pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} } }catch(e){}
   return {title:'Dropped pin', sub:`${lat.toFixed(5)}, ${lon.toFixed(5)}`, pc:'', num:''};
 }
 
@@ -472,6 +541,12 @@ async function reverse(lat, lon){
 map.on('click', async e => {
   if(longFired){ longFired = false; return }
   if(draw){ addPoint(e.lngLat); return }
+  if(markingDoor && dest){
+    markingDoor = false; const ex = findDoorMark(dest); const k = noteKey(dest.pc, dest.num);
+    if(ex) Object.assign(ex, {eLat:e.lngLat.lat, eLon:e.lngLat.lng});
+    else doors.push({id:uid(), key:k, lat:dest.lat, lon:dest.lon, label:dest.title, eLat:e.lngLat.lat, eLon:e.lngLat.lng});
+    S.set('doors', doors); $('doorBtn').textContent = 'Move entrance'; updateDoor(dest); toast('Entrance saved for this address'); return;
+  }
   $('sug').classList.add('hide');
   const hit = map.queryRenderedFeatures(e.point, {layers:['m-fav','m-note','d-moto'].filter(l => map.getLayer(l))})[0];
   if(hit && hit.properties.k === 'moto'){ const pr = hit.properties; return showPlace({title:'Motorcycle bay', sub:pr.t, lat:+pr.lat, lon:+pr.lon, pc:'', num:''}, false) }
@@ -540,7 +615,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
-    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red</b> gates · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red</b> gates · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#12A150">door badges</b> the entrance for your destination (dashed = best guess) · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal;
   $('dRoute').onclick = () => pickMode('route');
@@ -550,12 +625,12 @@ $('menuBtn').onclick = () => {
     const id = b.dataset.go, f = favs.find(x => x.id === id), n = notes.find(x => x.id === id), it = f || n;
     closeModal(); showPlace({title: f ? f.name : n.label, sub: f ? f.cat : 'Note', lat:it.lat, lon:it.lon, pc:it.pc||'', num:it.num||''}, true);
   });
-  $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(JSON.stringify({favs, notes, shapes})); toast('Backup copied') }catch(e){ toast("Couldn't copy") } };
+  $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(JSON.stringify({favs, notes, shapes, doors})); toast('Backup copied') }catch(e){ toast("Couldn't copy") } };
   $('bRestore').onclick = () => {
     modal(`<h3>Restore backup</h3><label for="rText">Paste your backup here</label><textarea id="rText"></textarea><div class="row"><button class="btn p" id="rOk">Restore</button><button class="btn" id="rCancel">Cancel</button></div>`);
     $('rCancel').onclick = closeModal;
     $('rOk').onclick = () => { try{ const d = JSON.parse($('rText').value); if(!Array.isArray(d.favs) || !Array.isArray(d.notes)) throw 0;
-      favs = d.favs; notes = d.notes; S.set('favs', favs); S.set('notes', notes); if(Array.isArray(d.shapes)){ shapes = d.shapes; S.set('shapes', shapes) } drawMine(); closeModal(); toast('Restored') }catch(e){ toast("That doesn't look like an Artemis backup") } };
+      favs = d.favs; notes = d.notes; S.set('favs', favs); S.set('notes', notes); if(Array.isArray(d.shapes)){ shapes = d.shapes; S.set('shapes', shapes) } if(Array.isArray(d.doors)){ doors = d.doors; S.set('doors', doors) } drawMine(); closeModal(); toast('Restored') }catch(e){ toast("That doesn't look like an Artemis backup") } };
   };
 };
 
@@ -645,7 +720,7 @@ async function getRoute(pts, mode, steps=true){
 }
 function flatSteps(r){ const L = r.legs; return L.flatMap((l, li) => l.steps.filter(s => !((s.maneuver.type === 'arrive' && li < L.length-1) || (s.maneuver.type === 'depart' && li > 0)))) }
 function viaFrom(p){ // remaining waypoints of a followed drawn route
-  if(!nav || !nav.via) return [dest];
+  if(!nav || !nav.via) return [dest.door || dest];
   let k = 0, best = Infinity; nav.via.forEach((v, i) => { const d = dist(p, v); if(d < best){ best = d; k = i } });
   return nav.via.slice(k + 1).length ? nav.via.slice(k + 1) : [dest];
 }
@@ -656,7 +731,7 @@ async function startNav(mode, via, fromHere=true){
   if(!me){ toast('Waiting for your location…'); for(let i=0; i<40 && !me; i++) await new Promise(r => setTimeout(r, 250)) }
   if(!me) return toast("Can't find your location yet. Try again outside.");
   try{
-    const pts = via ? (fromHere ? [me, ...via] : via) : [me, dest];
+    const pts = via ? (fromHere ? [me, ...via] : via) : [me, dest.door || dest];
     const r = await getRoute(pts, mode);
     nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastReroute:Date.now(), arrived:false, via: via || null};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
@@ -685,7 +760,7 @@ async function navTick(){
   if(!nav || !me) return;
   const st = nav.steps, near = nav.mode === 'walk' ? 15 : 25, far = nav.mode === 'walk' ? 70 : 150;
   // arrival
-  const toDest = dist(me, dest);
+  const toDest = dist(me, nav.via ? dest : (dest.door || dest));
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
     nav.arrived = true; const n = findNote(dest);
     speak('You have arrived' + (n ? '. Note: ' + n.text : ''));
