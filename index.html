@@ -215,12 +215,12 @@ map.on('load', () => {
   map.addLayer({id:'d-bollard', type:'circle', source:'detail', minzoom:16, filter:['==',['get','k'],'bollard'],
     paint:{'circle-radius':['interpolate',['linear'],['zoom'],16,2,19,4.5],'circle-color':'#3b3f3d','circle-stroke-color':'#fff','circle-stroke-width':1}});
   map.addLayer({id:'d-gate', type:'circle', source:'detail', minzoom:15.5, filter:['==',['get','k'],'gate'],
-    paint:{'circle-radius':['interpolate',['linear'],['zoom'],16,4,19,8],'circle-color':'#f08c00','circle-stroke-color':'#fff','circle-stroke-width':2}});
+    paint:{'circle-radius':['interpolate',['linear'],['zoom'],16,4,19,8],'circle-color':'#e02424','circle-stroke-color':'#fff','circle-stroke-width':2}});
   map.addLayer({id:'d-ent', type:'circle', source:'detail', minzoom:16.5, filter:['==',['get','k'],'entrance'],
     paint:{'circle-radius':['interpolate',['linear'],['zoom'],16.5,3.5,19,7],'circle-color':'#12A150','circle-stroke-color':'#fff','circle-stroke-width':2}});
   map.addLayer({id:'d-label', type:'symbol', source:'detail', minzoom:17.3, filter:['in',['get','k'],['literal',['gate','entrance']]],
     layout:{'text-field':['get','t'],'text-font':F,'text-size':12,'text-offset':[0,1.1],'text-anchor':'top','text-optional':true},
-    paint:{'text-color':['match',['get','k'],'gate','#b35f00','#0b6b36'],...halo}});
+    paint:{'text-color':['match',['get','k'],'gate','#b91c1c','#0b6b36'],...halo}});
   map.addLayer({id:'d-phours', type:'symbol', source:'detail', minzoom:15.5, filter:['==',['get','k'],'phours'],
     layout:{'text-field':['get','t'],'text-font':F,'text-size':12,'text-max-width':12,'text-offset':[0,2.2],'text-anchor':'top'},
     paint:{'text-color':'#2f7a3a','text-halo-color':'#fff','text-halo-width':1.8}});
@@ -516,7 +516,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
-    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#f08c00">orange</b> gates · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red</b> gates · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal;
   $('dRoute').onclick = () => pickMode('route');
