@@ -743,6 +743,7 @@ let shapes = S.get('shapes', []), draw = null, drawMarkers = [], snapT, snapSeq 
 const COL = m => m === 'walk' ? '#8b5cf6' : '#ff4fa3';
 const SPEED = m => m === 'walk' ? 1.35 : 4.5;
 const mins = x => Math.max(1, Math.round(x.dist / SPEED(x.mode) / 60));
+const arrive = x => new Date(Date.now() + mins(x)*60000).toLocaleTimeString('en-GB', {hour:'numeric', minute:'2-digit', hour12:true}).replace(' ', '');
 const WORLD = [[-179.9,-85],[179.9,-85],[179.9,85],[-179.9,85],[-179.9,-85]];
 const EMPTY = {type:'FeatureCollection', features:[]};
 function shapeGeo(kind, mode, coords){
@@ -822,7 +823,7 @@ function renderDraw(){
   map.getSource('draw')?.setData(shapeGeo(draw.kind, draw.mode, draw.coords));
   const n = effPts().length, need = draw.kind === 'area' ? 3 : 2;
   $('dInfo').textContent = n < need ? `Tap the map to add points (${n} of at least ${need}). Drag a point to move it, tap it to remove it.`
-    : draw.kind === 'area' ? `${n} points · ${fmtDist(draw.dist)} around` : `${n} points · ${fmtDist(draw.dist)} · about ${mins(draw)} min ${draw.mode === 'walk' ? 'walking' : 'cycling'}`;
+    : draw.kind === 'area' ? `${n} points · ${fmtDist(draw.dist)} around` : `${n} points · ${fmtDist(draw.dist)} · about ${mins(draw)} min ${draw.mode === 'walk' ? 'walking' : 'cycling'} · arrive ${arrive(draw)} if you leave now`;
 }
 function effPts(){ return draw ? (draw.end ? [...draw.pts, draw.end] : draw.pts) : [] }
 function addPoint(ll){
@@ -902,7 +903,7 @@ function openShape(id){
   map.getSource('shape')?.setData(shapeGeo(x.kind, x.mode, x.coords));
   $('sTitle').textContent = x.name;
   $('sSub').textContent = x.kind === 'area' ? `Area · ${x.mode === 'walk' ? 'walking' : 'bike'} paths · ${fmtDist(x.dist)} around`
-    : `${x.mode === 'walk' ? 'Walking' : 'Bike'} route · ${fmtDist(x.dist)} · about ${mins(x)} min`;
+    : `${x.mode === 'walk' ? 'Walking' : 'Bike'} route · ${fmtDist(x.dist)} · about ${mins(x)} min · arrive ${arrive(x)} if you leave now`;
   $('sRouteRow').classList.toggle('hide', x.kind !== 'route');
   $('shapeCard').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 230px)';
   fitCoords(x.coords);
