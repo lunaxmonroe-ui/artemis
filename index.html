@@ -577,15 +577,29 @@ async function suggest(v){
 
 // "31c Beacon Hill" / "31 C Beacon Hill": the database knows building 31, not flat C, so find 31 on that street
 const baseNum = n => String(n || '').toLowerCase().replace(/\s+/g, '').match(/^\d+/)?.[0] || '';
+// backup: look the number up in OpenStreetMap's own address records (covers numbers the search engine doesn't know)
+async function osmAddr(num, street){
+  const st = String(street).replace(/[^A-Za-z' -]/g, '').trim(); if(!num || st.length < 3) return null;
+  const q = `[out:json][timeout:12];nwr["addr:housenumber"~"^${num}([A-Za-z]|[ ,;/-]|$)"]["addr:street"~"^${st}$",i](${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon});out center tags 10;`;
+  const d = await overpass(q, 10000);
+  const c = map.getCenter(), els = (d.elements || []).map(el => ({el, lat: el.lat ?? el.center?.lat, lon: el.lon ?? el.center?.lon})).filter(x => x.lat != null)
+    .sort((a, b) => (String(a.el.tags['addr:housenumber']) === num ? 0 : 1) - (String(b.el.tags['addr:housenumber']) === num ? 0 : 1) || dist({lat:c.lat, lon:c.lng}, a) - dist({lat:c.lat, lon:c.lng}, b));
+  if(!els.length) return null;
+  const t = els[0].el.tags;
+  return {lat:els[0].lat, lon:els[0].lon, street:t['addr:street'], pc:t['addr:postcode'] || '', hn:t['addr:housenumber']};
+}
 async function flatMatch(v){
-  const m = String(v).trim().match(/^(?:flat\s*)?(\d+)\s*([a-z])\b\s*,?\s+(.{3,})$/i); if(!m) return null;
-  const [, num, letter, rest] = m, streetQ = rest.replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i, '').replace(/,?\s*london\b/i, '').trim().toLowerCase();
+  const m = String(v).trim().match(/^(?:flat\s*)?(\d+)\s*([a-z])?\b\s*,?\s+(.{3,})$/i); if(!m) return null;
+  const [, num, letterRaw, rest] = m, letter = letterRaw || '', streetQ = rest.replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i, '').replace(/,?\s*london\b/i, '').trim().toLowerCase();
   const fs = await photon(`${num} ${rest}`);
   const onStreet = f => (f.properties.street || f.properties.name || '').toLowerCase().includes(streetQ.split(',')[0].trim());
   const hit = fs.find(f => baseNum(f.properties.housenumber) === num && onStreet(f));
-  const full = num + letter.toUpperCase();
+  const full = num + letter.toUpperCase(), flatTxt = letter ? `, flat ${letter.toUpperCase()}` : '';
+  if(hit && !letter) return null; // the normal results already show it
   if(hit){ const p = hit.properties;
     return {title:`${full} ${p.street || rest}`, sub:`No. ${num}, flat ${letter.toUpperCase()}${p.postcode ? ' · ' + p.postcode : ''}`, lat:hit.geometry.coordinates[1], lon:hit.geometry.coordinates[0], pc:p.postcode || '', num:full, street:p.street || ''} }
+  try{ const o = await osmAddr(num, streetQ.split(',')[0].trim());
+    if(o) return {title:`${full} ${o.street}`, sub:`No. ${o.hn}${flatTxt}${o.pc ? ' · ' + o.pc : ''}`, lat:o.lat, lon:o.lon, pc:o.pc, num:full, street:o.street} }catch(e){}
   const st = fs.find(f => onStreet(f) && !f.properties.housenumber);
   if(st){ const p = st.properties;
     return {title:`${full} ${p.name || p.street || rest}`, sub:`Number ${num} isn't mapped yet, showing the street${p.postcode ? ' · ' + p.postcode : ''}`, lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0], pc:p.postcode || '', num:full, street:p.name || p.street || ''} }
@@ -610,6 +624,10 @@ async function smartSearch(raw){
       const best = fs.find(f => (!pc || postcodeOf(f.properties.postcode) === pc || !f.properties.postcode) && (!num || String(f.properties.housenumber||'').toLowerCase() === num.toLowerCase())) || (num ? fs.find(f => (!pc || postcodeOf(f.properties.postcode) === pc || !f.properties.postcode) && baseNum(f.properties.housenumber) === baseNum(num) && (!streetM || (f.properties.street||'').toLowerCase().includes(streetM[2].trim().toLowerCase()))) || null : fs[0]);
       if(best){ const L = photonLabel(best.properties); { showPlace({title:L.title, sub: sub || L.sub, lat:best.geometry.coordinates[1], lon:best.geometry.coordinates[0], pc: pc || best.properties.postcode || '', num: num || best.properties.housenumber || '', street: best.properties.street || (streetM ? streetM[2] : '')}, true); return true } }
     }catch(e){}
+  }
+  if(streetM && num){
+    try{ const o = await osmAddr(baseNum(num), streetM[2].trim());
+      if(o && (!pc || !o.pc || postcodeOf(o.pc) === pc)){ showPlace({title:`${num.toUpperCase()} ${o.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], o.pc || pc].filter(Boolean).join(' · '), lat:o.lat, lon:o.lon, pc:o.pc || pc, num, street:o.street}, true); return true } }catch(e){}
   }
   if(pc){
     try{ const d = await getJSON('https://api.postcodes.io/postcodes/'+encodeURIComponent(pc.replace(/\s/g,'')));
