@@ -177,13 +177,13 @@ map.on('load', () => {
   try{ restyle(src, F, FB) }catch(e){ console.warn('restyle', e) }
 
   // paths, cycleways and steps from the base tiles
-  map.addLayer({id:'a-path', type:'line', source:src, 'source-layer':'transportation', minzoom:15,
+  map.addLayer({id:'a-path', type:'line', source:src, 'source-layer':'transportation', minzoom:14,
     filter:['all',['==',['get','class'],'path'],['!=',['get','subclass'],'cycleway'],['!=',['get','subclass'],'steps']],
     paint:{'line-color':'#9aa59f','line-width':['interpolate',['linear'],['zoom'],15,1,19,2.5],'line-dasharray':[2,1.5]}}, firstSym);
   map.addLayer({id:'a-cycle', type:'line', source:src, 'source-layer':'transportation', minzoom:12,
     filter:['any',['==',['get','subclass'],'cycleway'],['==',['get','bicycle'],'designated']],
     paint:{'line-color':'#2bbf6a','line-width':['interpolate',['linear'],['zoom'],12,1,16,3,19,6],'line-opacity':.85}}, firstSym);
-  map.addLayer({id:'a-steps', type:'line', source:src, 'source-layer':'transportation', minzoom:16,
+  map.addLayer({id:'a-steps', type:'line', source:src, 'source-layer':'transportation', minzoom:15,
     filter:['==',['get','subclass'],'steps'],
     paint:{'line-color':'#a0522d','line-width':['interpolate',['linear'],['zoom'],16,3,19,7],'line-dasharray':[0.4,0.4]}}, firstSym);
 
@@ -195,41 +195,41 @@ map.on('load', () => {
     paint:{'line-color':'#12A150','line-width':['interpolate',['linear'],['zoom'],12,3.5,18,9]}}, firstSym);
 
   // house numbers and place names from the base tiles
-  map.addLayer({id:'a-housenum', type:'symbol', source:src, 'source-layer':'housenumber', minzoom:16,
+  map.addLayer({id:'a-housenum', type:'symbol', source:src, 'source-layer':'housenumber', minzoom:15,
     layout:{'text-field':['get','housenumber'],'text-font':F,'text-size':['interpolate',['linear'],['zoom'],16,10,17,12,19,16],'text-padding':1},
     paint:{'text-color':'#2b3530',...halo}});
-  map.addLayer({id:'a-bike', type:'circle', source:src, 'source-layer':'poi', minzoom:16,
+  map.addLayer({id:'a-bike', type:'circle', source:src, 'source-layer':'poi', minzoom:15,
     filter:['in',['get','subclass'],['literal',['bicycle_parking','bicycle_rental']]],
     paint:{'circle-radius':6,'circle-color':'#2f6fde','circle-stroke-color':'#fff','circle-stroke-width':2}});
-  map.addLayer({id:'a-bike-l', type:'symbol', source:src, 'source-layer':'poi', minzoom:17.5,
+  map.addLayer({id:'a-bike-l', type:'symbol', source:src, 'source-layer':'poi', minzoom:16.3,
     filter:['in',['get','subclass'],['literal',['bicycle_parking','bicycle_rental']]],
     layout:{'text-field':'Bikes','text-font':F,'text-size':11,'text-offset':[0,1.2],'text-anchor':'top'},
     paint:{'text-color':'#2f6fde',...halo}});
-  map.addLayer({id:'a-poi', type:'symbol', source:src, 'source-layer':'poi', minzoom:16,
+  map.addLayer({id:'a-poi', type:'symbol', source:src, 'source-layer':'poi', minzoom:15,
     filter:['all',['has','name'],['!=',['get','class'],'railway'],['!',['in',['get','subclass'],['literal',['bicycle_parking','bicycle_rental']]]]],
     layout:{'text-field':['get','name'],'text-font':F,'text-size':['interpolate',['linear'],['zoom'],16,11,19,14],'text-max-width':8,'text-padding':2},
     paint:{'text-color':['match',['get','class'],['restaurant','fast_food','cafe','bar','pub','ice_cream','bakery'],'#0b6b36','#59645e'],...halo}});
 
   // extra detail from OpenStreetMap: gates, bollards, entrances, block names
   map.addSource('detail', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
-  map.addLayer({id:'d-bollard', type:'circle', source:'detail', minzoom:16, filter:['==',['get','k'],'bollard'],
+  map.addLayer({id:'d-bollard', type:'circle', source:'detail', minzoom:15, filter:['==',['get','k'],'bollard'],
     paint:{'circle-radius':['interpolate',['linear'],['zoom'],16,2,19,4.5],'circle-color':'#3b3f3d','circle-stroke-color':'#fff','circle-stroke-width':1}});
-  map.addLayer({id:'d-gate', type:'circle', source:'detail', minzoom:15.5, filter:['==',['get','k'],'gate'],
+  map.addLayer({id:'d-gate', type:'circle', source:'detail', minzoom:14.5, filter:['==',['get','k'],'gate'],
     paint:{'circle-radius':['interpolate',['linear'],['zoom'],16,4,19,8],'circle-color':'#e02424','circle-stroke-color':'#fff','circle-stroke-width':2}});
-  map.addLayer({id:'d-ent', type:'circle', source:'detail', minzoom:16.5, filter:['==',['get','k'],'entrance'],
+  map.addLayer({id:'d-ent', type:'circle', source:'detail', minzoom:15.3, filter:['==',['get','k'],'entrance'],
     paint:{'circle-radius':['interpolate',['linear'],['zoom'],16.5,3.5,19,7],'circle-color':'#12A150','circle-stroke-color':'#fff','circle-stroke-width':2}});
-  map.addLayer({id:'d-label', type:'symbol', source:'detail', minzoom:17.3, filter:['in',['get','k'],['literal',['gate','entrance']]],
+  map.addLayer({id:'d-label', type:'symbol', source:'detail', minzoom:16.2, filter:['in',['get','k'],['literal',['gate','entrance']]],
     layout:{'text-field':['get','t'],'text-font':F,'text-size':12,'text-offset':[0,1.1],'text-anchor':'top','text-optional':true},
     paint:{'text-color':['match',['get','k'],'gate','#b91c1c','#0b6b36'],...halo}});
-  map.addLayer({id:'d-moto', type:'circle', source:'detail', minzoom:15.5, filter:['==',['get','k'],'moto'],
+  map.addLayer({id:'d-moto', type:'circle', source:'detail', minzoom:14.5, filter:['==',['get','k'],'moto'],
     paint:{'circle-radius':['interpolate',['linear'],['zoom'],15.5,7,19,11],'circle-color':'#ffd400','circle-stroke-color':'#1d2a23','circle-stroke-width':1.5}});
-  map.addLayer({id:'d-moto-m', type:'symbol', source:'detail', minzoom:15.5, filter:['==',['get','k'],'moto'],
+  map.addLayer({id:'d-moto-m', type:'symbol', source:'detail', minzoom:14.5, filter:['==',['get','k'],'moto'],
     layout:{'text-field':'M','text-font':FB,'text-size':['interpolate',['linear'],['zoom'],15.5,9,19,14],'text-allow-overlap':true,'text-ignore-placement':true},
     paint:{'text-color':'#1d2a23'}});
-  map.addLayer({id:'d-phours', type:'symbol', source:'detail', minzoom:15.5, filter:['==',['get','k'],'phours'],
+  map.addLayer({id:'d-phours', type:'symbol', source:'detail', minzoom:14.5, filter:['==',['get','k'],'phours'],
     layout:{'text-field':['get','t'],'text-font':F,'text-size':12,'text-max-width':12,'text-offset':[0,2.2],'text-anchor':'top'},
     paint:{'text-color':'#2f7a3a','text-halo-color':'#fff','text-halo-width':1.8}});
-  map.addLayer({id:'d-bname', type:'symbol', source:'detail', minzoom:16.3, filter:['==',['get','k'],'bname'],
+  map.addLayer({id:'d-bname', type:'symbol', source:'detail', minzoom:15.2, filter:['==',['get','k'],'bname'],
     layout:{'text-field':['get','t'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],16,11,19,15],'text-max-width':7},
     paint:{'text-color':'#1d2a23',...halo}});
 
@@ -297,12 +297,12 @@ function restyle(src, F, FB){
     }catch(e){}
   }
   // tinted buildings with a soft shadow
-  map.addLayer({id:'b-shadow', type:'fill', source:src, 'source-layer':'building', minzoom:14.5,
-    paint:{'fill-color':'#6d7a70','fill-opacity':['interpolate',['linear'],['zoom'],14.5,0,16,0.16],'fill-translate':[1.6,1.6]}}, firstRoad);
-  map.addLayer({id:'b-fill', type:'fill', source:src, 'source-layer':'building', minzoom:14,
-    paint:{'fill-color':'#ebe6de','fill-outline-color':'#d3cbbf','fill-opacity':['interpolate',['linear'],['zoom'],14,0,15,1]}}, firstRoad);
+  map.addLayer({id:'b-shadow', type:'fill', source:src, 'source-layer':'building', minzoom:14,
+    paint:{'fill-color':'#6d7a70','fill-opacity':['interpolate',['linear'],['zoom'],14,0,15.5,0.16],'fill-translate':[1.6,1.6]}}, firstRoad);
+  map.addLayer({id:'b-fill', type:'fill', source:src, 'source-layer':'building', minzoom:13.5,
+    paint:{'fill-color':'#ebe6de','fill-outline-color':'#d3cbbf','fill-opacity':['interpolate',['linear'],['zoom'],13.5,0,14.5,1]}}, firstRoad);
   // park names
-  map.addLayer({id:'park-names', type:'symbol', source:src, 'source-layer':'park', minzoom:13.5, filter:['has','name'],
+  map.addLayer({id:'park-names', type:'symbol', source:src, 'source-layer':'park', minzoom:13, filter:['has','name'],
     layout:{'text-field':['get','name'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],13.5,11,17,14],'text-max-width':8},
     paint:{'text-color':'#2f7a3a','text-halo-color':'#fff','text-halo-width':1.6}});
   // Tube and Overground stations
@@ -326,7 +326,7 @@ function drawMine(){
 /* ---------- Overpass detail (loaded as you go) ---------- */
 const fetched = []; const detailFeats = new Map(); let detailBusy = false;
 async function loadDetail(){
-  if(detailBusy || map.getZoom() < 15.5) return;
+  if(detailBusy || map.getZoom() < 14.5) return;
   const b = map.getBounds(), w=b.getWest(), s=b.getSouth(), e=b.getEast(), n=b.getNorth();
   if(fetched.some(f => w>=f[0] && s>=f[1] && e<=f[2] && n<=f[3])) return;
   const padX=(e-w)*0.5, padY=(n-s)*0.5, box=[w-padX, s-padY, e+padX, n+padY];
