@@ -64,6 +64,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .me .glow{position:absolute;left:50%;top:50%;width:var(--r);height:var(--r);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,122,0,.28) 0%,rgba(255,122,0,.16) 55%,rgba(255,122,0,0) 72%);border:1px solid rgba(255,122,0,.25);transition:width .4s,height .4s;pointer-events:none}
 .me svg{position:absolute;inset:0;width:34px;height:34px;filter:drop-shadow(0 1px 3px rgba(150,60,0,.45)) drop-shadow(0 0 6px rgba(255,140,0,.55))}
 .maplibregl-ctrl-attrib{font-size:10px}
+.dpt{width:24px;height:24px;border-radius:50%;background:#fff;border:5px solid var(--c,#ff4fa3);box-shadow:0 2px 6px rgba(0,0,0,.3);touch-action:none}
+.dpt.first{width:28px;height:28px;background:var(--c,#ff4fa3);border-color:#fff}
+.drow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.drow b{font-size:19px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -109,6 +113,21 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div id="navSum"></div>
   <button class="ib" id="muteBtn" style="background:#eef3f0">Voice on</button>
   <button class="ib" id="endBtn" style="background:#ffe3e0;color:#b3261e">End</button>
+</div>
+
+<div class="sheet hide" id="drawBar">
+  <div class="drow"><b id="dTitle">Draw a route</b><div class="chips" id="dModes"><button class="chip" data-m="bike">Bike</button><button class="chip" data-m="walk">Walk</button></div></div>
+  <div class="sub" id="dInfo" style="margin-top:6px"></div>
+  <div class="row"><button class="btn" id="dUndo">Undo</button><button class="btn" id="dClear">Clear</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="dCancel">Cancel</button><button class="btn p" id="dSave">Save</button></div>
+</div>
+
+<div class="sheet hide" id="shapeCard">
+  <button class="ib x" id="sX" aria-label="Hide">✕</button>
+  <h2 id="sTitle"></h2>
+  <div class="sub" id="sSub"></div>
+  <div class="row" id="sRouteRow"><button class="btn p" id="sFollow">Follow route</button><button class="btn" id="sRev">Reverse</button></div>
+  <div class="row"><button class="btn" id="sEdit">Edit</button><button class="btn" id="sRen">Rename</button><button class="btn" id="sDel" style="color:#b3261e">Delete</button></div>
 </div>
 
 <div class="modal hide" id="modal"><div class="mbox" id="mbox"></div></div>
@@ -220,6 +239,7 @@ map.on('load', () => {
     paint:{'text-color':'#0b6b36',...halo}});
   drawMine();
   loadDetail();
+  initDrawLayers();
 });
 
 /* ---------- Lime × Organic Maps look ---------- */
@@ -428,6 +448,7 @@ async function reverse(lat, lon){
 /* tap: open saved spot / note / drop a pin.  long-press: save a favourite there */
 map.on('click', async e => {
   if(longFired){ longFired = false; return }
+  if(draw){ addPoint(e.lngLat); return }
   $('sug').classList.add('hide');
   const hit = map.queryRenderedFeatures(e.point, {layers:['m-fav','m-note'].filter(l => map.getLayer(l))})[0];
   if(hit){
@@ -440,7 +461,7 @@ map.on('click', async e => {
   showPlace({...r, lat, lon:lng}, false);
 });
 let pressT, longFired = false;
-map.on('touchstart', e => { if(e.originalEvent.touches.length !== 1) return; const ll = e.lngLat; pressT = setTimeout(() => { longFired = true; navigator.vibrate?.(20); openSave({lat:ll.lat, lon:ll.lng}) }, 600) });
+map.on('touchstart', e => { if(e.originalEvent.touches.length !== 1) return; const ll = e.lngLat; pressT = setTimeout(() => { if(draw) return; longFired = true; navigator.vibrate?.(20); openSave({lat:ll.lat, lon:ll.lng}) }, 600) });
 ['touchend','touchmove','movestart'].forEach(ev => map.on(ev, () => clearTimeout(pressT)));
 map.on('contextmenu', e => openSave({lat:e.lngLat.lat, lon:e.lngLat.lng}));
 
@@ -489,22 +510,28 @@ $('noteBtn').onclick = () => {
 $('menuBtn').onclick = () => {
   const favList = favs.length ? favs.slice().sort((a,b) => CATS.indexOf(a.cat)-CATS.indexOf(b.cat)).map(f => `<div class="li"><span class="dot"></span><div>${esc(f.name)}<small>${esc(f.cat)}</small></div><button class="ib" data-go="${f.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No saved spots yet. Press and hold the map, or tap the pin button, to save one.</p>';
   const noteList = notes.length ? notes.map(n => `<div class="li"><span class="dot" style="background:#e0b400"></span><div>${esc(n.label)}<small>${esc(n.text.slice(0,60))}</small></div><button class="ib" data-go="${n.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No notes yet.</p>';
-  modal(`<h3>Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
+  const shapeList = kind => { const L = shapes.filter(x => x.kind === kind); return L.length ? L.map(x => `<div class="li"><span class="dot" style="background:${x.mode==='walk'?'#8b5cf6':'#ff4fa3'}"></span><div>${esc(x.name)}<small>${x.mode==='walk'?'Walk':'Bike'} · ${esc(fmtDist(x.dist))}${kind==='route' ? ' · '+mins(x)+' min' : ' around'}</small></div><button class="ib" data-shape="${x.id}">Open</button></div>`).join('') : `<p style="color:var(--mut)">None yet.</p>` };
+  modal(`<div class="row" style="margin-top:0"><button class="btn p" id="dRoute">Draw a route</button><button class="btn p" id="dArea">Draw an area</button></div>
+    <h3 style="margin-top:20px">My routes</h3>${shapeList('route')}<h3 style="margin-top:20px">My areas</h3>${shapeList('area')}
+    <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
-    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#f08c00">orange</b> gates · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. Map data © OpenStreetMap contributors.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#f08c00">orange</b> gates · <b>dark dots</b> bollards · <b style="color:#12A150">green dots</b> entrances · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#2f6fde">blue</b> bike parking. <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal;
+  $('dRoute').onclick = () => pickMode('route');
+  $('dArea').onclick = () => pickMode('area');
+  $('mbox').querySelectorAll('[data-shape]').forEach(b => b.onclick = () => { closeModal(); openShape(b.dataset.shape) });
   $('mbox').querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
     const id = b.dataset.go, f = favs.find(x => x.id === id), n = notes.find(x => x.id === id), it = f || n;
     closeModal(); showPlace({title: f ? f.name : n.label, sub: f ? f.cat : 'Note', lat:it.lat, lon:it.lon, pc:it.pc||'', num:it.num||''}, true);
   });
-  $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(JSON.stringify({favs, notes})); toast('Backup copied') }catch(e){ toast("Couldn't copy") } };
+  $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(JSON.stringify({favs, notes, shapes})); toast('Backup copied') }catch(e){ toast("Couldn't copy") } };
   $('bRestore').onclick = () => {
     modal(`<h3>Restore backup</h3><label for="rText">Paste your backup here</label><textarea id="rText"></textarea><div class="row"><button class="btn p" id="rOk">Restore</button><button class="btn" id="rCancel">Cancel</button></div>`);
     $('rCancel').onclick = closeModal;
     $('rOk').onclick = () => { try{ const d = JSON.parse($('rText').value); if(!Array.isArray(d.favs) || !Array.isArray(d.notes)) throw 0;
-      favs = d.favs; notes = d.notes; S.set('favs', favs); S.set('notes', notes); drawMine(); closeModal(); toast('Restored') }catch(e){ toast("That doesn't look like an Artemis backup") } };
+      favs = d.favs; notes = d.notes; S.set('favs', favs); S.set('notes', notes); if(Array.isArray(d.shapes)){ shapes = d.shapes; S.set('shapes', shapes) } drawMine(); closeModal(); toast('Restored') }catch(e){ toast("That doesn't look like an Artemis backup") } };
   };
 };
 
@@ -587,23 +614,30 @@ function stepText(s){
 }
 function arrowFor(s){ const t = s.maneuver.type, m = s.maneuver.modifier||''; if(t==='arrive') return ARROWS.arrive; if(m==='uturn') return ARROWS.uturn; if(m.includes('left')) return ARROWS.left; if(m.includes('right')) return ARROWS.right; return ARROWS.straight }
 
-async function getRoute(from, to, mode){
+async function getRoute(pts, mode, steps=true){
   const prof = mode === 'walk' ? 'routed-foot' : 'routed-bike';
-  const u = `https://routing.openstreetmap.de/${prof}/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson&steps=true`;
+  const u = `https://routing.openstreetmap.de/${prof}/route/v1/driving/${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join(';')}?overview=full&geometries=geojson&steps=${steps}`;
   const d = await getJSON(u); if(!d.routes || !d.routes.length) throw new Error('no route'); return d.routes[0];
 }
-async function startNav(mode){
+function flatSteps(r){ const L = r.legs; return L.flatMap((l, li) => l.steps.filter(s => !((s.maneuver.type === 'arrive' && li < L.length-1) || (s.maneuver.type === 'depart' && li > 0)))) }
+function viaFrom(p){ // remaining waypoints of a followed drawn route
+  if(!nav || !nav.via) return [dest];
+  let k = 0, best = Infinity; nav.via.forEach((v, i) => { const d = dist(p, v); if(d < best){ best = d; k = i } });
+  return nav.via.slice(k + 1).length ? nav.via.slice(k + 1) : [dest];
+}
+async function startNav(mode, via, fromHere=true){
   if(!dest) return;
   speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); // unlocks voice on iPhone
   startGPS(); enableCompass();
   if(!me){ toast('Waiting for your location…'); for(let i=0; i<40 && !me; i++) await new Promise(r => setTimeout(r, 250)) }
   if(!me) return toast("Can't find your location yet. Try again outside.");
   try{
-    const r = await getRoute(me, dest, mode);
-    nav = {mode, route:r, steps:r.legs[0].steps, i:1, spoke:{}, off:0, lastReroute:Date.now(), arrived:false};
+    const pts = via ? (fromHere ? [me, ...via] : via) : [me, dest];
+    const r = await getRoute(pts, mode);
+    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastReroute:Date.now(), arrived:false, via: via || null};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
   }catch(e){ return toast('Route service is busy. Try again, or use Apple Maps.') }
-  $('card').classList.add('hide'); $('top').classList.add('hide');
+  $('card').classList.add('hide'); $('top').classList.add('hide'); $('shapeCard').classList.add('hide');
   $('navTop').classList.remove('hide'); $('navBot').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 90px)';
   $('muteBtn').textContent = voiceOn ? 'Voice on' : 'Voice off';
   follow = true; headingUp = true; $('locBtn').classList.add('on'); $('compBtn').classList.add('on');
@@ -654,18 +688,175 @@ async function navTick(){
     nav.off++;
     if(nav.off >= 3 && Date.now() - nav.lastReroute > 12000){
       nav.lastReroute = Date.now(); nav.off = 0; speak('Rerouting');
-      try{ const r = await getRoute(me, dest, nav.mode); Object.assign(nav, {route:r, steps:r.legs[0].steps, i:1, spoke:{}}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}) }catch(e){}
+      try{ const r = await getRoute([me, ...viaFrom(me)], nav.mode); Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}) }catch(e){}
     }
   } else nav.off = 0;
 }
 function endNav(){
-  nav = null; try{ wake?.release() }catch(e){} wake = null; speechSynthesis?.cancel();
+  const wasShape = nav && nav.via; nav = null; if(wasShape){ dest = null; destMarker?.remove() } try{ wake?.release() }catch(e){} wake = null; speechSynthesis?.cancel();
   map.getSource('route')?.setData({type:'FeatureCollection', features:[]});
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
   headingUp = false; $('compBtn').classList.remove('on'); map.rotateTo(0, {duration:400});
   if(dest) showPlace(dest, false); else $('fabs').style.bottom = '';
 }
 $('endBtn').onclick = endNav;
+
+/* ---------- draw your own routes and areas ---------- */
+let shapes = S.get('shapes', []), draw = null, drawMarkers = [], snapT, snapSeq = 0, shown = null, ptTapT = 0;
+const COL = m => m === 'walk' ? '#8b5cf6' : '#ff4fa3';
+const SPEED = m => m === 'walk' ? 1.35 : 4.5;
+const mins = x => Math.max(1, Math.round(x.dist / SPEED(x.mode) / 60));
+const WORLD = [[-179.9,-85],[179.9,-85],[179.9,85],[-179.9,85],[-179.9,-85]];
+const EMPTY = {type:'FeatureCollection', features:[]};
+function shapeGeo(kind, mode, coords){
+  const f = [];
+  if(coords.length >= 2){
+    let line = coords;
+    if(kind === 'area' && coords.length >= 3){
+      const a = coords[0], b = coords[coords.length-1];
+      const ring = (a[0] === b[0] && a[1] === b[1]) ? coords : [...coords, a];
+      line = ring;
+      f.push({type:'Feature', geometry:{type:'Polygon', coordinates:[WORLD, ring]}, properties:{k:'mask'}});
+    }
+    f.push({type:'Feature', geometry:{type:'LineString', coordinates:line}, properties:{k:'line', c:COL(mode)}});
+  }
+  return {type:'FeatureCollection', features:f};
+}
+function initDrawLayers(){
+  for(const id of ['shape','draw']){
+    map.addSource(id, {type:'geojson', data:EMPTY});
+    map.addLayer({id:id+'-mask', type:'fill', source:id, filter:['==',['get','k'],'mask'], paint:{'fill-color':'#1d2a22','fill-opacity':0.3}}, 'route-case');
+    map.addLayer({id:id+'-case', type:'line', source:id, filter:['==',['get','k'],'line'], layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#fff','line-width':9}}, 'route-case');
+    map.addLayer({id:id+'-line', type:'line', source:id, filter:['==',['get','k'],'line'], layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':['get','c'],'line-width':5.5}}, 'route-case');
+  }
+}
+function fitCoords(coords){
+  if(!coords.length) return;
+  const b = coords.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+  map.fitBounds(b, {padding:{top:110, bottom:260, left:40, right:40}, maxZoom:17.5, duration:800});
+}
+
+function pickMode(kind){
+  modal(`<h3>${kind === 'area' ? 'Draw an area' : 'Draw a route'}</h3><p style="color:var(--mut);margin:0 0 6px">Should the line follow bike routes or walking paths?</p>
+    <div class="row"><button class="btn p" id="pmB" style="background:#ff4fa3">Bike</button><button class="btn p" id="pmW" style="background:#8b5cf6">Walk</button></div>
+    <div class="row"><button class="btn" id="pmC">Cancel</button></div>`);
+  $('pmB').onclick = () => startDraw(kind, 'bike');
+  $('pmW').onclick = () => startDraw(kind, 'walk');
+  $('pmC').onclick = closeModal;
+}
+function startDraw(kind, mode, existing){
+  closeModal(); closeCard(); hideShape();
+  draw = {kind, mode, pts: existing ? existing.pts.map(p => ({...p})) : [], coords: existing ? existing.coords.slice() : [], dist: existing ? existing.dist : 0, id: existing ? existing.id : null, name: existing ? existing.name : ''};
+  $('top').classList.add('hide'); $('drawBar').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 230px)';
+  $('dTitle').textContent = (existing ? 'Edit ' : 'Draw ') + (kind === 'area' ? 'area' : 'route');
+  renderDraw(); if(existing) fitCoords(draw.coords); else toast('Tap the map to add points');
+}
+$('dModes').onclick = e => { const b = e.target.closest('[data-m]'); if(!b || !draw) return; draw.mode = b.dataset.m; renderDraw(); snap() };
+function renderDraw(){
+  drawMarkers.forEach(m => m.remove()); drawMarkers = [];
+  if(!draw) return;
+  $('dModes').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.m === draw.mode));
+  draw.pts.forEach((p, i) => {
+    const el = document.createElement('div'); el.className = 'dpt' + (i === 0 ? ' first' : ''); el.style.setProperty('--c', COL(draw.mode));
+    let moved = false;
+    const mk = new maplibregl.Marker({element:el, draggable:true}).setLngLat([p.lon, p.lat]).addTo(map);
+    el.addEventListener('pointerdown', () => { ptTapT = Date.now() });
+    mk.on('dragstart', () => { moved = true; ptTapT = Date.now() });
+    mk.on('dragend', () => { const ll = mk.getLngLat(); draw.pts[i] = {lat:ll.lat, lon:ll.lng}; ptTapT = Date.now(); setTimeout(() => moved = false, 50); snap() });
+    el.addEventListener('click', e => { e.stopPropagation(); ptTapT = Date.now(); if(moved) return; draw.pts.splice(i, 1); renderDraw(); snap() });
+    drawMarkers.push(mk);
+  });
+  map.getSource('draw')?.setData(shapeGeo(draw.kind, draw.mode, draw.coords));
+  const n = draw.pts.length, need = draw.kind === 'area' ? 3 : 2;
+  $('dInfo').textContent = n < need ? `Tap the map to add points (${n} of at least ${need}). Drag a point to move it, tap it to remove it.`
+    : draw.kind === 'area' ? `${n} points · ${fmtDist(draw.dist)} around` : `${n} points · ${fmtDist(draw.dist)} · about ${mins(draw)} min ${draw.mode === 'walk' ? 'walking' : 'cycling'}`;
+}
+function addPoint(ll){
+  if(Date.now() - ptTapT < 450) return; // tapped or dragged a point, not the map
+  draw.pts.push({lat:ll.lat, lon:ll.lng}); renderDraw(); snap();
+}
+function snap(){
+  clearTimeout(snapT);
+  snapT = setTimeout(async () => {
+    if(!draw) return;
+    const seq = ++snapSeq, d = draw, pts = d.pts;
+    if(pts.length < 2){ d.coords = pts.map(p => [p.lon, p.lat]); d.dist = 0; return renderDraw() }
+    const way = d.kind === 'area' && pts.length >= 3 ? [...pts, pts[0]] : pts;
+    try{ const r = await getRoute(way, d.mode, false); if(seq !== snapSeq || draw !== d) return; d.coords = r.geometry.coordinates; d.dist = r.distance }
+    catch(e){ if(seq !== snapSeq || draw !== d) return; d.coords = way.map(p => [p.lon, p.lat]); d.dist = way.slice(1).reduce((a, p, i) => a + dist(way[i], p), 0); toast("Couldn't snap to streets, showing straight lines") }
+    renderDraw();
+  }, 250);
+}
+$('dUndo').onclick = () => { if(!draw || !draw.pts.length) return; draw.pts.pop(); renderDraw(); snap() };
+$('dClear').onclick = () => { if(!draw) return; draw.pts = []; draw.coords = []; draw.dist = 0; renderDraw() };
+$('dCancel').onclick = () => { const id = draw && draw.id; endDraw(); if(id) openShape(id) };
+function endDraw(){
+  draw = null; drawMarkers.forEach(m => m.remove()); drawMarkers = [];
+  map.getSource('draw')?.setData(EMPTY);
+  $('drawBar').classList.add('hide'); $('top').classList.remove('hide'); $('fabs').style.bottom = '';
+}
+$('dSave').onclick = () => {
+  if(!draw) return; const need = draw.kind === 'area' ? 3 : 2;
+  if(draw.pts.length < need) return toast(`Add at least ${need} points first`);
+  modal(`<h3>Name this ${draw.kind}</h3><label for="sName">Name</label><input id="sName" maxlength="60" placeholder="${draw.kind === 'area' ? 'e.g. Delivery zone' : 'e.g. Archway cut-through'}">
+    <div class="row"><button class="btn p" id="snOk">Save</button><button class="btn" id="snC">Back</button></div>`);
+  $('sName').value = draw.name || ''; setTimeout(() => $('sName').focus(), 50);
+  $('snC').onclick = closeModal;
+  $('snOk').onclick = () => {
+    const d = draw, name = $('sName').value.trim() || (d.kind === 'area' ? 'My area' : 'My route');
+    const rec = {id: d.id || uid(), name, kind:d.kind, mode:d.mode, pts:d.pts, coords:d.coords, dist:d.dist, updated:Date.now()};
+    const i = shapes.findIndex(x => x.id === rec.id); if(i >= 0) shapes[i] = rec; else shapes.push(rec);
+    S.set('shapes', shapes); closeModal(); endDraw(); toast('Saved'); openShape(rec.id);
+  };
+};
+
+function openShape(id){
+  const x = shapes.find(s => s.id === id); if(!x) return;
+  closeCard(); shown = x;
+  map.getSource('shape')?.setData(shapeGeo(x.kind, x.mode, x.coords));
+  $('sTitle').textContent = x.name;
+  $('sSub').textContent = x.kind === 'area' ? `Area · ${x.mode === 'walk' ? 'walking' : 'bike'} paths · ${fmtDist(x.dist)} around`
+    : `${x.mode === 'walk' ? 'Walking' : 'Bike'} route · ${fmtDist(x.dist)} · about ${mins(x)} min`;
+  $('sRouteRow').classList.toggle('hide', x.kind !== 'route');
+  $('shapeCard').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 230px)';
+  fitCoords(x.coords);
+}
+function hideShape(){ shown = null; map.getSource('shape')?.setData(EMPTY); $('shapeCard').classList.add('hide'); if(!draw) $('fabs').style.bottom = '' }
+$('sX').onclick = hideShape;
+$('sEdit').onclick = () => { if(shown) startDraw(shown.kind, shown.mode, shown) };
+$('sRen').onclick = () => {
+  const x = shown; if(!x) return;
+  modal(`<h3>Rename</h3><label for="rnName">Name</label><input id="rnName" maxlength="60"><div class="row"><button class="btn p" id="rnOk">Save</button><button class="btn" id="rnC">Cancel</button></div>`);
+  $('rnName').value = x.name; $('rnC').onclick = closeModal;
+  $('rnOk').onclick = () => { x.name = $('rnName').value.trim() || x.name; S.set('shapes', shapes); closeModal(); openShape(x.id) };
+};
+$('sDel').onclick = () => {
+  const x = shown; if(!x) return;
+  modal(`<h3>Delete “${esc(x.name)}”?</h3><div class="row"><button class="btn" id="dlOk" style="color:#b3261e">Delete</button><button class="btn" id="dlC">Keep it</button></div>`);
+  $('dlC').onclick = closeModal;
+  $('dlOk').onclick = () => { shapes = shapes.filter(s => s !== x); S.set('shapes', shapes); closeModal(); hideShape(); toast('Deleted') };
+};
+$('sRev').onclick = () => {
+  const x = shown; if(!x || x.kind !== 'route') return;
+  x.pts.reverse(); x.coords.reverse();
+  const m = x.name.match(/^(.+?)\s+to\s+(.+)$/i); if(m) x.name = `${m[2]} to ${m[1]}`;
+  S.set('shapes', shapes); openShape(x.id); toast('Reversed');
+};
+$('sFollow').onclick = () => {
+  const x = shown; if(!x) return;
+  modal(`<h3>Follow “${esc(x.name)}”</h3><p style="color:var(--mut);margin:0 0 6px">Where do you want to start?</p>
+    <div class="row"><button class="btn p" id="fwHere">From where I am</button><button class="btn" id="fwStart">From the route's start</button></div>
+    <div class="row"><button class="btn" id="fwC">Cancel</button></div>`);
+  $('fwC').onclick = closeModal;
+  const go = fromHere => {
+    closeModal(); const end = x.pts[x.pts.length-1];
+    showPlace({title:x.name, sub:'', lat:end.lat, lon:end.lon, pc:'', num:''}, false);
+    $('shapeCard').classList.add('hide');
+    startNav(x.mode, x.pts.map(p => ({...p})), fromHere);
+  };
+  $('fwHere').onclick = () => go(true);
+  $('fwStart').onclick = () => go(false);
+};
 
 /* start: find the rider straight away if permission was given before */
 if(navigator.permissions?.query){ navigator.permissions.query({name:'geolocation'}).then(p => { if(p.state === 'granted'){ startGPS(); follow = true; $('locBtn').classList.add('on') } }).catch(() => {}) }
