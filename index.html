@@ -751,8 +751,11 @@ function shapeGeo(kind, mode, coords){
     let line = coords;
     if(kind === 'area' && coords.length >= 3){
       const a = coords[0], b = coords[coords.length-1];
-      const ring = (a[0] === b[0] && a[1] === b[1]) ? coords : [...coords, a];
+      let ring = (a[0] === b[0] && a[1] === b[1]) ? coords.slice() : [...coords, a];
       line = ring;
+      // the hole must wind the opposite way to the outer world ring, or the shading is dropped
+      const area = r => r.reduce((t, p, i) => { const q = r[(i+1) % r.length]; return t + (q[0]-p[0])*(q[1]+p[1]) }, 0);
+      if(Math.sign(area(ring)) === Math.sign(area(WORLD))) ring = ring.slice().reverse();
       f.push({type:'Feature', geometry:{type:'Polygon', coordinates:[WORLD, ring]}, properties:{k:'mask'}});
     }
     f.push({type:'Feature', geometry:{type:'LineString', coordinates:line}, properties:{k:'line', c:COL(mode)}});
@@ -762,7 +765,7 @@ function shapeGeo(kind, mode, coords){
 function initDrawLayers(){
   for(const id of ['shape','draw']){
     map.addSource(id, {type:'geojson', data:EMPTY});
-    map.addLayer({id:id+'-mask', type:'fill', source:id, filter:['==',['get','k'],'mask'], paint:{'fill-color':'#1d2a22','fill-opacity':0.3}}, 'route-case');
+    map.addLayer({id:id+'-mask', type:'fill', source:id, filter:['==',['get','k'],'mask'], paint:{'fill-color':'#1d2a22','fill-opacity':0.38,'fill-antialias':false}}, 'route-case');
     map.addLayer({id:id+'-case', type:'line', source:id, filter:['==',['get','k'],'line'], layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#fff','line-width':9}}, 'route-case');
     map.addLayer({id:id+'-line', type:'line', source:id, filter:['==',['get','k'],'line'], layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':['get','c'],'line-width':5.5}}, 'route-case');
   }
