@@ -25,10 +25,11 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .ib{min-width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-weight:600;font-size:15px;padding:0 10px}
 .ib:active{background:#eef3f0}
 .ib svg{width:22px;height:22px}
-#sug{margin-top:6px;background:var(--bg);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.12);overflow:hidden}
-#sug button{display:block;width:100%;text-align:left;padding:12px 14px;border-top:1px solid var(--line)}
-#sug button:first-child{border-top:0}
-#sug small{display:block;color:var(--mut)}
+#sug,#dSug{margin-top:6px;background:var(--bg);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.12);overflow:hidden}
+#sug button,#dSug button{display:block;width:100%;text-align:left;padding:12px 14px;border-top:1px solid var(--line)}
+#sug button:first-child,#dSug button:first-child{border-top:0}
+#sug small,#dSug small{display:block;color:var(--mut)}
+.dend{width:30px;height:38px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));touch-action:none}
 .fabs{position:fixed;right:10px;bottom:calc(var(--sb) + 24px);z-index:4;display:flex;flex-direction:column;gap:10px;transition:bottom .2s}
 .fab{width:52px;height:52px;border-radius:50%;background:var(--bg);box-shadow:0 3px 12px rgba(0,0,0,.18);display:grid;place-items:center}
 .fab svg{width:24px;height:24px}.fab.on{background:var(--g);color:#fff}
@@ -117,6 +118,13 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
 <div class="sheet hide" id="drawBar">
   <div class="drow"><b id="dTitle">Draw a route</b><div class="chips" id="dModes"><button class="chip" data-m="bike">Bike</button><button class="chip" data-m="walk">Walk</button></div></div>
+  <div id="dSearchRow">
+    <div class="bar" style="box-shadow:none;border:1px solid var(--line);margin-top:10px;padding:4px">
+      <input id="dDest" type="search" placeholder="Type destination (optional)" autocomplete="off" enterkeyhint="search">
+      <button class="ib" id="dMe">From me</button>
+    </div>
+    <div id="dSug" class="hide"></div>
+  </div>
   <div class="sub" id="dInfo" style="margin-top:6px"></div>
   <div class="row"><button class="btn" id="dUndo">Undo</button><button class="btn" id="dClear">Clear</button></div>
   <div class="row" style="margin-top:8px"><button class="btn" id="dCancel">Cancel</button><button class="btn p" id="dSave">Save</button></div>
@@ -755,8 +763,10 @@ function pickMode(kind){
 }
 function startDraw(kind, mode, existing){
   closeModal(); closeCard(); hideShape();
-  draw = {kind, mode, pts: existing ? existing.pts.map(p => ({...p})) : [], coords: existing ? existing.coords.slice() : [], dist: existing ? existing.dist : 0, id: existing ? existing.id : null, name: existing ? existing.name : ''};
-  $('top').classList.add('hide'); $('drawBar').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 230px)';
+  draw = {kind, mode, pts: existing ? existing.pts.map(p => ({...p})) : [], end:null, coords: existing ? existing.coords.slice() : [], dist: existing ? existing.dist : 0, id: existing ? existing.id : null, name: existing ? existing.name : ''};
+  $('dSearchRow').classList.toggle('hide', kind !== 'route'); $('dDest').value = ''; $('dSug').classList.add('hide');
+  if(kind === 'route' && !existing){ startGPS(); if(me) draw.pts.push({lat:me.lat, lon:me.lon, me:true}) }
+  $('top').classList.add('hide'); $('drawBar').classList.remove('hide'); $('fabs').style.bottom = kind === 'route' ? 'calc(var(--sb) + 300px)' : 'calc(var(--sb) + 230px)';
   $('dTitle').textContent = (existing ? 'Edit ' : 'Draw ') + (kind === 'area' ? 'area' : 'route');
   renderDraw(); if(existing) fitCoords(draw.coords); else toast('Tap the map to add points');
 }
@@ -775,11 +785,23 @@ function renderDraw(){
     el.addEventListener('click', e => { e.stopPropagation(); ptTapT = Date.now(); if(moved) return; draw.pts.splice(i, 1); renderDraw(); snap() });
     drawMarkers.push(mk);
   });
+  if(draw.end){
+    const el = document.createElement('div'); el.className = 'dend';
+    el.innerHTML = `<svg viewBox="0 0 30 38" width="30" height="38"><path d="M15 37s13-12 13-22A13 13 0 0 0 2 15c0 10 13 22 13 22z" fill="${COL(draw.mode)}" stroke="#fff" stroke-width="3"/><path d="M10 9v13M10 9h9l-2 3 2 3h-9" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+    let moved = false;
+    const mk = new maplibregl.Marker({element:el, draggable:true, anchor:'bottom'}).setLngLat([draw.end.lon, draw.end.lat]).addTo(map);
+    el.addEventListener('pointerdown', () => { ptTapT = Date.now() });
+    mk.on('dragstart', () => { moved = true; ptTapT = Date.now() });
+    mk.on('dragend', () => { const ll = mk.getLngLat(); draw.end = {...draw.end, lat:ll.lat, lon:ll.lng}; ptTapT = Date.now(); setTimeout(() => moved = false, 50); snap() });
+    el.addEventListener('click', e => { e.stopPropagation(); ptTapT = Date.now(); if(moved) return; draw.end = null; renderDraw(); snap() });
+    drawMarkers.push(mk);
+  }
   map.getSource('draw')?.setData(shapeGeo(draw.kind, draw.mode, draw.coords));
-  const n = draw.pts.length, need = draw.kind === 'area' ? 3 : 2;
+  const n = effPts().length, need = draw.kind === 'area' ? 3 : 2;
   $('dInfo').textContent = n < need ? `Tap the map to add points (${n} of at least ${need}). Drag a point to move it, tap it to remove it.`
     : draw.kind === 'area' ? `${n} points · ${fmtDist(draw.dist)} around` : `${n} points · ${fmtDist(draw.dist)} · about ${mins(draw)} min ${draw.mode === 'walk' ? 'walking' : 'cycling'}`;
 }
+function effPts(){ return draw ? (draw.end ? [...draw.pts, draw.end] : draw.pts) : [] }
 function addPoint(ll){
   if(Date.now() - ptTapT < 450) return; // tapped or dragged a point, not the map
   draw.pts.push({lat:ll.lat, lon:ll.lng}); renderDraw(); snap();
@@ -788,7 +810,7 @@ function snap(){
   clearTimeout(snapT);
   snapT = setTimeout(async () => {
     if(!draw) return;
-    const seq = ++snapSeq, d = draw, pts = d.pts;
+    const seq = ++snapSeq, d = draw, pts = effPts();
     if(pts.length < 2){ d.coords = pts.map(p => [p.lon, p.lat]); d.dist = 0; return renderDraw() }
     const way = d.kind === 'area' && pts.length >= 3 ? [...pts, pts[0]] : pts;
     try{ const r = await getRoute(way, d.mode, false); if(seq !== snapSeq || draw !== d) return; d.coords = r.geometry.coordinates; d.dist = r.distance }
@@ -796,8 +818,40 @@ function snap(){
     renderDraw();
   }, 250);
 }
-$('dUndo').onclick = () => { if(!draw || !draw.pts.length) return; draw.pts.pop(); renderDraw(); snap() };
-$('dClear').onclick = () => { if(!draw) return; draw.pts = []; draw.coords = []; draw.dist = 0; renderDraw() };
+$('dUndo').onclick = () => { if(!draw) return; if(draw.pts.length > (draw.end ? 1 : 0)) draw.pts.pop(); else if(draw.end) draw.end = null; else return; renderDraw(); snap() };
+$('dClear').onclick = () => { if(!draw) return; draw.pts = []; draw.end = null; draw.coords = []; draw.dist = 0; $('dDest').value = ''; renderDraw() };
+$('dMe').onclick = async () => {
+  if(!draw) return; startGPS();
+  if(!me){ toast('Finding you…'); for(let i=0; i<24 && !me; i++) await new Promise(r => setTimeout(r, 250)) }
+  if(!me) return toast("Can't find your location yet");
+  if(draw.pts[0] && draw.pts[0].me) draw.pts[0] = {lat:me.lat, lon:me.lon, me:true}; else draw.pts.unshift({lat:me.lat, lon:me.lon, me:true});
+  renderDraw(); snap(); fitCoords(effPts().map(p => [p.lon, p.lat]));
+};
+let dSugT, dSugSeq = 0, dSugList = [];
+function setDrawEnd(r){
+  if(!draw) return;
+  draw.end = {lat:r.lat, lon:r.lon, title:r.title};
+  $('dDest').value = r.title; $('dSug').classList.add('hide'); $('dDest').blur();
+  if(!draw.pts.length && me) draw.pts.push({lat:me.lat, lon:me.lon, me:true});
+  renderDraw(); snap(); fitCoords(effPts().map(p => [p.lon, p.lat]));
+  toast(draw.pts.length ? 'Tap the map to shape the route in between' : 'Tap the map to add your start point');
+}
+async function drawSuggest(v){
+  const seq = ++dSugSeq;
+  const mine = favs.filter(f => f.name.toLowerCase().includes(v.toLowerCase())).slice(0,3).map(f => ({title:f.name, sub:'Saved · '+f.cat, lat:f.lat, lon:f.lon}));
+  let list = [];
+  try{ list = (await photon(v)).map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0]} }) }catch(e){}
+  if(!list.length && postcodeOf(v)){ try{ const d = await getJSON('https://api.postcodes.io/postcodes/'+encodeURIComponent(postcodeOf(v).replace(/\s/g,''))); list = [{title:postcodeOf(v), sub:'Postcode', lat:d.result.latitude, lon:d.result.longitude}] }catch(e){} }
+  if(seq !== dSugSeq) return [];
+  dSugList = [...mine, ...list];
+  const box = $('dSug');
+  if(!dSugList.length){ box.classList.add('hide'); return dSugList }
+  box.innerHTML = dSugList.map((r,i) => `<button data-i="${i}">${esc(r.title)}<small>${esc(r.sub)}</small></button>`).join('');
+  box.querySelectorAll('button').forEach(b => b.onclick = () => setDrawEnd(dSugList[+b.dataset.i]));
+  box.classList.remove('hide'); return dSugList;
+}
+$('dDest').addEventListener('input', () => { clearTimeout(dSugT); const v = $('dDest').value.trim(); if(v.length < 3){ $('dSug').classList.add('hide'); return } dSugT = setTimeout(() => drawSuggest(v), 350) });
+$('dDest').addEventListener('keydown', async e => { if(e.key !== 'Enter') return; e.preventDefault(); const v = $('dDest').value.trim(); if(!v) return; const L = await drawSuggest(v); if(L.length) setDrawEnd(L[0]); else toast("Couldn't find that place") });
 $('dCancel').onclick = () => { const id = draw && draw.id; endDraw(); if(id) openShape(id) };
 function endDraw(){
   draw = null; drawMarkers.forEach(m => m.remove()); drawMarkers = [];
@@ -806,14 +860,14 @@ function endDraw(){
 }
 $('dSave').onclick = () => {
   if(!draw) return; const need = draw.kind === 'area' ? 3 : 2;
-  if(draw.pts.length < need) return toast(`Add at least ${need} points first`);
+  if(effPts().length < need) return toast(`Add at least ${need} points first`);
   modal(`<h3>Name this ${draw.kind}</h3><label for="sName">Name</label><input id="sName" maxlength="60" placeholder="${draw.kind === 'area' ? 'e.g. Delivery zone' : 'e.g. Archway cut-through'}">
     <div class="row"><button class="btn p" id="snOk">Save</button><button class="btn" id="snC">Back</button></div>`);
-  $('sName').value = draw.name || ''; setTimeout(() => $('sName').focus(), 50);
+  $('sName').value = draw.name || (draw.end && draw.end.title ? 'To ' + draw.end.title : ''); setTimeout(() => $('sName').focus(), 50);
   $('snC').onclick = closeModal;
   $('snOk').onclick = () => {
     const d = draw, name = $('sName').value.trim() || (d.kind === 'area' ? 'My area' : 'My route');
-    const rec = {id: d.id || uid(), name, kind:d.kind, mode:d.mode, pts:d.pts, coords:d.coords, dist:d.dist, updated:Date.now()};
+    const rec = {id: d.id || uid(), name, kind:d.kind, mode:d.mode, pts:effPts().map(p => ({lat:p.lat, lon:p.lon})), coords:d.coords, dist:d.dist, updated:Date.now()};
     const i = shapes.findIndex(x => x.id === rec.id); if(i >= 0) shapes[i] = rec; else shapes.push(rec);
     S.set('shapes', shapes); closeModal(); endDraw(); toast('Saved'); openShape(rec.id);
   };
