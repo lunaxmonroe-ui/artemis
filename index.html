@@ -781,7 +781,17 @@ function showPlace(p, fly){
 
 /* ---------- entrances: yours > mapped > best guess ---------- */
 let doors = S.get('doors', []), doorMarker = null, markingDoor = false;
-function findDoorMark(p){ const k = noteKey(p.pc, p.num); return doors.find(d => (k && d.key === k) || dist(d, p) < 20) }
+function findDoorMark(p){
+  const k = noteKey(p.pc, p.num), a = typeof normAddr === 'function' ? normAddr(p.title) : '';
+  const byName = doors.find(d => (k && d.key === k) || (a.length >= 6 && d.aKey && d.aKey === a));
+  if(byName) return byName;
+  let best = null, bd = Infinity;
+  for(const d of doors){ const m = Math.min(dist(d, p), dist({lat:d.eLat, lon:d.eLon}, p)); if(m < bd){ bd = m; best = d } }
+  if(!best || bd > 35) return null;
+  // learn this address for next time (e.g. "31c Beacon Hill"), so search, paste and scan all find your door
+  if(a.length >= 6 && /\d/.test(p.title || '') && !best.aKey){ best.aKey = a; best.label = p.title; if(k) best.key = k; S.set('doors', doors) }
+  return best;
+}
 const toXY = (c, o) => [(c[0]-o.lon)*Math.cos(o.lat*Math.PI/180)*111320, (c[1]-o.lat)*110540];
 function inRing(pt, ring){ let c = false; for(let i=0, j=ring.length-1; i<ring.length; j=i++){ const [xi,yi] = ring[i], [xj,yj] = ring[j]; if(((yi>pt[1]) !== (yj>pt[1])) && (pt[0] < (xj-xi)*(pt[1]-yi)/(yj-yi)+xi)) c = !c } return c }
 function guessDoor(p){
@@ -853,7 +863,7 @@ map.on('click', async e => {
   if(markingDoor && dest){
     markingDoor = false; const ex = findDoorMark(dest); const k = noteKey(dest.pc, dest.num);
     if(ex) Object.assign(ex, {eLat:e.lngLat.lat, eLon:e.lngLat.lng});
-    else doors.push({id:uid(), key:k, lat:dest.lat, lon:dest.lon, label:dest.title, eLat:e.lngLat.lat, eLon:e.lngLat.lng});
+    else doors.push({id:uid(), key:k, aKey: /\d/.test(dest.title || '') ? normAddr(dest.title) : '', lat:dest.lat, lon:dest.lon, label:dest.title, eLat:e.lngLat.lat, eLon:e.lngLat.lng});
     S.set('doors', doors); $('doorBtn').textContent = 'Move entrance'; updateDoor(dest); toast('Entrance saved for this address'); return;
   }
   $('sug').classList.add('hide');
@@ -1333,8 +1343,10 @@ function lookSpot(p){
   if(!p.door) updateDoor(p);
   const t = p.door || p; let best = null, bd = Infinity;
   try{
-    const lines = map.querySourceFeatures(VSRC, {sourceLayer:'transportation'}).filter(f => !['path','rail','transit','ferry'].includes(f.properties.class))
-      .flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []);
+    const geo = f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
+    const street = String(p.street || (p.title || '').replace(/^\s*\d+[a-z]?\s+/i, '')).trim().toLowerCase();
+    let lines = street.length > 3 ? map.querySourceFeatures(VSRC, {sourceLayer:'transportation_name'}).filter(f => (f.properties.name || '').toLowerCase() === street).flatMap(geo) : [];
+    if(!lines.some(l => distToLine(t, l) < 60)) lines = map.querySourceFeatures(VSRC, {sourceLayer:'transportation'}).filter(f => !['path','rail','transit','ferry'].includes(f.properties.class)).flatMap(geo);
     const k = Math.cos(t.lat*Math.PI/180)*111320, K = 110540;
     for(const l of lines) for(let i = 0; i < l.length-1; i++){
       const ax = (l[i][0]-t.lon)*k, ay = (l[i][1]-t.lat)*K, bx = (l[i+1][0]-t.lon)*k, by = (l[i+1][1]-t.lat)*K, dx = bx-ax, dy = by-ay, L2 = dx*dx+dy*dy;
