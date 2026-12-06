@@ -151,6 +151,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="navBot" class="hide">
   <div id="navSum"></div>
   <button class="ib" id="muteBtn" style="background:#eef3f0">Voice on</button>
+ <button class="ib" id="navAdd" style="background:#eef3f0">+ Stop</button>
   <button class="ib hide" id="nextBtn" style="background:var(--g);color:#fff">Next stop</button>
   <button class="ib" id="endBtn" style="background:#ffe3e0;color:#b3261e">End</button>
 </div>
@@ -1380,6 +1381,57 @@ $('nextBtn').onclick = () => {
   if(!trip.stops.length){ trip.active = false; saveTrip(); endNav(); toast('All stops done 🎉'); return }
   goStop();
 };
+
+/* ---------- add a stop while you're already on a journey ---------- */
+async function findPlaces(v){
+  v = String(v || '').replace(/\s+/g, ' ').trim(); if(v.length < 3) return [];
+  const out = [], key = x => (x.title + (x.pc || '')).toLowerCase().replace(/\W/g, ''), seen = new Set(), add = x => { if(x && !seen.has(key(x))){ seen.add(key(x)); out.push(x) } };
+  const mine = mySpot(v); if(mine) add({title:mine.name, sub:'Your saved spot', lat:mine.lat, lon:mine.lon, pc:mine.pc || '', num:mine.num || ''});
+  const clean = v.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i, '').trim();
+  const [mb, fx, ph] = await Promise.all([mapbox(clean, 4).catch(() => []), flatMatch(v).catch(() => null), photon(clean).catch(() => [])]);
+  mb.forEach(add); add(fx);
+  ph.slice(0, 5).forEach(f => { const L = photonLabel(f.properties); add({...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode || '', num:f.properties.housenumber || '', street:f.properties.street || ''}) });
+  const pc = postcodeOf(v);
+  if(!out.length && pc){ try{ const d = await getJSON('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc.replace(/\s/g, ''))); add({title:pc, sub:'Postcode centre', lat:d.result.latitude, lon:d.result.longitude, pc, num:''}) }catch(e){} }
+  return out;
+}
+function addDuringNav(p, newTrip){
+  if(!nav || nav.via) return toast('Finish this route first');
+  if(!trip.active){
+    trip = {stops:[{id:uid(), title:dest.title, sub:dest.sub || '', lat:dest.lat, lon:dest.lon, pc:dest.pc || '', num:dest.num || '', street:dest.street || '', g:1}], active:true, mode:nav.mode, total:1};
+  }
+  const lastG = Math.max(...trip.stops.map(x => x.g));
+  trip.stops.push({id:uid(), title:p.title, sub:p.sub || '', lat:p.lat, lon:p.lon, pc:p.pc || '', num:p.num || '', street:p.street || '', g: newTrip ? lastG + 1 : lastG});
+  trip.total++; saveTrip(); closeModal();
+  toast(newTrip ? `Queued as a new trip: ${p.title}` : `Added as stop ${trip.total}: ${p.title}`, 3000);
+  if(nav.arrived) tripArrived(); // already at the door: show Next straight away
+  navTick();
+}
+function openNavAdd(){
+  let newTrip = false, list = [], seq = 0, t;
+  modal(`<h3>Add a stop</h3>
+    <div class="bar" style="box-shadow:none;border:1px solid var(--line);padding:4px">
+      <input id="naQ" type="search" placeholder="Address, postcode or saved spot" autocomplete="off" enterkeyhint="search">
+      <button class="ib" id="naScan">Scan</button><button class="ib" id="naPaste">Paste</button>
+    </div>
+    <div class="chips" id="naWhen" style="margin-top:10px"><button class="chip on" data-w="0">Next stop on this trip</button><button class="chip" data-w="1">New trip after this one</button></div>
+    <div id="naList" style="margin-top:6px"></div>
+    <input type="file" id="naFile" accept="image/*" class="hide">
+    <div class="row"><button class="btn" id="naC">Cancel</button></div>`);
+  const render = msg => { $('naList').innerHTML = msg ? `<p style="color:var(--mut)">${esc(msg)}</p>` : list.map((x, i) => `<div class="li"><div>${esc(x.title)}<small>${esc(x.sub || '')}</small></div><button class="ib" data-a="${i}" style="background:var(--g);color:#fff">Add</button></div>`).join('');
+    $('naList').querySelectorAll('[data-a]').forEach(b => b.onclick = () => addDuringNav(list[+b.dataset.a], newTrip)) };
+  const run = async v => { const my = ++seq; render('Searching…'); const r = await findPlaces(v); if(my !== seq) return; list = r; if(!r.length) render("Couldn't find that. Try the postcode."); else render() };
+  $('naQ').oninput = () => { clearTimeout(t); const v = $('naQ').value.trim(); if(v.length >= 3) t = setTimeout(() => run(v), 400) };
+  $('naQ').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); $('naQ').blur(); run($('naQ').value) } };
+  $('naWhen').onclick = e => { const b = e.target.closest('[data-w]'); if(!b) return; newTrip = b.dataset.w === '1'; $('naWhen').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)) };
+  $('naPaste').onclick = async () => { try{ const v = await navigator.clipboard.readText(); if(!v) throw 0; $('naQ').value = v.replace(/\s+/g, ' ').trim(); run(v) }catch(e){ $('naQ').focus(); toast('Press and hold in the box, then tap Paste') } };
+  $('naScan').onclick = () => { $('naFile').value = ''; $('naFile').click() };
+  $('naFile').onchange = async () => { const f = $('naFile').files[0]; if(!f) return; render(ocrWorker ? 'Reading the address…' : 'Getting the text reader ready…');
+    try{ const w = await getOCR(); const { data } = await w.recognize(f); const a = addressFromText(data.text || ''); if(!a) return render("Couldn't spot an address in that screenshot."); $('naQ').value = a; run(a) }catch(e){ render("Couldn't read that screenshot.") } };
+  $('naC').onclick = closeModal;
+  setTimeout(() => $('naQ').focus(), 60);
+}
+$('navAdd').onclick = openNavAdd;
 
 /* ---------- Look around: Mapillary street photos ---------- */
 let mlyViewer = null;
