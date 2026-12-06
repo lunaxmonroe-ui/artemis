@@ -174,6 +174,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
 <div id="look" class="hide" style="position:fixed;inset:0;z-index:11;background:#000">
   <div id="mlyView" style="position:absolute;inset:0"></div>
+  <iframe id="gsvView" class="hide" style="position:absolute;inset:0;width:100%;height:100%;border:0" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="Google Street View"></iframe>
+  <div style="position:absolute;left:10px;right:10px;bottom:calc(var(--sb) + 14px);display:flex;gap:8px;justify-content:center;z-index:2">
+    <button class="ib" id="lkG" style="background:#fff;border-radius:999px">Google</button>
+    <button class="ib" id="lkM" style="background:#fff;border-radius:999px">Mapillary</button>
+    <a class="ib" id="lkOpen" style="background:#fff;border-radius:999px;text-decoration:none;color:inherit" href="#" target="_blank" rel="noopener">Open in Google Maps</a>
+  </div>
   <div style="position:absolute;left:10px;right:10px;top:calc(var(--st) + 10px);display:flex;gap:8px;align-items:center;z-index:2">
     <div id="lookTitle" style="flex:1;background:rgba(255,255,255,.95);border-radius:14px;padding:8px 12px;font-weight:700;font-size:15px"></div>
     <button class="ib" id="lookX" style="background:#fff;border-radius:14px">Close</button>
@@ -924,7 +930,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">My routes</h3>${shapeList('route')}<h3 style="margin-top:20px">My areas</h3>${shapeList('area')}
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Address search</h3><div class="row" style="margin-top:0"><button class="btn${S.get('mbx','') ? '' : ' p'}" id="mbxBtn">${S.get('mbx','') ? 'Better address search: On' : 'Turn on better address search'}</button></div>
-    <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
+    <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn${S.get('gkey','') ? '' : ' p'}" id="gkBtn">${S.get('gkey','') ? 'Google Street View: On' : 'Add Google Street View'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
     <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#12A150">green door</b> entrances · <b style="color:#12A150">dashed door</b> likely entrance (our best guess) (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#12A150">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#e6007e">hot pink</b> directions · <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
@@ -933,6 +939,7 @@ $('menuBtn').onclick = () => {
   $('dRoute').onclick = () => pickMode('route');
   $('mlyBtn').onclick = () => mlySetup();
   $('mbxBtn').onclick = () => mbxSetup();
+  $('gkBtn').onclick = () => gkeySetup();
   $('awakeBtn').onclick = async () => {
     keepAwake = !keepAwake; S.set('awake', keepAwake);
     if(keepAwake){ await wakeOn(); toast(navigator.wakeLock ? 'Screen will stay on while Artemis is open' : 'Your iPhone needs an iOS update for this') } else if(!nav){ wakeOff(); toast('Screen will sleep as normal') }
@@ -1321,15 +1328,73 @@ function mlySetup(then){
   $('mlyC').onclick = closeModal;
   $('mlyOk').onclick = () => { const t = $('mlyTok').value.trim(); if(!/^MLY\|/.test(t)) return toast('That should start with MLY|'); S.set('mly', t); closeModal(); toast('Look around is ready'); then && then() };
 }
+/* where to stand and which way to face: on the street, looking at the entrance */
+function lookSpot(p){
+  if(!p.door) updateDoor(p);
+  const t = p.door || p; let best = null, bd = Infinity;
+  try{
+    const lines = map.querySourceFeatures(VSRC, {sourceLayer:'transportation'}).filter(f => !['path','rail','transit','ferry'].includes(f.properties.class))
+      .flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []);
+    const k = Math.cos(t.lat*Math.PI/180)*111320, K = 110540;
+    for(const l of lines) for(let i = 0; i < l.length-1; i++){
+      const ax = (l[i][0]-t.lon)*k, ay = (l[i][1]-t.lat)*K, bx = (l[i+1][0]-t.lon)*k, by = (l[i+1][1]-t.lat)*K, dx = bx-ax, dy = by-ay, L2 = dx*dx+dy*dy;
+      let u = L2 ? -(ax*dx+ay*dy)/L2 : 0; u = Math.max(0, Math.min(1, u)); const x = ax+u*dx, y = ay+u*dy, d = Math.hypot(x, y);
+      if(d < bd && d > 2){ bd = d; best = {lon: t.lon + x/k, lat: t.lat + y/K} }
+    }
+  }catch(e){}
+  const at = best && bd < 60 ? best : t;
+  const y = Math.sin((t.lon-at.lon)*Math.PI/180)*Math.cos(t.lat*Math.PI/180), x = Math.cos(at.lat*Math.PI/180)*Math.sin(t.lat*Math.PI/180)-Math.sin(at.lat*Math.PI/180)*Math.cos(t.lat*Math.PI/180)*Math.cos((t.lon-at.lon)*Math.PI/180);
+  const heading = at === t ? 0 : Math.round((Math.atan2(y, x)*180/Math.PI + 360) % 360);
+  return {at, t, heading};
+}
+let lookP = null;
+function lookTitle(p, extra){
+  const dl = p.door ? (p.door.kind === 'mine' ? 'Your entrance' : p.door.kind === 'mapped' ? 'Entrance' : 'Likely entrance') : '';
+  $('lookTitle').textContent = (dl ? '🚪 ' + dl + ' · ' : '') + p.title + (extra || '');
+}
+function lookGoogle(p){
+  const key = S.get('gkey', ''), v = lookSpot(p);
+  $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
+  if(!key){ window.open($('lkOpen').href, '_blank'); return }
+  try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = '';
+  $('gsvView').src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
+  $('gsvView').classList.remove('hide'); $('look').classList.remove('hide'); lookTitle(p, ' · Google'); lookTabs('g');
+}
+function lookTabs(w){ $('lkG').style.background = w === 'g' ? '#e6007e' : '#fff'; $('lkG').style.color = w === 'g' ? '#fff' : ''; $('lkM').style.background = w === 'm' ? '#e6007e' : '#fff'; $('lkM').style.color = w === 'm' ? '#fff' : '' }
 async function lookAround(p){
-  const token = S.get('mly', ''); if(!token) return mlySetup(() => lookAround(p));
+  lookP = p;
+  const v = lookSpot(p); $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
+  if(S.get('gkey', '')) return lookGoogle(p);           // Google first when you have a key
+  if(S.get('mly', '')) return lookMly(p);               // otherwise Mapillary
+  return lookGoogle(p);                                 // no keys: open Google Street View in Maps
+}
+$('lkG').onclick = () => lookP && lookGoogle(lookP);
+$('lkM').onclick = () => { if(!lookP) return; if(!S.get('mly', '')) return mlySetup(() => lookMly(lookP)); lookMly(lookP) };
+function gkeySetup(){
+  modal(`<h3>Google Street View in Artemis</h3>
+    <ol style="padding-left:20px;margin:0">
+      <li>At <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a>, create a project called Artemis and set up billing (the viewer Artemis uses is free).</li>
+      <li>APIs &amp; Services › Library › <b>Maps Embed API</b> › Enable.</li>
+      <li>APIs &amp; Services › Credentials › Create credentials › <b>API key</b>. Copy it (starts with AIza).</li>
+      <li>Edit the key: Websites › <b>https://lunaxmonroe-ui.github.io/*</b>, and restrict it to Maps Embed API.</li>
+    </ol>
+    <label for="gkTok">API key</label><input id="gkTok" placeholder="AIza…" autocomplete="off">
+    <div class="row"><button class="btn p" id="gkOk">Save</button>${S.get('gkey','') ? '<button class="btn" id="gkDel" style="color:#b3261e">Remove</button>' : ''}<button class="btn" id="gkC">Cancel</button></div>`);
+  $('gkTok').value = S.get('gkey', '');
+  $('gkC').onclick = closeModal;
+  if($('gkDel')) $('gkDel').onclick = () => { S.set('gkey', ''); closeModal(); toast('Google key removed') };
+  $('gkOk').onclick = () => { const t = $('gkTok').value.trim(); if(!/^AIza[\w-]{20,}$/.test(t)) return toast('That should start with AIza'); S.set('gkey', t); closeModal(); toast('Google Street View is ready. Try Look around') };
+}
+async function lookMly(p){
+  lookP = p; $('gsvView').classList.add('hide'); $('gsvView').src = 'about:blank'; lookTabs('m');
+  const token = S.get('mly', ''); if(!token) return mlySetup(() => lookMly(p));
   if(!p.door) updateDoor(p);
   const t = p.door || p; toast('Looking for street photos…', 1800);
   const bbox = [t.lon-0.0012, t.lat-0.0008, t.lon+0.0012, t.lat+0.0008].map(v => v.toFixed(6)).join(',');
   let imgs;
   try{
     const r = await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(token)}&fields=id,computed_geometry,geometry,captured_at,is_pano,computed_compass_angle,compass_angle&bbox=${bbox}&limit=200`);
-    if(r.status === 401 || r.status === 403){ toast('Your Mapillary token needs checking'); return mlySetup(() => lookAround(p)) }
+    if(r.status === 401 || r.status === 403){ toast('Your Mapillary token needs checking'); return mlySetup(() => lookMly(p)) }
     imgs = (await r.json()).data || [];
   }catch(e){ return toast("Couldn't reach Mapillary. Try again.") }
   // pick the photo that best faces the entrance: close by, and (for normal photos) pointing at it
@@ -1340,7 +1405,7 @@ async function lookAround(p){
     const facing = i.is_pano || off < 50;
     return {...i, d, score: d + (facing ? 0 : 60) + off * 0.15 + (d < 4 ? 8 : 0)} }).filter(i => i.d < 80).sort((a, b) => a.score - b.score);
   const best = scored[0];
-  if(!best) return toast('No street photos here yet');
+  if(!best){ toast(S.get('gkey','') ? 'No Mapillary photos here, showing Google' : 'No Mapillary photos here yet. Try Google'); if(S.get('gkey','')) lookGoogle(p); return }
   try{
     if(!window.mapillary){
       const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css'; document.head.appendChild(css);
@@ -1364,7 +1429,7 @@ async function lookAround(p){
   }catch(e){ $('look').classList.add('hide'); toast("Couldn't open street photos") }
 }
 $('lookBtn').onclick = () => dest && lookAround(dest);
-$('lookX').onclick = () => { try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = ''; $('look').classList.add('hide') };
+$('lookX').onclick = () => { try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = ''; $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('look').classList.add('hide') };
 
 /* ---------- Nearby: motorbike bays and cycle hire ---------- */
 let nearCache = null, nearTab = 'moto';
