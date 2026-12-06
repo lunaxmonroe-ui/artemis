@@ -227,7 +227,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612062147';
+const VERSION = '202612062149';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2397,9 +2397,9 @@ function rideReport(){
 /* =====================================================================
    MY ZONE: Archway/Tufnell Park → Finsbury Park/Stoke Newington → Angel → Camden/Kentish Town
    ===================================================================== */
-const ZONE = [ // Archway → Finsbury Park → Stoke Newington → Highbury → Old Street → Barbican → Farringdon → St Pancras → Camden → Chalk Farm → Kentish Town; hills (Highgate, Hampstead, Belsize, Primrose Hill, Crouch End, Muswell Hill) left out
-[-0.1372,51.5690],[-0.1235,51.5722],[-0.1050,51.5705],[-0.0905,51.5748],[-0.0722,51.5660],[-0.0750,51.5560],[-0.0840,51.5480],
-[-0.0870,51.5380],[-0.0870,51.5270],[-0.0900,51.5200],[-0.0960,51.5170],[-0.1050,51.5160],[-0.1115,51.5190],[-0.1180,51.5240],
+const ZONE = [ // Archway → Finsbury Park → Stoke Newington → Dalston → Shoreditch → Old Street → Barbican → Farringdon → St Pancras → Camden → Chalk Farm → Kentish Town; hills (Highgate, Hampstead, Belsize, Primrose Hill, Crouch End, Muswell Hill) left out
+[-0.1372,51.5690],[-0.1235,51.5722],[-0.1050,51.5705],[-0.0905,51.5748],[-0.0722,51.5660],[-0.0680,51.5560],[-0.0660,51.5460],
+[-0.0700,51.5360],[-0.0705,51.5260],[-0.0760,51.5200],[-0.0880,51.5185],[-0.0960,51.5170],[-0.1050,51.5160],[-0.1115,51.5190],[-0.1180,51.5240],
 [-0.1290,51.5262],[-0.1365,51.5300],[-0.1460,51.5360],[-0.1530,51.5400],[-0.1585,51.5440],[-0.1555,51.5482],[-0.1490,51.5530],
 [-0.1445,51.5600],[-0.1372,51.5690]];
 function inZone(p){ return inRing([p.lon, p.lat], ZONE) }
