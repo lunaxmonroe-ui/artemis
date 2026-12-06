@@ -77,6 +77,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .door.guess b{background:#fff;color:#0b6b36;border:2px solid #12A150}
 .door{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 #cDoor{margin-top:10px;font-size:15px;font-weight:600;color:#0b6b36}
+.ropt{display:block;width:100%;text-align:left;border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;background:#fff}
+.ropt.on{border-color:#e6007e;background:#fff5fa}
+.ropt .tg{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-right:4px;background:#eef3f0;color:#0b6b36}
+.ropt .tg.f{background:#e6007e;color:#fff}.ropt .tg.h{background:#12A150;color:#fff}
+.ropt b{font-size:18px}.ropt small{display:block;color:var(--mut);font-size:14px}
+.ropt svg{display:block;width:100%;height:34px;margin-top:6px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -174,6 +180,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   </div>
 </div>
 
+<div class="sheet hide" id="routeSheet" style="z-index:8">
+  <div class="drow"><b>Choose a route</b><span class="sub" id="rsMode"></span></div>
+  <div id="rsList"></div>
+  <div class="row"><button class="btn" id="rsCancel">Cancel</button><button class="btn p" id="rsGo" style="background:#e6007e">Go</button></div>
+</div>
+
 <div class="modal hide" id="modal"><div class="mbox" id="mbox"></div></div>
 <div id="toast" class="hide"></div>
 
@@ -250,6 +262,9 @@ map.on('load', async () => {
 
   // route line (under labels)
   map.addSource('route', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addSource('alts', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addLayer({id:'alt-line', type:'line', source:'alts', layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#8c9a92','line-width':['interpolate',['linear'],['zoom'],12,4,18,10],'line-opacity':0.75}}, firstSym);
   map.addLayer({id:'route-case', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'},
     paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],12,6,18,14]}}, firstSym);
   map.addLayer({id:'route-line', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'},
@@ -729,7 +744,7 @@ function autoStart(){
   autoStop(); let n = 3;
   const paint = () => { $('autoTxt').textContent = `Starting ${autoMode === 'walk' ? 'walking' : 'cycling'} route in ${n}…`; $('autoSwap').textContent = autoMode === 'walk' ? 'Cycle instead' : 'Walk instead' };
   paint(); $('autoBar').classList.remove('hide');
-  autoT = setInterval(() => { n--; if(n <= 0){ autoStop(); if(dest) startNav(autoMode) } else paint() }, 1000);
+  autoT = setInterval(() => { n--; if(n <= 0){ autoStop(); if(dest) startNav(autoMode, null, true, true) } else paint() }, 1000);
 }
 $('autoSwap').onclick = () => { autoMode = autoMode === 'walk' ? 'bike' : 'walk'; S.set('autoMode', autoMode); autoStart() };
 $('autoCancel').onclick = autoStop;
@@ -827,6 +842,7 @@ async function reverse(lat, lon){
 /* tap: open saved spot / note / drop a pin.  long-press: save a favourite there */
 map.on('click', async e => {
   if(longFired){ longFired = false; return }
+  if(choosing){ const h = map.queryRenderedFeatures([[e.point.x-12, e.point.y-12],[e.point.x+12, e.point.y+12]], {layers:['alt-line']})[0]; if(h) choosing.pick(+h.properties.i); return }
   if(draw){ addPoint(e.lngLat); return }
   if(markingDoor && dest){
     markingDoor = false; const ex = findDoorMark(dest); const k = noteKey(dest.pc, dest.num);
@@ -1016,10 +1032,72 @@ function stepText(s){
 }
 function arrowFor(s){ const t = s.maneuver.type, m = s.maneuver.modifier||''; if(t==='arrive') return ARROWS.arrive; if(m==='uturn') return ARROWS.uturn; if(m.includes('left')) return ARROWS.left; if(m.includes('right')) return ARROWS.right; return ARROWS.straight }
 
-async function getRoute(pts, mode, steps=true){
+async function getRoute(pts, mode, steps=true, alts=0){
   const prof = mode === 'walk' ? 'routed-foot' : 'routed-bike';
-  const u = `https://routing.openstreetmap.de/${prof}/route/v1/driving/${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join(';')}?overview=full&geometries=geojson&steps=${steps}`;
-  const d = await getJSON(u); if(!d.routes || !d.routes.length) throw new Error('no route'); return d.routes[0];
+  const a = alts && pts.length === 2 ? `&alternatives=${alts}` : '';
+  const u = `https://routing.openstreetmap.de/${prof}/route/v1/driving/${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join(';')}?overview=full&geometries=geojson&steps=${steps}${a}`;
+  const d = await getJSON(u); if(!d.routes || !d.routes.length) throw new Error('no route'); return alts ? d.routes : d.routes[0];
+}
+
+/* ---------- hills: height along a route from the terrain tiles ---------- */
+const demTiles = new Map();
+function demTile(z, x, y){
+  const k = z+'/'+x+'/'+y; if(demTiles.has(k)) return demTiles.get(k);
+  const pr = new Promise(ok => { const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => { try{ const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(img, 0, 0); ok(g.getImageData(0, 0, 256, 256).data) }catch(e){ ok(null) } };
+    img.onerror = () => ok(null); img.src = DEM.replace('{z}', z).replace('{x}', x).replace('{y}', y) });
+  demTiles.set(k, pr); return pr;
+}
+async function elevAt(lon, lat, z = 14){
+  const n = 2 ** z, xt = (lon + 180) / 360 * n, lr = lat * Math.PI / 180, yt = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+  const x = Math.floor(xt), y = Math.floor(yt), px = Math.min(255, Math.floor((xt - x) * 256)), py = Math.min(255, Math.floor((yt - y) * 256));
+  const d = await demTile(z, x, y); if(!d) return null; const i = (py * 256 + px) * 4;
+  return d[i] * 256 + d[i+1] + d[i+2] / 256 - 32768;
+}
+async function routeHills(coords){
+  const cum = [0]; for(let i = 1; i < coords.length; i++) cum[i] = cum[i-1] + dist({lon:coords[i-1][0], lat:coords[i-1][1]}, {lon:coords[i][0], lat:coords[i][1]});
+  const total = cum[cum.length-1], step = Math.max(20, total / 100), pts = [];
+  for(let d = 0, j = 0; d <= total; d += step){ while(j < cum.length - 2 && cum[j+1] < d) j++; const t = cum[j+1] > cum[j] ? (d - cum[j]) / (cum[j+1] - cum[j]) : 0;
+    pts.push({d, lon: coords[j][0] + (coords[j+1][0] - coords[j][0]) * t, lat: coords[j][1] + (coords[j+1][1] - coords[j][1]) * t}) }
+  const el = await Promise.all(pts.map(p => elevAt(p.lon, p.lat)));
+  if(el.some(e => e == null)) return {climb:null, prof:[]};
+  const sm = el.map((e, i) => (el[Math.max(0, i-1)] + e + el[Math.min(el.length-1, i+1)]) / 3);
+  let climb = 0; for(let i = 1; i < sm.length; i++){ const dd = sm[i] - sm[i-1]; if(dd > 0) climb += dd }
+  return {climb: Math.round(climb), prof: sm.map((e, i) => ({d: pts[i].d, e}))};
+}
+function profileSvg(prof){
+  if(!prof || prof.length < 2) return '';
+  const W = 300, H = 34, d0 = prof[prof.length-1].d || 1, lo = Math.min(...prof.map(p => p.e)), hi = Math.max(...prof.map(p => p.e)), span = Math.max(8, hi - lo);
+  const P = prof.map(p => [(p.d / d0 * W).toFixed(1), (H - 3 - (p.e - lo) / span * (H - 8)).toFixed(1)]);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="M0 ${H} L${P.map(p => p.join(' ')).join(' L')} L${W} ${H}Z" fill="#fde7f2"/><path d="M${P.map(p => p.join(' ')).join(' L')}" fill="none" stroke="#e6007e" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+/* ---------- route choice: fastest, flattest and alternatives ---------- */
+let choosing = null;
+function showChoices(routes, mode){
+  return new Promise(resolve => {
+    const fastest = routes.reduce((a, b) => a.duration <= b.duration ? a : b);
+    const known = routes.filter(r => r.hills.climb != null);
+    const flattest = known.length ? known.reduce((a, b) => a.hills.climb <= b.hills.climb ? a : b) : null;
+    let sel = routes.indexOf(fastest);
+    choosing = {routes, pick: i => { sel = i; paint() }};
+    map.getSource('alts')?.setData({type:'FeatureCollection', features:routes.map((r, i) => ({type:'Feature', geometry:r.geometry, properties:{i}}))});
+    const paint = () => {
+      $('rsList').innerHTML = routes.map((r, i) => {
+        const mins = Math.max(1, Math.round(r.duration / 60)), eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+        const tags = (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r !== fastest && r !== flattest ? '<span class="tg">Alternative</span>' : '');
+        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}</small>${profileSvg(r.hills.prof)}</button>`;
+      }).join('');
+      $('rsList').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { sel = +b.dataset.r; paint() });
+      map.getSource('route')?.setData({type:'Feature', geometry:routes[sel].geometry, properties:{}});
+    };
+    $('rsMode').textContent = mode === 'walk' ? 'Walking' : 'Cycling';
+    paint(); $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 330px)';
+    const fit = routes.flatMap(r => r.geometry.coordinates); fitCoords(fit);
+    const done = r => { choosing = null; map.getSource('alts')?.setData(EMPTY); $('routeSheet').classList.add('hide'); resolve(r) };
+    $('rsGo').onclick = () => { const r = routes[sel]; r.pref = r === flattest && r !== fastest ? 'flat' : 'fast'; speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
+    $('rsCancel').onclick = () => { map.getSource('route')?.setData(EMPTY); done(null); if(dest) showPlace(dest, false) };
+  });
 }
 function flatSteps(r){ const L = r.legs; return L.flatMap((l, li) => l.steps.filter(s => !((s.maneuver.type === 'arrive' && li < L.length-1) || (s.maneuver.type === 'depart' && li > 0)))) }
 function viaFrom(p){ // remaining waypoints of a followed drawn route
@@ -1035,17 +1113,25 @@ function clearUndo(){
     const v = el.value; el.value = v + ' '; el.value = v;
   });
 }
-async function startNav(mode, via, fromHere=true){
+async function startNav(mode, via, fromHere=true, direct=false){
   if(!dest) return;
   clearUndo();
-  speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); // unlocks voice on iPhone
+  const pick = !via && !direct && !trip.active;
+  if(!pick) speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); // unlocks voice on iPhone
+  else speak(''); // unlock voice now, the real announcement comes on Go
   startGPS(); enableCompass();
   if(!me){ toast('Waiting for your location…'); for(let i=0; i<40 && !me; i++) await new Promise(r => setTimeout(r, 250)) }
   if(!me) return toast("Can't find your location yet. Try again outside.");
   try{
     const pts = via ? (fromHere ? [me, ...via] : via) : [me, dest.door || dest];
-    const r = await getRoute(pts, mode);
-    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastReroute:Date.now(), arrived:false, via: via || null};
+    let r, pref = 'fast';
+    if(pick){
+      toast('Finding routes…', 1500);
+      const rs = await getRoute(pts, mode, true, 3).catch(async () => [await getRoute(pts, mode)]);
+      await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null, prof:[]})) }));
+      r = await showChoices(rs, mode); if(!r) return; pref = r.pref;
+    } else r = await getRoute(pts, mode);
+    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
     prepHazards();
   }catch(e){ return toast('Route service is busy. Try again, or use Apple Maps.') }
@@ -1102,13 +1188,24 @@ async function navTick(){
   const eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
   $('navSum').innerHTML = `${mins} min · ${esc(fmtDist(rem))}<small>${nav.mode === 'walk' ? 'Walking' : 'Cycling'} · arrive ${eta}${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}</small>`;
   // off route? recalculate
-  if(distToLine(me, nav.route.geometry.coordinates) > (nav.mode === 'walk' ? 30 : 45) && me.acc < 40){
-    nav.off++;
-    if(nav.off >= 3 && Date.now() - nav.lastReroute > 12000){
-      nav.lastReroute = Date.now(); nav.off = 0; speak('Rerouting');
-      try{ const r = await getRoute([me, ...viaFrom(me)], nav.mode); Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }catch(e){}
+  const offD = distToLine(me, nav.route.geometry.coordinates), lim = nav.mode === 'walk' ? 25 : 30;
+  if(offD > lim && me.acc < 35){
+    if(offD > nav.lastOff + 1.5 || offD > lim * 2) nav.off++; // only count it when you're really moving away
+    nav.lastOff = offD;
+    if((nav.off >= 2 || offD > 70) && !nav.rerouting && Date.now() - nav.lastReroute > 6000){
+      nav.rerouting = true; nav.lastReroute = Date.now(); nav.off = 0; speak('Rerouting');
+      try{
+        const pts = [me, ...viaFrom(me)]; let r;
+        if(nav.pref === 'flat' && pts.length === 2){
+          const rs = await getRoute(pts, nav.mode, true, 3).catch(async () => [await getRoute(pts, nav.mode)]);
+          await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null})) }));
+          r = rs.reduce((a, b) => (b.hills.climb ?? 1e9) < (a.hills.climb ?? 1e9) ? b : a);
+        } else r = await getRoute(pts, nav.mode);
+        if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }
+      }catch(e){}
+      if(nav) nav.rerouting = false;
     }
-  } else nav.off = 0;
+  } else { nav.off = 0; nav.lastOff = 0 }
 }
 function endNav(switching){
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
