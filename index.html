@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Artemis">
 <meta name="theme-color" content="#12A150">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
 <title>Artemis</title>
@@ -205,6 +207,16 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
 <script>
 {
+/* ---------- keep up to date: check for a newer version and reload ---------- */
+const VERSION = '202612062008';
+async function checkUpdate(){
+  try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
+    if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
+      setTimeout(() => location.replace(location.pathname + '?v=' + j.v), 600) } }catch(e){}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') checkUpdate() });
+
 /* ---------- helpers ---------- */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1003,6 +1015,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
     <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#12A150">green door</b> entrances · <b style="color:#12A150">dashed door</b> likely entrance (our best guess) (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#12A150">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#e6007e">hot pink</b> directions · <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
+    <p style="color:var(--mut);font-size:12px;margin-top:10px">Artemis version ${VERSION}</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal;
   $('dRoute').onclick = () => pickMode('route');
@@ -1246,6 +1259,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
       await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null, prof:[]})) }));
       r = await showChoices(rs, mode); if(!r) return; pref = r.pref;
     } else r = await getRoute(pts, mode);
+    window.nav_active = true;
     nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
     prepHazards();
@@ -1346,6 +1360,7 @@ function destSide(){
   return cross > 0 ? 'left' : 'right';
 }
 function endNav(switching){
+  if(!switching) window.nav_active = false;
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
   const wasShape = nav && nav.via; nav = null; if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
