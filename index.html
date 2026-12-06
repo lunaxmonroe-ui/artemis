@@ -102,6 +102,16 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div id="sug" class="hide"></div>
 </div>
 
+<div id="toolsL" style="position:fixed;left:10px;bottom:calc(var(--sb) + 24px);z-index:4;display:flex;flex-direction:column;gap:10px;transition:bottom .2s">
+  <button class="fab" id="offerBtn" aria-label="Offer checker" style="font-weight:800;font-size:20px">£</button>
+  <button class="fab" id="shiftBtn" aria-label="Shift mode" style="font-weight:800;font-size:13px">Shift</button>
+</div>
+<button id="shiftChip" class="hide" style="position:fixed;left:10px;bottom:calc(var(--sb) + 150px);z-index:5;background:#16211b;color:#fff;border-radius:999px;padding:8px 14px;font-weight:700;font-size:15px;box-shadow:0 3px 12px rgba(0,0,0,.25)"></button>
+<div id="waitBar" class="hide" style="position:fixed;left:10px;right:10px;top:calc(var(--st) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:12px 14px;display:flex;align-items:center;gap:10px">
+  <div style="flex:1;min-width:0"><b id="waitTime" style="font-size:26px">0:00</b><div id="waitTxt" class="sub" style="font-size:14px"></div></div>
+  <button class="ib" id="waitGot" style="background:var(--g);color:#fff">Got it</button>
+  <button class="ib" id="waitX" style="background:#eef3f0">✕</button>
+</div>
 <div class="fabs" id="fabs">
  <button class="fab" id="layBtn" aria-label="Map layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
  <button class="fab hide" id="tripBtn" aria-label="Your trip" style="font-weight:800;font-size:13px;background:var(--g);color:#fff">Trip</button>
@@ -117,6 +127,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <h2 id="cTitle" style="cursor:pointer"></h2>
   <button id="noteBtn" class="hide"></button>
   <div class="sub" id="cSub"></div>
+ <div id="cZone" class="hide" style="margin-top:10px;font-size:15px;font-weight:700;color:#b3261e">⚠ Outside your zone</div>
+  <div id="cPick" class="hide" style="margin-top:10px;font-size:15px"></div>
   <div id="cHist" class="hide" style="margin-top:10px;font-size:15px;font-weight:600;color:#c2006b"></div>
   <div id="cDoor" class="hide"></div>
   <div id="autoBar" class="hide" style="margin-top:12px;background:#fde7f2;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -208,7 +220,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612062008';
+const VERSION = '202612062125';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -247,11 +259,15 @@ async function overpass(q, waitMs = 25000){
       const r = await fetch(OVERPASS[i], {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
       clearTimeout(t); if(!r.ok) throw new Error(r.status);
       const d = await r.json(); ovpGood = i; return d;
-    }catch(e){ clearTimeout(t); lastErr = e }
+    }catch(e){ clearTimeout(t); lastErr = e; try{ rlog('error', new URL(OVERPASS[i]).host + ' (busy)') }catch(x){} }
   }
   throw lastErr;
 }
-async function getJSON(url, opts){ const r = await fetch(url, opts); if(!r.ok) throw new Error(r.status); return r.json() }
+async function getJSON(url, opts){
+  let r; try{ r = await fetch(url, opts) }catch(e){ try{ rlog('error', new URL(url).host + ' (no connection)') }catch(x){} throw e }
+  if(!r.ok){ try{ rlog('error', new URL(url).host + ' ' + r.status) }catch(x){} throw new Error(r.status) }
+  return r.json();
+}
 
 /* ---------- map ---------- */
 let VSRC = 'openmaptiles';
@@ -725,8 +741,9 @@ async function smartSearch(raw){
   }
   if(pc){
     try{ const d = await getJSON('https://api.postcodes.io/postcodes/'+encodeURIComponent(pc.replace(/\s/g,'')));
-      { showPlace({title: streetM ? `${num} ${streetM[2]}` : pc, sub: (sub ? sub+' · ' : '')+'Postcode centre only, check numbers', lat:d.result.latitude, lon:d.result.longitude, pc, num, street: streetM ? streetM[2] : ''}, true); return true } }catch(e){}
+      { try{ rlog('miss', {kind:'postcode centre only', area:areaOf(pc)}) }catch(e){} showPlace({title: streetM ? `${num} ${streetM[2]}` : pc, sub: (sub ? sub+' · ' : '')+'Postcode centre only, check numbers', lat:d.result.latitude, lon:d.result.longitude, pc, num, street: streetM ? streetM[2] : ''}, true); return true } }catch(e){}
   }
+  try{ rlog('miss', {kind:'not found', area:areaOf(text)}) }catch(e){}
   toast("Couldn't find that address. Try the postcode on its own.");
   return false;
 }
@@ -796,6 +813,7 @@ function showPlace(p, fly){
   if(!destMarker){ const el = document.createElement('div'); el.innerHTML = '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 43s15-14 15-26A15 15 0 0 0 2 17c0 12 15 26 15 26z" fill="#12A150" stroke="#fff" stroke-width="3"/><circle cx="17" cy="17" r="5.5" fill="#fff"/></svg>'; destMarker = new maplibregl.Marker({element:el, anchor:'bottom'}) }
   destMarker.setLngLat([p.lon, p.lat]).addTo(map);
   p.door = null; $('cDoor').classList.add('hide'); doorMarker?.remove(); showHist(p);
+  try{ $('cZone').classList.toggle('hide', inZone(p)); showPickupLine(p) }catch(e){}
   $('doorBtn').textContent = findDoorMark(p) ? 'Move entrance' : 'Mark entrance';
   if(fly){ map.flyTo({center:[p.lon, p.lat], zoom:Math.max(map.getZoom(), 17.5), speed:1.6}); map.once('moveend', () => setTimeout(() => updateDoor(p), 500)) }
   else setTimeout(() => updateDoor(p), 50);
@@ -931,6 +949,7 @@ map.on('click', async e => {
   if(longFired){ longFired = false; return }
   if(choosing){ const h = map.queryRenderedFeatures([[e.point.x-12, e.point.y-12],[e.point.x+12, e.point.y+12]], {layers:['alt-line']})[0]; if(h) choosing.pick(+h.properties.i); return }
   if(draw){ addPoint(e.lngLat); return }
+  if(map.getLayer('pk-dot') && map.queryRenderedFeatures([[e.point.x-10, e.point.y-10],[e.point.x+10, e.point.y+10]], {layers:['pk-dot']}).length) return;
   if(markingDoor && dest){
     markingDoor = false; const ex = findDoorMark(dest); const k = noteKey(dest.pc, dest.num);
     if(ex) Object.assign(ex, {eLat:e.lngLat.lat, eLon:e.lngLat.lng});
@@ -1010,6 +1029,8 @@ $('menuBtn').onclick = () => {
     <div class="row" style="margin-top:8px"><button class="btn p" id="dRoute">Draw a route</button><button class="btn p" id="dArea">Draw an area</button></div>
     <h3 style="margin-top:20px">My routes</h3>${shapeList('route')}<h3 style="margin-top:20px">My areas</h3>${shapeList('area')}
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
+    <h3 style="margin-top:20px">Routes</h3><div class="chips" id="rpChips"><button class="chip${routePref() === 'quiet' ? ' on' : ''}" data-rp="quiet">Quiet: avoid main roads</button><button class="chip${routePref() === 'fast' ? ' on' : ''}" data-rp="fast">Fastest</button></div>
+    <div class="row"><button class="btn${S.get('zoneOn', true) ? ' p' : ''}" id="zoneBtn">Zone outline: ${S.get('zoneOn', true) ? 'On' : 'Off'}</button><button class="btn" id="rrBtn">Copy ride report</button></div>
     <h3 style="margin-top:20px">Address search</h3><div class="row" style="margin-top:0"><button class="btn${S.get('mbx','') ? '' : ' p'}" id="mbxBtn">${S.get('mbx','') ? 'Better address search: On' : 'Turn on better address search'}</button></div>
     <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn${S.get('gkey','') ? '' : ' p'}" id="gkBtn">${S.get('gkey','') ? 'Google Street View: On' : 'Add Google Street View'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
@@ -1021,6 +1042,9 @@ $('menuBtn').onclick = () => {
   $('dRoute').onclick = () => pickMode('route');
   $('mlyBtn').onclick = () => mlySetup();
   $('mbxBtn').onclick = () => mbxSetup();
+  $('rpChips').onclick = e => { const b = e.target.closest('[data-rp]'); if(!b) return; S.set('routePref', b.dataset.rp); $('rpChips').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); toast(b.dataset.rp === 'quiet' ? 'Routes will avoid main roads' : 'Routes will be the fastest') };
+  $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', true); S.set('zoneOn', on); try{ map.setLayoutProperty('zone-line', 'visibility', on ? 'visible' : 'none') }catch(e){} $('zoneBtn').textContent = 'Zone outline: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
+  $('rrBtn').onclick = async () => { const t = rideReport(); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
   $('gkBtn').onclick = () => gkeySetup();
   $('awakeBtn').onclick = async () => {
     keepAwake = !keepAwake; S.set('awake', keepAwake);
@@ -1055,10 +1079,13 @@ function startGPS(){
     const c = p.coords, now = Date.now();
     // ignore a wild reading (bad accuracy, or an impossible jump) unless nothing better has arrived for a while
     if(me && now - (me.t || 0) < 8000){
-      if(c.accuracy > 60 && me.acc < 35) return;
+      if(c.accuracy > 60 && me.acc < 35){ rlog('rejected'); return }
       const jump = dist(me, {lat:c.latitude, lon:c.longitude}), secs = Math.max(0.5, (now - me.t) / 1000);
-      if(jump / secs > 25 && c.accuracy > 20) return; // faster than 90 km/h on a bike or on foot = GPS bounce
+      if(jump / secs > 25 && c.accuracy > 20){ rlog('rejected'); return } // faster than 90 km/h on a bike or on foot = GPS bounce
     }
+    { const prev = me, gap = prev && now - (prev.t || 0) > 10000, mv = prev && (c.speed || 0) > 1.5 && now - prev.t < 5000;
+      rlog('fix', {acc:c.accuracy, gap, movSec: mv ? (now - prev.t) / 1000 : 0, movM: mv ? dist(prev, {lat:c.latitude, lon:c.longitude}) : 0});
+      if(arriveWatch){ if(dist({lat:c.latitude, lon:c.longitude}, arriveWatch.door) < 10){ try{ const a = rday().arrivals[arriveWatch.day]; if(a) a.toDoor = Math.round((now - arriveWatch.t) / 1000); rsave() }catch(e){} arriveWatch = null } else if(now - arriveWatch.t > 600000) arriveWatch = null } }
     me = {lat:c.latitude, lon:c.longitude, acc:c.accuracy, speed:c.speed||0, course: (c.heading != null && !isNaN(c.heading) && (c.speed||0) > 1) ? c.heading : null, t:now};
     if(!meMarker){ meMarker = new maplibregl.Marker({element:meEl, rotationAlignment:'map'}).setLngLat([me.lon, me.lat]).addTo(map); disp = {lat:me.lat, lon:me.lon} }
     onFix(); updateGlow();
@@ -1067,6 +1094,7 @@ function startGPS(){
   {enableHighAccuracy:true, maximumAge:0, timeout:20000});
   requestAnimationFrame(frame);
 }
+let arriveWatch = null;
 /* the cursor glides between fixes, looks slightly ahead, and sits on your route when you're clearly on it */
 let disp = null, tgt = null, dispH = null, camUntil = 0, lastCam = 0;
 function snapTo(p, coords){
@@ -1207,14 +1235,16 @@ function showChoices(routes, mode){
     const fastest = routes.reduce((a, b) => a.duration <= b.duration ? a : b);
     const known = routes.filter(r => r.hills.climb != null);
     const flattest = known.length ? known.reduce((a, b) => a.hills.climb <= b.hills.climb ? a : b) : null;
-    let sel = routes.indexOf(fastest);
+    const scored = routes.filter(r => r.mainPct != null);
+    const quietest = scored.length ? scored.reduce((a, b) => a.mainPct <= b.mainPct ? a : b) : (routes.find(r => r.quiet) || null);
+    let sel = routes.indexOf(routePref() === 'quiet' && quietest ? quietest : fastest);
     choosing = {routes, pick: i => { sel = i; paint() }};
     map.getSource('alts')?.setData({type:'FeatureCollection', features:routes.map((r, i) => ({type:'Feature', geometry:r.geometry, properties:{i}}))});
     const paint = () => {
       $('rsList').innerHTML = routes.map((r, i) => {
         const mins = Math.max(1, Math.round(r.duration / 60)), eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
-        const tags = (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r !== fastest && r !== flattest ? '<span class="tg">Alternative</span>' : '');
-        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}</small>${profileSvg(r.hills.prof)}</button>`;
+        const tags = (r === quietest ? '<span class="tg" style="background:#1d4ed8;color:#fff">Quietest</span>' : '') + (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r !== fastest && r !== flattest && r !== quietest ? '<span class="tg">Alternative</span>' : '');
+        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : ''}</small>${profileSvg(r.hills.prof)}</button>`;
       }).join('');
       $('rsList').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { sel = +b.dataset.r; paint() });
       map.getSource('route')?.setData({type:'Feature', geometry:routes[sel].geometry, properties:{}});
@@ -1223,7 +1253,7 @@ function showChoices(routes, mode){
     paint(); $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 330px)';
     const fit = routes.flatMap(r => r.geometry.coordinates); fitCoords(fit);
     const done = r => { choosing = null; map.getSource('alts')?.setData(EMPTY); $('routeSheet').classList.add('hide'); resolve(r) };
-    $('rsGo').onclick = () => { const r = routes[sel]; r.pref = r === flattest && r !== fastest ? 'flat' : 'fast'; speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
+    $('rsGo').onclick = () => { const r = routes[sel]; r.pref = r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast'; speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
     $('rsCancel').onclick = () => { map.getSource('route')?.setData(EMPTY); done(null); if(dest) showPlace(dest, false) };
   });
 }
@@ -1256,11 +1286,14 @@ async function startNav(mode, via, fromHere=true, direct=false){
     if(pick){
       toast('Finding routes…', 1500);
       const rs = await getRoute(pts, mode, true, 3).catch(async () => [await getRoute(pts, mode)]);
+      if(mode === 'bike'){ const q = await quietRoute(pts).catch(() => null); if(q) rs.push(q) }
+      await scoreMain(rs).catch(() => {});
       await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null, prof:[]})) }));
       r = await showChoices(rs, mode); if(!r) return; pref = r.pref;
-    } else r = await getRoute(pts, mode);
+    } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
-    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref};
+    if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
+    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
     prepHazards();
     if(!via && dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) } else clearDoorPath();
@@ -1303,6 +1336,12 @@ async function navTick(){
   }
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
     nav.arrived = true; const n = findNote(dest); if(!nav.via) logDrop();
+    try{
+      rlog('trip', {mode:nav.mode, pref:nav.pref, plan:nav.plan, actual:(Date.now() - nav.t0) / 1000, dist:nav.dist0, mainPct:nav.route.mainPct ?? null});
+      const door = dest.door; rlog('arrival', {door: door ? door.kind : null, walk: door ? Math.round(dist(me, door)) : null, side: nav.side || null});
+      if(door && dist(me, door) > 10) arriveWatch = {t:Date.now(), door, day: rday().arrivals.length - 1};
+      const pk = dest.pickup || nearPickup(dest) || (dest.food ? dest.title : null); if(pk && !waitS) startWait(pk);
+    }catch(e){}
     const extra = trip.active && !nav.via ? tripArrived() : '';
     const walk = nav.mode === 'bike' && dest.door && dist(me, dest.door) > 10 ? `. Follow the dotted line, about ${fmtDist(dist(me, dest.door)).replace(' m', ' metres')} to the door` : '';
     const sd = nav.side || destSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
@@ -1339,7 +1378,8 @@ async function navTick(){
           const rs = await getRoute(pts, nav.mode, true, 3).catch(async () => [await getRoute(pts, nav.mode)]);
           await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null})) }));
           r = rs.reduce((a, b) => (b.hills.climb ?? 1e9) < (a.hills.climb ?? 1e9) ? b : a);
-        } else r = await getRoute(pts, nav.mode);
+        } else r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.mode);
+        rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode});
         if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }
       }catch(e){}
       if(nav) nav.rerouting = false;
@@ -2187,6 +2227,320 @@ $('sFollow').onclick = () => {
   $('fwHere').onclick = () => go(true);
   $('fwStart').onclick = () => go(false);
 };
+
+
+/* =====================================================================
+   QUIET ROUTES: stay off main roads (BRouter "safety" + main-road scoring)
+   ===================================================================== */
+const routePref = () => S.get('routePref', 'quiet');
+function stepsFromLine(coords){
+  // our own turn-by-turn from the shape of the line, used when street names aren't available
+  const pts = [coords[0]]; for(const c of coords){ const l = pts[pts.length-1]; if(dist({lon:l[0], lat:l[1]}, {lon:c[0], lat:c[1]}) >= 12) pts.push(c) }
+  if(pts[pts.length-1] !== coords[coords.length-1]) pts.push(coords[coords.length-1]);
+  const brg = (a, b) => { const k = Math.cos(a[1]*Math.PI/180); return (Math.atan2((b[0]-a[0])*k, b[1]-a[1])*180/Math.PI + 360) % 360 };
+  const man = [{type:'depart', loc:pts[0]}];
+  for(let i = 1; i < pts.length - 1; i++){
+    const d = ((brg(pts[i], pts[i+1]) - brg(pts[i-1], pts[i]) + 540) % 360) - 180, a = Math.abs(d);
+    if(a < 35) continue;
+    const side = d < 0 ? 'left' : 'right', mod = a > 150 ? 'uturn' : a > 115 ? 'sharp ' + side : a < 60 ? 'slight ' + side : side;
+    const last = man[man.length-1]; if(dist({lon:last.loc[0], lat:last.loc[1]}, {lon:pts[i][0], lat:pts[i][1]}) < 15 && last.type !== 'depart') continue;
+    man.push({type:'turn', modifier:mod, loc:pts[i]});
+  }
+  man.push({type:'arrive', loc:pts[pts.length-1]});
+  return man.map((m, i) => ({maneuver:{type:m.type, modifier:m.modifier, location:m.loc}, name:'', distance: i < man.length-1 ? dist({lon:m.loc[0], lat:m.loc[1]}, {lon:man[i+1].loc[0], lat:man[i+1].loc[1]}) : 0}));
+}
+async function quietRoute(pts){
+  const u = `https://brouter.de/brouter?lonlats=${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join('|')}&profile=safety&alternativeidx=0&format=geojson`;
+  let d; try{ d = await getJSON(u) }catch(e){ return null }
+  const f = d && d.features && d.features[0]; if(!f) return null;
+  const coords = f.geometry.coordinates.map(c => [c[0], c[1]]), pr = f.properties || {};
+  const distance = +pr['track-length'] || coords.slice(1).reduce((a, c, i) => a + dist({lon:coords[i][0], lat:coords[i][1]}, {lon:c[0], lat:c[1]}), 0);
+  const duration = Math.max(+pr['total-time'] || 0, distance / 4.5);
+  let steps = null;
+  // street names: match the quiet line to the street network
+  try{
+    const step = Math.max(1, Math.ceil(coords.length / 90)), sm = coords.filter((c, i) => i % step === 0 || i === coords.length-1);
+    const m = await getJSON(`https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&radiuses=${sm.map(() => 20).join(';')}`);
+    const mt = m.matchings && m.matchings[0];
+    if(mt && m.matchings.length === 1 && mt.confidence > 0.3){ steps = flatSteps(mt); if(steps.length) steps[steps.length-1].maneuver.type = 'arrive' }
+  }catch(e){}
+  if(!steps) steps = stepsFromLine(coords);
+  return {geometry:{type:'LineString', coordinates:coords}, distance, duration, legs:[{steps}], quiet:true};
+}
+async function routeFor(pts, mode){
+  if(mode === 'bike' && routePref() === 'quiet'){ const q = await quietRoute(pts).catch(() => null); if(q) return q }
+  return getRoute(pts, mode);
+}
+const mainCache = new Map();
+async function scoreMain(routes){
+  const all = routes.flatMap(r => r.geometry.coordinates); if(!all.length) return;
+  let w = 180, s0 = 90, e = -180, n = -90; for(const c of all){ w = Math.min(w, c[0]); e = Math.max(e, c[0]); s0 = Math.min(s0, c[1]); n = Math.max(n, c[1]) }
+  const key = [w, s0, e, n].map(v => v.toFixed(2)).join(',');
+  let segs = mainCache.get(key);
+  if(!segs){
+    const d = await overpass(`[out:json][timeout:20];way["highway"~"^(trunk|primary|secondary)(_link)?$"](${(s0-0.003).toFixed(4)},${(w-0.004).toFixed(4)},${(n+0.003).toFixed(4)},${(e+0.004).toFixed(4)});out geom;`, 15000);
+    segs = (d.elements || []).filter(x => x.geometry).map(x => x.geometry.map(g => [g.lon, g.lat])); mainCache.set(key, segs);
+  }
+  for(const r of routes){
+    const c = r.geometry.coordinates; let near = 0, tot = 0;
+    for(let i = 0; i < c.length; i += Math.max(1, Math.floor(c.length / 150))){
+      const p = {lon:c[i][0], lat:c[i][1]}; tot++;
+      if(segs.some(l => distToLine(p, l) < 14)) near++;
+    }
+    r.mainPct = tot ? Math.round(near / tot * 100) : null;
+  }
+}
+
+/* =====================================================================
+   RIDE REPORT: what happened on the ride, for improving Artemis
+   ===================================================================== */
+let RL = S.get('rlog', {days:{}});
+function rday(){ const k = new Date().toLocaleDateString('en-CA'); if(!RL.days[k]) RL.days[k] = {fixes:0, acc:[0,0,0,0], rejected:0, gaps:0, movSec:0, movM:0, reroutes:[], misses:[], arrivals:[], trips:[], errors:{}}; const ks = Object.keys(RL.days).sort(); while(ks.length > 14) delete RL.days[ks.shift()]; return RL.days[k] }
+let rlT; function rsave(){ clearTimeout(rlT); rlT = setTimeout(() => S.set('rlog', RL), 3000) }
+function rlog(kind, data){
+  try{ const d = rday();
+    if(kind === 'reroute') d.reroutes.push({t:Date.now(), ...data});
+    else if(kind === 'miss') d.misses.push({t:Date.now(), ...data});
+    else if(kind === 'arrival') d.arrivals.push({t:Date.now(), ...data});
+    else if(kind === 'trip') d.trips.push({t:Date.now(), ...data});
+    else if(kind === 'error'){ d.errors[data] = (d.errors[data] || 0) + 1 }
+    else if(kind === 'fix'){ d.fixes++; d.acc[data.acc < 10 ? 0 : data.acc < 20 ? 1 : data.acc < 40 ? 2 : 3]++; if(data.gap) d.gaps++; if(data.movSec){ d.movSec += data.movSec; d.movM += data.movM } }
+    else if(kind === 'rejected') d.rejected++;
+    rsave();
+  }catch(e){}
+}
+const areaOf = text => { const pc = postcodeOf(text || ''); return pc ? pc.split(' ')[0] : 'no postcode' };
+function rideReport(){
+  const ks = Object.keys(RL.days).sort().slice(-7), L = ['ARTEMIS RIDE REPORT (version ' + VERSION + ')'];
+  for(const k of ks){
+    const d = RL.days[k]; if(!d.fixes && !d.trips.length && !d.misses.length) continue;
+    const pct = i => d.fixes ? Math.round(d.acc[i] / d.fixes * 100) : 0;
+    L.push('', '== ' + k + ' ==');
+    L.push(`GPS: ${d.fixes} fixes · accuracy <10m ${pct(0)}% · 10-20m ${pct(1)}% · 20-40m ${pct(2)}% · 40m+ ${pct(3)}% · bad readings filtered ${d.rejected} · gaps over 10s ${d.gaps}`);
+    if(d.movSec > 60) L.push(`Moving speed: ${(d.movM / d.movSec * 3.6).toFixed(1)} km/h over ${Math.round(d.movSec / 60)} min`);
+    if(d.trips.length){ L.push(`Trips (${d.trips.length}):`); d.trips.forEach(t => L.push(`  ${new Date(t.t).toTimeString().slice(0,5)} ${t.mode} ${t.pref || ''} · ${(t.dist/1000).toFixed(2)} km · planned ${Math.round(t.plan/60)} min · actual ${Math.round(t.actual/60)} min${t.mainPct != null ? ' · main roads ' + t.mainPct + '%' : ''}`)) }
+    if(d.reroutes.length){ L.push(`Reroutes (${d.reroutes.length}):`); d.reroutes.forEach(r => L.push(`  ${new Date(r.t).toTimeString().slice(0,5)} near ${r.lat},${r.lon} · ${r.off} m off · ${r.mode}`)) }
+    if(d.arrivals.length){ L.push(`Arrivals (${d.arrivals.length}):`); d.arrivals.forEach(a => L.push(`  ${new Date(a.t).toTimeString().slice(0,5)} door: ${a.door || 'none'} · ${a.walk != null ? a.walk + ' m from door on arrival' : ''}${a.toDoor != null ? ' · reached door in ' + a.toDoor + 's' : ''}${a.side ? ' · side ' + a.side : ''}`)) }
+    if(d.misses.length){ L.push(`Search problems (${d.misses.length}):`); d.misses.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} ${m.kind} · area ${m.area}`)) }
+    const er = Object.entries(d.errors); if(er.length) L.push('Server errors: ' + er.map(([h, n]) => `${h} ×${n}`).join(', '));
+  }
+  if(L.length === 1) L.push('', 'Nothing recorded yet. Ride with directions on and try again.');
+  return L.join('\n');
+}
+
+/* =====================================================================
+   MY ZONE: Archway/Tufnell Park → Finsbury Park/Stoke Newington → Angel → Camden/Kentish Town
+   ===================================================================== */
+const ZONE = [[-0.1372,51.5690],[-0.1235,51.5722],[-0.1050,51.5705],[-0.0905,51.5748],[-0.0722,51.5660],[-0.0750,51.5560],[-0.0840,51.5480],[-0.0960,51.5370],[-0.1000,51.5310],[-0.1120,51.5300],[-0.1230,51.5318],[-0.1440,51.5372],[-0.1480,51.5450],[-0.1490,51.5530],[-0.1445,51.5600],[-0.1372,51.5690]];
+function inZone(p){ return inRing([p.lon, p.lat], ZONE) }
+function drawZone(){
+  if(!map.getSource('zone')) map.addSource('zone', {type:'geojson', data:{type:'Feature', geometry:{type:'LineString', coordinates:ZONE}, properties:{}}});
+  if(!map.getLayer('zone-line')) map.addLayer({id:'zone-line', type:'line', source:'zone', layout:{'line-join':'round', visibility: S.get('zoneOn', true) ? 'visible' : 'none'},
+    paint:{'line-color':'#12A150','line-width':['interpolate',['linear'],['zoom'],11,1.5,16,3],'line-opacity':0.75,'line-dasharray':[3,2]}});
+}
+map.on('load', () => { try{ drawZone() }catch(e){} });
+
+/* =====================================================================
+   YOUR DELIVERY DATA (from the Shift log workbook, Job distances tab)
+   ===================================================================== */
+const SEED_JOBS = [
+['2026-11-18','Waitrose Holloway Rd',3.46,6.79],['2026-11-18','Waitrose Islington',5.78,12.01],['2026-11-18','Al Dente Goodge St',3.65,7.57],
+['2026-11-18',"McDonald's Holloway Rd",3.73,5.59],['2026-11-18','Co-op Highbury',3.21,3.47],['2026-11-18','Honest Burgers Finsbury Park',3.96,5.04],['2026-11-18','Co-op Archway',2.67,4.72],
+['2026-11-22','Shell Camden Town',1.83,3.10],['2026-11-22',"McDonald's Kentish Town",1.52,3.00],['2026-11-22','Waitrose Crouch End',3.69,4.44],['2026-11-22',"Sainsbury's Local Holloway Rd",1.65,3.00],
+['2026-11-22','Tesco Express Crouch End',9.60,13.81,61],['2026-11-22','Tesco Express Kentish Town',2.10,3.35],
+['2026-11-26','KFC Seven Sisters',2.02,4.84],['2026-11-26','Morrisons Holloway',4.30,10.60],['2026-11-26','Small Town Roosterz Holloway',1.77,3.00],['2026-11-26','Tesco Express Sisters Rd',1.31,5.89],
+['2026-11-26','Co-op Gainsborough Studios',1.88,3.00],['2026-11-26','Atcha',2.39,4.38],
+['2026-11-28','Zapp Clerkenwell',5.42,7.17,39],['2026-11-28',"McDonald's Seven Sisters",2.46,4.30],['2026-11-28',"McDonald's",3.85,5.56],['2026-11-28',"McDonald's Kings Cross",3.69,5.04],
+['2026-11-28',"McDonald's Seven Sisters",4.33,12.26],['2026-11-28',"Wenzel's Crouch End",3.03,3.53],['2026-11-28',"McDonald's Seven Sisters",2.97,4.41],
+['2026-11-29','GDK Islington',7.88,9.74,58],['2026-11-29','Courier Bike parcel',1.51,4.56],['2026-11-29','Joe & The Juice Islington',4.72,7.32],['2026-11-29','Cake Box Holloway',2.09,3.45],
+['2026-11-29','Tesco Express Hornsey',2.85,3.62],["2026-11-29","McDonald's Highbury Corner",3.51,5.75],['2026-11-29','Tesco Express Stoke Newington',2.32,3.45],['2026-11-29','The Taco House Haringey',3.96,8.53],
+['2026-11-29','Iceland Finsbury Park',3.68,4.96],['2026-11-29','Waitrose Holloway Rd',3.29,6.99],['2026-11-30','Shahs Halal Food Seven Sisters Rd',3.75,5.95,42],
+['2026-12-04','Waitrose Holloway Rd',2.73,7.00,25],['2026-12-04','Acoustic Brasserie',3.37,5.76,26.5],['2026-12-04','Courier Bike parcel',1.78,3.38,25],['2026-12-04','Iceland Tottenham',2.04,3.38,19],
+['2026-12-04','Greggs Tottenham Hale',2.09,3.17,16.5],['2026-12-04','Toolstation',2.49,6.19,22],["2026-12-04","Sainsbury's Harringay",2.11,3.55,21],['2026-12-04','Waitrose Holloway Rd',2.82,5.77,25],
+['2026-12-04','PFC Blackstock Rd',2.45,6.18,24.5],['2026-12-06',"McDonald's Seven Sisters",3.58,7.03,38],["2026-12-06","McDonald's Archway",1.93,4.10,22.5],['2026-12-06','Holy Cow Archway',2.61,4.22,15.5],
+['2026-12-06','Co-op Highgate Archway Rd',1.62,3.09,16.5],['2026-12-06','Co-op Highgate Archway Rd',1.76,3.00,18.5]];
+const PICKUPS = [
+['Waitrose Holloway Rd','Waitrose Holloway Road London N7'],["McDonald's Seven Sisters","McDonald's Seven Sisters Road London"],["McDonald's Archway","McDonald's Archway London N19"],
+["McDonald's Holloway Rd","McDonald's Holloway Road London N7"],["McDonald's Kentish Town","McDonald's Kentish Town Road London"],["McDonald's Kings Cross","McDonald's Kings Cross London"],
+['Co-op Highgate Archway Rd','Co-op Archway Road Highgate London'],['Holy Cow Archway','Holy Cow Archway London'],["Sainsbury's Harringay","Sainsbury's Harringay London"],
+['Iceland Tottenham','Iceland Tottenham High Road London'],['Iceland Finsbury Park','Iceland Seven Sisters Road Finsbury Park'],['Greggs Tottenham Hale','Greggs Tottenham Hale London'],
+['Tesco Express Crouch End','Tesco Express Crouch End London'],['Tesco Express Kentish Town','Tesco Express Kentish Town London'],['Tesco Express Hornsey','Tesco Express Hornsey London'],
+['Tesco Express Stoke Newington','Tesco Express Stoke Newington London'],['PFC Blackstock Rd','PFC Blackstock Road London'],['Toolstation','Toolstation Tottenham London']];
+const pkKey = n => String(n || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/['’]/g, '').replace(/\b(rd|road)\b/g, 'rd').replace(/[^a-z0-9]+/g, ' ').trim();
+let myJobs = S.get('jobs', []);  // jobs added in Shift mode
+let waits = S.get('waits', {});  // seconds waited at each pickup
+function allJobs(){ return [...SEED_JOBS.map(j => ({pickup:j[1], miles:j[2], pay:j[3], min:j[4] || null})), ...myJobs] }
+function pickupStats(name){
+  const k = pkKey(name), J = allJobs().filter(j => { const jk = pkKey(j.pickup); return jk === k || (k.length > 6 && jk.startsWith(k)) });
+  const W = waits[k] || [];
+  if(!J.length && !W.length) return null;
+  const pay = J.reduce((a, j) => a + j.pay, 0), miles = J.reduce((a, j) => a + (j.miles || 0), 0);
+  const avgPay = J.length ? pay / J.length : null, perMile = miles ? pay / miles : null, avgWait = W.length ? W.reduce((a, b) => a + b, 0) / W.length : null;
+  let score = 'grey';
+  if(J.length){ score = (perMile >= 2 || avgPay >= 6) ? 'green' : (perMile >= 1.5 || avgPay >= 4.5) ? 'amber' : 'red';
+    if(avgWait != null && avgWait > 360) score = score === 'green' ? 'amber' : 'red' }
+  return {jobs:J.length, avgPay, perMile, avgWait, waitsN:W.length, score};
+}
+const SCORE_COL = {green:'#12A150', amber:'#e8a200', red:'#d32f2f', grey:'#8c9a92'};
+const SCORE_TXT = {green:'Good', amber:'OK', red:'Poor', grey:'No data yet'};
+const fmtWait = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
+/* pickup pins, coloured by score (positions looked up once, then remembered) */
+let pkGeo = S.get('pkGeo', {});
+async function geocodePickups(){
+  for(const [name, q] of PICKUPS){
+    const k = pkKey(name); if(pkGeo[k]) continue;
+    try{
+      const fs = await photon(q);
+      const want = pkKey(name).split(' ')[0];
+      const f = fs.find(x => pkKey(x.properties.name || '').includes(want)) || fs[0];
+      if(f) pkGeo[k] = {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], name};
+      S.set('pkGeo', pkGeo); drawPickups();
+    }catch(e){}
+    await new Promise(r => setTimeout(r, 450));
+  }
+}
+function drawPickups(){
+  const src = map.getSource('pk'); if(!src) return;
+  src.setData({type:'FeatureCollection', features: PICKUPS.filter(([n]) => pkGeo[pkKey(n)]).map(([n]) => { const g = pkGeo[pkKey(n)], st = pickupStats(n);
+    return {type:'Feature', geometry:{type:'Point', coordinates:[g.lon, g.lat]}, properties:{name:n, col: SCORE_COL[st ? st.score : 'grey']}} })});
+}
+map.on('load', () => {
+  try{
+    map.addSource('pk', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+    map.addLayer({id:'pk-dot', type:'circle', source:'pk', minzoom:11, paint:{'circle-radius':['interpolate',['linear'],['zoom'],11,5,16,10],'circle-color':['get','col'],'circle-stroke-color':'#fff','circle-stroke-width':2.5}});
+    map.addLayer({id:'pk-label', type:'symbol', source:'pk', minzoom:13.5, layout:{'text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':12,'text-offset':[0,1.3],'text-anchor':'top','text-optional':true},
+      paint:{'text-color':['get','col'],'text-halo-color':'#fff','text-halo-width':1.8}});
+    drawPickups(); setTimeout(geocodePickups, 2500);
+    map.on('click', 'pk-dot', e => { const f = e.features && e.features[0]; if(!f) return; const g = pkGeo[pkKey(f.properties.name)]; if(!g) return;
+      e.originalEvent && (e.originalEvent._pk = true); setTimeout(() => showPlace({title:f.properties.name, sub:'Regular pickup', lat:g.lat, lon:g.lon, pc:'', num:'', food:true, pickup:f.properties.name}, false), 30) });
+  }catch(e){}
+});
+function nearPickup(p){ let best = null, bd = 45; for(const [n] of PICKUPS){ const g = pkGeo[pkKey(n)]; if(!g) continue; const d = dist(g, p); if(d < bd){ bd = d; best = n } } return best }
+function showPickupLine(p){
+  const name = p.pickup || nearPickup(p) || (p.food ? p.title : null), el = $('cPick');
+  if(!name){ el.classList.add('hide'); return }
+  const st = pickupStats(name);
+  const bits = st ? [`<b style="color:${SCORE_COL[st.score]}">● Pickup score: ${SCORE_TXT[st.score]}</b>`, st.jobs ? `${st.jobs} job${st.jobs > 1 ? 's' : ''} · avg £${st.avgPay.toFixed(2)}${st.perMile ? ' · £' + st.perMile.toFixed(2) + '/mi' : ''}` : '', st.avgWait != null ? `usual wait ${fmtWait(st.avgWait)}` : ''].filter(Boolean)
+    : ['<b style="color:#8c9a92">● Pickup: no jobs logged here yet</b>'];
+  el.innerHTML = bits.join('<br>') + ` <button class="ib" id="cWait" style="background:#eef3f0;margin-top:6px">Start wait timer</button>`;
+  el.classList.remove('hide');
+  $('cWait').onclick = () => startWait(name);
+}
+
+/* =====================================================================
+   PICKUP WAIT TIMER: buzz at 6 minutes, remember each restaurant's average
+   ===================================================================== */
+let waitS = null, waitI = null;
+function beep(){ try{ const A = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.35, 0.7].forEach(t => { const o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; o.connect(g); g.connect(A.destination); g.gain.setValueAtTime(0.0001, A.currentTime + t); g.gain.exponentialRampToValueAtTime(0.5, A.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, A.currentTime + t + 0.25); o.start(A.currentTime + t); o.stop(A.currentTime + t + 0.3) }) }catch(e){} try{ navigator.vibrate?.([300, 150, 300]) }catch(e){} }
+function startWait(name){
+  if(waitS) return; const k = pkKey(name), st = pickupStats(name);
+  waitS = {name, k, t0:Date.now(), buzzed:false};
+  $('waitTxt').textContent = `Waiting at ${name}` + (st && st.avgWait != null ? ` · usual ${fmtWait(st.avgWait)}` : '') + ' · buzzes at 6:00';
+  $('waitBar').style.background = '#fff'; $('waitBar').classList.remove('hide');
+  clearInterval(waitI); waitI = setInterval(() => {
+    const sec = (Date.now() - waitS.t0) / 1000; $('waitTime').textContent = fmtWait(sec);
+    if(sec >= 360 && !waitS.buzzed){ waitS.buzzed = true; $('waitBar').style.background = '#ffe3e0'; beep(); speak('Six minutes waiting at ' + name + '. Think about unassigning.') }
+  }, 500);
+}
+function stopWait(save){
+  if(!waitS) return; clearInterval(waitI);
+  const sec = Math.round((Date.now() - waitS.t0) / 1000);
+  if(save && sec > 15){ (waits[waitS.k] = waits[waitS.k] || []).push(sec); if(waits[waitS.k].length > 40) waits[waitS.k].shift(); S.set('waits', waits);
+    const st = pickupStats(waitS.name); toast(`Waited ${fmtWait(sec)} at ${waitS.name}` + (st && st.avgWait != null ? ` · average now ${fmtWait(st.avgWait)}` : ''), 3500); drawPickups() }
+  waitS = null; $('waitBar').classList.add('hide');
+}
+$('waitGot').onclick = () => stopWait(true);
+$('waitX').onclick = () => stopWait(false);
+
+/* =====================================================================
+   OFFER CHECKER: minutes ÷ 5 = lowest £ to take; over 35 min only if £9+ and in your zone
+   ===================================================================== */
+function offerVerdict(min, pay, zoneOk){
+  if(!(min > 0) || !(pay > 0)) return null;
+  const perHour = pay / min * 60, floor = min < 15 ? 3 : Math.max(3, min / 5), good = min / 4;
+  if(min > 35){
+    if(pay >= Math.max(9, floor) && zoneOk) return {ok:true, perHour, why: pay >= good ? 'Long, but well paid and in your zone' : 'Long job: £9+ and in your zone'};
+    return {ok:false, perHour, why: !zoneOk && pay >= 9 ? 'Over 35 min and the drop is outside your zone' : `Over 35 min needs £${Math.max(9, floor).toFixed(2)}+ and a drop in your zone`};
+  }
+  if(pay >= floor) return {ok:true, perHour, why: pay >= good ? 'Good job: £15+/hour' : `Takes it: at least £${floor.toFixed(2)} for ${Math.round(min)} min`};
+  return {ok:false, perHour, why:`Needs £${floor.toFixed(2)}+ for ${Math.round(min)} min`};
+}
+function openOffer(){
+  const autoZone = dest ? inZone(dest) : null;
+  modal(`<h3>Offer checker</h3>
+    <div style="display:flex;gap:10px"><div style="flex:1"><label for="ofMin">Minutes</label><input id="ofMin" type="number" inputmode="decimal" placeholder="e.g. 22"></div>
+    <div style="flex:1"><label for="ofPay">Pay £</label><input id="ofPay" type="number" inputmode="decimal" step="0.01" placeholder="e.g. 4.50"></div></div>
+    <label>Drop in your zone?</label><div class="chips" id="ofZone"><button class="chip${autoZone !== false ? ' on' : ''}" data-z="1">In zone</button><button class="chip${autoZone === false ? ' on' : ''}" data-z="0">Outside</button></div>
+    ${autoZone != null ? `<p style="color:var(--mut);font-size:13px;margin:6px 0 0">Set from the address on screen: ${autoZone ? 'inside' : 'outside'} your zone.</p>` : ''}
+    <div id="ofRes" style="margin-top:14px;border-radius:16px;padding:16px;text-align:center;background:#eef3f0;font-weight:800;font-size:22px">Enter minutes and pay</div>
+    <p style="color:var(--mut);font-size:13px">Your rule: minutes ÷ 5 = lowest £ (about £12/h). Minutes ÷ 4 = good (£15/h). Under 15 min: £3+. Over 35 min: only £9+ and in your zone. Stacked orders going the same way can be under the rule.</p>
+    <div class="row"><button class="btn" id="ofC">Close</button></div>`);
+  let zoneOk = autoZone !== false;
+  const run = () => { const v = offerVerdict(+$('ofMin').value, +$('ofPay').value, zoneOk), r = $('ofRes');
+    if(!v){ r.style.background = '#eef3f0'; r.style.color = ''; r.innerHTML = 'Enter minutes and pay'; return }
+    r.style.background = v.ok ? '#12A150' : '#d32f2f'; r.style.color = '#fff';
+    r.innerHTML = `${v.ok ? '✓ Take it' : '✕ Skip it'}<div style="font-size:15px;font-weight:600;margin-top:4px">£${v.perHour.toFixed(2)}/hour · ${esc(v.why)}</div>` };
+  $('ofMin').oninput = run; $('ofPay').oninput = run;
+  $('ofZone').onclick = e => { const b = e.target.closest('[data-z]'); if(!b) return; zoneOk = b.dataset.z === '1'; $('ofZone').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); run() };
+  $('ofC').onclick = closeModal; setTimeout(() => $('ofMin').focus(), 60);
+}
+$('offerBtn').onclick = openOffer;
+
+/* =====================================================================
+   SHIFT MODE: live timer and running £/hour
+   ===================================================================== */
+let shift = S.get('shift', null), shiftI = null;
+const hms = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` };
+function shiftTotals(){ const pay = shift.jobs.reduce((a, j) => a + j.pay, 0), hrs = (Date.now() - shift.start) / 3600000; return {pay, hrs, perHour: hrs > 0.02 ? pay / hrs : 0} }
+function paintShift(){
+  if(!shift){ $('shiftChip').classList.add('hide'); $('shiftBtn').classList.remove('on'); $('shiftBtn').textContent = 'Shift'; return }
+  const t = shiftTotals();
+  $('shiftChip').textContent = `⏱ ${hms(Date.now() - shift.start)} · £${t.pay.toFixed(2)} · £${t.perHour.toFixed(2)}/h · ${shift.jobs.length} job${shift.jobs.length === 1 ? '' : 's'}`;
+  $('shiftChip').classList.toggle('hide', !!nav); $('shiftBtn').classList.add('on'); $('shiftBtn').textContent = 'Shift';
+}
+function startShift(){ shift = {start:Date.now(), jobs:[]}; S.set('shift', shift); clearInterval(shiftI); shiftI = setInterval(paintShift, 1000); paintShift(); toast('Shift started') }
+function openShift(){
+  if(!shift){ startShift(); return }
+  const t = shiftTotals();
+  const opts = PICKUPS.map(([n]) => `<option>${esc(n)}</option>`).join('');
+  const list = shift.jobs.length ? shift.jobs.slice().reverse().map((j, i) => `<div class="li"><div>£${j.pay.toFixed(2)}${j.pickup ? ' · ' + esc(j.pickup) : ''}<small>${new Date(j.t).toTimeString().slice(0,5)}${j.min ? ' · ' + j.min + ' min' : ''}${j.miles ? ' · ' + j.miles + ' mi' : ''}</small></div><button class="ib" data-del="${shift.jobs.length - 1 - i}" style="color:#b3261e">✕</button></div>`).join('') : '<p style="color:var(--mut)">No jobs yet.</p>';
+  modal(`<h3>Shift · ${hms(Date.now() - shift.start)}</h3>
+    <div style="display:flex;gap:10px;text-align:center;margin-bottom:6px">
+      <div style="flex:1;background:#eef3f0;border-radius:14px;padding:10px"><b style="font-size:22px">£${t.pay.toFixed(2)}</b><div class="sub">earned</div></div>
+      <div style="flex:1;background:#eef3f0;border-radius:14px;padding:10px"><b style="font-size:22px">£${t.perHour.toFixed(2)}</b><div class="sub">per hour</div></div>
+      <div style="flex:1;background:#eef3f0;border-radius:14px;padding:10px"><b style="font-size:22px">${shift.jobs.length}</b><div class="sub">jobs</div></div></div>
+    <h3 style="margin-top:14px">Add a job</h3>
+    <div style="display:flex;gap:8px"><div style="flex:1"><label for="sjPay">Pay £</label><input id="sjPay" type="number" inputmode="decimal" step="0.01"></div>
+    <div style="flex:1"><label for="sjMin">Minutes</label><input id="sjMin" type="number" inputmode="decimal"></div>
+    <div style="flex:1"><label for="sjMi">Miles</label><input id="sjMi" type="number" inputmode="decimal" step="0.01"></div></div>
+    <label for="sjPk">Pickup</label><input id="sjPk" list="sjPkL" placeholder="Restaurant or shop"><datalist id="sjPkL">${opts}</datalist>
+    <div class="row"><button class="btn p" id="sjAdd">Add job</button></div>
+    <h3 style="margin-top:16px">Jobs this shift</h3>${list}
+    <div class="row"><button class="btn" id="sjEnd" style="color:#b3261e">End shift</button><button class="btn" id="sjC">Close</button></div>`);
+  if(waitS) $('sjPk').value = waitS.name; else if(dest && (dest.food || dest.pickup)) $('sjPk').value = dest.pickup || dest.title;
+  $('sjC').onclick = closeModal;
+  $('sjAdd').onclick = () => {
+    const pay = +$('sjPay').value; if(!(pay > 0)) return toast('Enter the pay first');
+    const j = {t:Date.now(), pay, min: +$('sjMin').value || null, miles: +$('sjMi').value || null, pickup: $('sjPk').value.trim()};
+    shift.jobs.push(j); S.set('shift', shift);
+    if(j.pickup){ myJobs.push({pickup:j.pickup, pay:j.pay, miles:j.miles || 0, min:j.min}); S.set('jobs', myJobs); drawPickups() }
+    paintShift(); openShift(); toast(`Added £${pay.toFixed(2)}`);
+  };
+  $('mbox').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { shift.jobs.splice(+b.dataset.del, 1); S.set('shift', shift); paintShift(); openShift() });
+  $('sjEnd').onclick = () => {
+    const t2 = shiftTotals(), st = new Date(shift.start), en = new Date();
+    const txt = `Shift ${st.toLocaleDateString('en-GB')} ${st.toTimeString().slice(0,5)}–${en.toTimeString().slice(0,5)} · ${t2.hrs.toFixed(2)} h · £${t2.pay.toFixed(2)} · £${t2.perHour.toFixed(2)}/h · ${shift.jobs.length} jobs\n` +
+      shift.jobs.map(j => `- ${new Date(j.t).toTimeString().slice(0,5)} ${j.pickup || 'job'} £${j.pay.toFixed(2)}${j.miles ? ' (' + j.miles + ' mi' + (j.min ? ', ' + j.min + ' min' : '') + ')' : j.min ? ' (' + j.min + ' min)' : ''}`).join('\n');
+    shift = null; S.set('shift', null); clearInterval(shiftI); paintShift();
+    modal(`<h3>Shift done</h3><p style="white-space:pre-wrap;font-size:14px">${esc(txt)}</p><p style="color:var(--mut);font-size:13px">Copy this and paste it to Claude to add it to your Shift log workbook.</p>
+      <div class="row"><button class="btn p" id="seCopy">Copy summary</button><button class="btn" id="seC">Close</button></div>`);
+    $('seCopy').onclick = async () => { try{ await navigator.clipboard.writeText(txt); toast('Copied') }catch(e){ toast("Couldn't copy") } };
+    $('seC').onclick = closeModal;
+  };
+}
+$('shiftBtn').onclick = openShift; $('shiftChip').onclick = openShift;
+if(shift){ shiftI = setInterval(paintShift, 1000); paintShift() }
 
 /* start: find the rider straight away if permission was given before */
 if(navigator.permissions?.query){ navigator.permissions.query({name:'geolocation'}).then(p => { if(p.state === 'granted'){ startGPS(); follow = true; $('locBtn').classList.add('on') } }).catch(() => {}) }
