@@ -227,7 +227,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612062140';
+const VERSION = '202612062143';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1096,7 +1096,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">My routes</h3>${shapeList('route')}<h3 style="margin-top:20px">My areas</h3>${shapeList('area')}
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Routes</h3><div class="chips" id="rpChips"><button class="chip${routePref() === 'quiet' ? ' on' : ''}" data-rp="quiet">Quiet: avoid main roads</button><button class="chip${routePref() === 'fast' ? ' on' : ''}" data-rp="fast">Fastest</button></div>
-    <div class="row"><button class="btn${S.get('zoneOn', true) ? ' p' : ''}" id="zoneBtn">Zone outline: ${S.get('zoneOn', true) ? 'On' : 'Off'}</button><button class="btn" id="rrBtn">Copy ride report</button></div>
+    <div class="row"><button class="btn${S.get('zoneOn', true) ? ' p' : ''}" id="zoneBtn">Zone: ${S.get('zoneOn', true) ? 'On' : 'Off'}</button><button class="btn" id="rrBtn">Copy ride report</button></div>
     <h3 style="margin-top:20px">Address search</h3><div class="row" style="margin-top:0"><button class="btn${S.get('mbx','') ? '' : ' p'}" id="mbxBtn">${S.get('mbx','') ? 'Better address search: On' : 'Turn on better address search'}</button></div>
     <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn${S.get('gkey','') ? '' : ' p'}" id="gkBtn">${S.get('gkey','') ? 'Google Street View: On' : 'Add Google Street View'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
@@ -1109,7 +1109,7 @@ $('menuBtn').onclick = () => {
   $('mlyBtn').onclick = () => mlySetup();
   $('mbxBtn').onclick = () => mbxSetup();
   $('rpChips').onclick = e => { const b = e.target.closest('[data-rp]'); if(!b) return; S.set('routePref', b.dataset.rp); $('rpChips').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); toast(b.dataset.rp === 'quiet' ? 'Routes will avoid main roads' : 'Routes will be the fastest') };
-  $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', true); S.set('zoneOn', on); try{ map.setLayoutProperty('zone-line', 'visibility', on ? 'visible' : 'none') }catch(e){} $('zoneBtn').textContent = 'Zone outline: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
+  $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', true); S.set('zoneOn', on); try{ for(const l of ['zone-line', 'zone-shade']) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none') }catch(e){} $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
   $('rrBtn').onclick = async () => { const t = rideReport(); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
   $('gkBtn').onclick = () => gkeySetup();
   $('awakeBtn').onclick = async () => {
@@ -2403,6 +2403,14 @@ function drawZone(){
   if(!map.getSource('zone')) map.addSource('zone', {type:'geojson', data:{type:'Feature', geometry:{type:'LineString', coordinates:ZONE}, properties:{}}});
   if(!map.getLayer('zone-line')) map.addLayer({id:'zone-line', type:'line', source:'zone', layout:{'line-join':'round', visibility: S.get('zoneOn', true) ? 'visible' : 'none'},
     paint:{'line-color':'#12A150','line-width':['interpolate',['linear'],['zoom'],11,1.5,16,3],'line-opacity':0.75,'line-dasharray':[3,2]}});
+  // everything outside your zone gets a light orange shade; inside stays clear
+  const area = r => r.reduce((a, c, i) => { const n = r[(i + 1) % r.length]; return a + (n[0] - c[0]) * (n[1] + c[1]) }, 0); // >0 = clockwise
+  const outer = [[-1.2,50.9],[1.0,50.9],[1.0,52.2],[-1.2,52.2],[-1.2,50.9]]; // anticlockwise, covers all of London
+  const hole = area(ZONE) > 0 ? ZONE : [...ZONE].reverse(); // holes must run the other way
+  if(!map.getSource('zone-out')) map.addSource('zone-out', {type:'geojson', data:{type:'Feature', geometry:{type:'Polygon', coordinates:[outer, hole]}, properties:{}}});
+  const firstSym = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
+  if(!map.getLayer('zone-shade')) map.addLayer({id:'zone-shade', type:'fill', source:'zone-out', layout:{visibility: S.get('zoneOn', true) ? 'visible' : 'none'},
+    paint:{'fill-color':'#F97316','fill-opacity':['interpolate',['linear'],['zoom'],10,0.2,15,0.14,18,0.08],'fill-antialias':false}}, firstSym);
 }
 map.on('load', () => { try{ drawZone() }catch(e){} });
 
