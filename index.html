@@ -280,6 +280,11 @@ map.on('load', async () => {
     paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],12,6,18,14]}}, firstSym);
   map.addLayer({id:'route-line', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'},
     paint:{'line-color':'#e6007e','line-width':['interpolate',['linear'],['zoom'],12,3.5,18,9]}}, firstSym);
+  map.addSource('doorpath', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addLayer({id:'doorpath-case', type:'line', source:'doorpath', minzoom:14, layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],14,4,19,9]}}, firstSym);
+  map.addLayer({id:'doorpath-line', type:'line', source:'doorpath', minzoom:14, layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#c2006b','line-width':['interpolate',['linear'],['zoom'],14,2.5,19,5.5],'line-dasharray':[0.1,1.8]}}, firstSym);
 
   // house numbers and place names from the base tiles
   map.addLayer({id:'a-housenum', type:'symbol', source:src, 'source-layer':'housenumber', minzoom:14.2,
@@ -877,9 +882,25 @@ function updateDoor(p){
   $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'hist' ? 'The door you used last time' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : 'Likely entrance (best guess, facing the street)');
   $('cDoor').classList.remove('hide');
   $('goApple').href = `https://maps.apple.com/?daddr=${door.lat},${door.lon}&q=${encodeURIComponent(p.title)}`;
+  if(!nav){ try{ const v = lookSpot(p); drawDoorPath(v.at, door, p) }catch(e){} }
 }
+/* the last bit on foot: from the street (or where the route ends) to the door */
+let doorPathSeq = 0;
+async function drawDoorPath(from, door, p){
+  const seq = ++doorPathSeq, src = map.getSource('doorpath'); if(!src || !from || !door) return 0;
+  if(dist(from, door) < 6){ src.setData(EMPTY); return 0 }
+  let coords = [[from.lon, from.lat], [door.lon, door.lat]], len = dist(from, door);
+  try{ const r = await getRoute([from, door], 'walk', false); if(r.distance < len * 3 + 40){ coords = r.geometry.coordinates; len = r.distance;
+    const last = coords[coords.length-1]; if(dist({lon:last[0], lat:last[1]}, door) > 3) coords = [...coords, [door.lon, door.lat]] } }catch(e){}
+  if(seq !== doorPathSeq) return len;
+  src.setData({type:'Feature', geometry:{type:'LineString', coordinates:coords}, properties:{}});
+  if(p && p === dest && !nav && len >= 8) $('cDoor').textContent += ` · ${fmtDist(len)} walk from the street`;
+  return len;
+}
+function clearDoorPath(){ doorPathSeq++; map.getSource('doorpath')?.setData(EMPTY) }
+
 $('doorBtn').onclick = () => { if(!dest) return; markingDoor = true; toast('Now tap the door on the map', 4000) };
-function closeCard(){ autoStop(); markingDoor = false; if(!nav) doorMarker?.remove(); $('card').classList.add('hide'); $('fabs').style.bottom = ''; if(!nav && destMarker) destMarker.remove(); if(!nav) dest = null }
+function closeCard(){ autoStop(); markingDoor = false; if(!nav) clearDoorPath(); if(!nav) doorMarker?.remove(); $('card').classList.add('hide'); $('fabs').style.bottom = ''; if(!nav && destMarker) destMarker.remove(); if(!nav) dest = null }
 $('cardX').onclick = closeCard;
 
 async function reverse(lat, lon){
@@ -1188,6 +1209,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
     nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
     prepHazards();
+    if(!via && dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) } else clearDoorPath();
   }catch(e){ return toast('Route service is busy. Try again, or use Apple Maps.') }
   $('card').classList.add('hide'); $('top').classList.add('hide'); $('shapeCard').classList.add('hide');
   $('navTop').classList.remove('hide'); $('navBot').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 90px)';
@@ -1221,7 +1243,8 @@ async function navTick(){
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
     nav.arrived = true; const n = findNote(dest); if(!nav.via) logDrop();
     const extra = trip.active && !nav.via ? tripArrived() : '';
-    speak('You have arrived' + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
+    const walk = nav.mode === 'bike' && dest.door && dist(me, dest.door) > 10 ? `. Follow the dotted line, about ${fmtDist(dist(me, dest.door)).replace(' m', ' metres')} to the door` : '';
+    speak('You have arrived' + walk + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
     $('navDist').textContent = 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; return;
   }
@@ -1265,7 +1288,7 @@ function endNav(switching){
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
   const wasShape = nav && nav.via; nav = null; if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
-  map.getSource('route')?.setData({type:'FeatureCollection', features:[]});
+  map.getSource('route')?.setData({type:'FeatureCollection', features:[]}); clearDoorPath();
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
   headingUp = false; $('compBtn').classList.remove('on'); map.rotateTo(0, {duration:400});
   if(switching) return;
