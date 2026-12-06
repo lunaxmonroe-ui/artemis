@@ -161,6 +161,13 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="tagBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:8;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How was this drop?</b><button class="ib" id="tagX" aria-label="Skip">✕</button></div>
   <div class="chips" id="tagChips"></div>
+  <button class="chip" id="hereDoor" style="margin-top:8px;width:100%;background:#12A150;color:#fff;font-weight:700;border:0">📍 I'm at the door now — save it</button>
+</div>
+<div id="tipBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How do you get in? (optional)</b><button class="ib" id="tipX" aria-label="Skip">✕</button></div>
+  <input id="tipIn" maxlength="90" placeholder="e.g. small gate left of the garages, up the stairs" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1.5px solid #ccc;border-radius:12px">
+  <div class="chips" id="tipQuick" style="margin-top:8px"></div>
+  <button class="chip" id="tipSave" style="margin-top:8px;width:100%;background:#12A150;color:#fff;font-weight:700;border:0">Save tip</button>
 </div>
 <div id="navBot" class="hide">
   <div id="navSum"></div>
@@ -220,7 +227,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612062125';
+const VERSION = '202612062140';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -760,12 +767,34 @@ async function getOCR(){
   ocrWorker = await Tesseract.createWorker('eng');
   return ocrWorker;
 }
+/* make screenshots easy to read: bigger, black text on white (Uber's dark mode has grey text on black) */
+async function prepImage(file, invert){
+  const bmp = await createImageBitmap(file);
+  const sc = Math.min(2.5, 2400 / bmp.width), w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d', {willReadFrequently:true}); cx.drawImage(bmp, 0, 0, w, h);
+  const im = cx.getImageData(0, 0, w, h), d = im.data, n = w * h, g = new Uint8Array(n), hist = new Uint32Array(256);
+  let sum = 0;
+  for(let i = 0; i < n; i++){ const v = (d[i*4] * 0.299 + d[i*4+1] * 0.587 + d[i*4+2] * 0.114) | 0; g[i] = v; sum += v; hist[v]++ }
+  const dark = invert ?? (sum / n < 115);
+  let lo = 0, hi = 255, acc = 0; for(; lo < 255; lo++){ acc += hist[lo]; if(acc > n * 0.02) break } acc = 0; for(; hi > 0; hi--){ acc += hist[hi]; if(acc > n * 0.02) break }
+  const span = Math.max(20, hi - lo);
+  for(let i = 0; i < n; i++){ let v = Math.max(0, Math.min(255, (g[i] - lo) * 255 / span)); if(dark) v = 255 - v; d[i*4] = d[i*4+1] = d[i*4+2] = v }
+  cx.putImageData(im, 0, 0); return {canvas: cv, dark};
+}
+function fixPC(l){ // OCR often reads 5QU as SQU or 0 as O inside a postcode
+  return l.replace(/\b([A-Z]{1,2}[0-9OIlS][0-9A-Z]?)\s+([0-9OIlS])([A-Z0-9]{2})\b/gi, (m, a, b, c) => {
+    const dig = x => x.replace(/[Oo]/g,'0').replace(/[Il]/g,'1').replace(/S/g,'5'), let_ = x => x.replace(/0/g,'O').replace(/1/g,'I').replace(/5/g,'S');
+    a = a.replace(/^([BEGLMNW])([IOl])/i, (m, x, y) => x + dig(y)).replace(/^S[Il]/i, 'S1'); // N19 read as NI9
+    const out = a.slice(0, /^[A-Z]{2}/i.test(a) ? 2 : 1) + dig(a.slice(/^[A-Z]{2}/i.test(a) ? 2 : 1, /^[A-Z]{2}/i.test(a) ? 3 : 2)) + a.slice(/^[A-Z]{2}/i.test(a) ? 3 : 2);
+    return /^[A-Z]{1,2}\d[A-Z\d]?$/i.test(out) ? out.toUpperCase() + ' ' + dig(b) + let_(c).toUpperCase() : m });
+}
 function addressFromText(text){
-  const lines = text.split(/\n+/).map(l => l.replace(/[|•·]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const lines = text.split(/\n+/).map(l => fixPC(l.replace(/[|•·]/g, ' ').replace(/\b(EMEA|United Kingdom|UK|England|GB)\b,?/g, '').replace(/\s*,\s*(,\s*)+/g, ', ').replace(/\s+/g, ' ').replace(/^[^A-Za-z0-9]+|[ ,]+$/g, '').trim())).filter(Boolean);
   const pcRe = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
   const streetRe = /\b\d+[A-Z]?\s*,?\s+[A-Za-z'.\- ]+?\b(Road|Rd|Street|St|Lane|Ln|Avenue|Ave|Close|Grove|Gardens|Gdns|Way|Place|Terrace|Crescent|Square|Hill|Park|Rise|Mews|Walk|Court|Row|Drive|Green|Parade|Yard|Vale|View|Approach)\b/i;
   const i = lines.findIndex(l => pcRe.test(l));
-  if(i >= 0){ const parts = [lines[i]]; for(let k = i-1; k >= Math.max(0, i-2); k--){ if(/\d|flat|house|court|block/i.test(lines[k]) && lines[k].length < 70) parts.unshift(lines[k]); else break } return parts.join(', ') }
+  if(i >= 0){ const parts = [lines[i]]; for(let k = i-1; k >= Math.max(0, i-2); k--){ if(/\d|flat|house|court|block/i.test(lines[k]) && lines[k].length < 70) parts.unshift(lines[k]); else break } return parts.join(', ').replace(/,\s*,/g, ',') }
   const j = lines.findIndex(l => streetRe.test(l));
   return j >= 0 ? lines[j] : '';
 }
@@ -775,8 +804,16 @@ $('scanFile').onchange = async () => {
   toast(ocrWorker ? 'Reading the address…' : 'Getting the text reader ready (first time only)…', 6000);
   try{
     const w = await getOCR(); toast('Reading the address…', 4000);
-    const { data } = await w.recognize(f);
-    const addr = addressFromText(data.text || '');
+    let addr = '', pk = null, prep = null;
+    try{ prep = await prepImage(f) }catch(e){}
+    const tries = prep ? [prep.canvas, () => prepImage(f, !prep.dark).then(r => r.canvas), f] : [f];
+    for(const t of tries){
+      const img = typeof t === 'function' ? await t() : t;
+      const { data } = await w.recognize(img); const txt = data.text || '';
+      pk = pk || PICKUPS.find(([n]) => { const a = n.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(x => x.length > 2); const T = txt.toLowerCase().replace(/[^a-z0-9 ]/g, ' '); return a.length && a.every(x => T.includes(x)) });
+      addr = addressFromText(txt); if(addr) break;
+    }
+    if(!addr && pk){ addr = pk[1] }
     if(!addr){ toast("Couldn't spot an address in that screenshot. Make sure the address is on screen.", 4000); return }
     $('q').value = addr;
     if(await smartSearch(addr)) autoStart();
@@ -844,11 +881,41 @@ function logDrop(){
     door: dest.door ? {lat:dest.door.lat, lon:dest.door.lon, kind:dest.door.kind} : null, tag:null};
   drops.push(d); if(drops.length > 3000) drops = drops.slice(-3000); S.set('drops', drops);
   $('tagChips').innerHTML = TAGS.map(([k, n, c]) => `<button class="chip" data-tag="${k}" style="border:2px solid ${c};background:#fff;color:${c};font-weight:700">${n}</button>`).join('');
-  $('tagChips').onclick = e => { const b = e.target.closest('[data-tag]'); if(!b) return; d.tag = b.dataset.tag; S.set('drops', drops); hideTags(); toast('Saved: ' + tagName(d.tag)) };
-  $('tagBar').classList.remove('hide'); clearTimeout(tagT); tagT = setTimeout(hideTags, 20000);
+  $('tagChips').onclick = e => { const b = e.target.closest('[data-tag]'); if(!b) return; d.tag = b.dataset.tag; S.set('drops', drops);
+    if(d.tag === 'hard'){ toast('Saved: Hard to find. When you reach the door, tap "I\'m at the door"', 5000); clearTimeout(tagT); tagT = setTimeout(hideTags, 180000); $('tagChips').innerHTML = '<span style="color:#b45309;font-weight:700">Hard to find ✓ — walk to the door, then tap below</span>' }
+    else { hideTags(); toast('Saved: ' + tagName(d.tag)) } };
+  const p = dest; $('hereDoor').onclick = () => {
+    if(!me){ toast('Waiting for your location…'); return }
+    if(dist(me, p) > 150){ toast("You're too far from this address to save the door here"); return }
+    if((me.acc || 99) > 30) toast('GPS is a bit rough here (±' + Math.round(me.acc) + ' m), saved anyway, you can move it later', 4000);
+    const m = saveDoor(p, me.lat, me.lon); d.door = {lat:me.lat, lon:me.lon, kind:'mine'}; S.set('drops', drops); hideTags(); askTip(m) };
+  $('tagBar').classList.remove('hide'); clearTimeout(tagT); tagT = setTimeout(hideTags, 90000);
   return d;
 }
 function hideTags(){ clearTimeout(tagT); $('tagBar').classList.add('hide') }
+function saveDoor(p, lat, lon){
+  let m = findDoorMark(p);
+  if(m) Object.assign(m, {eLat:lat, eLon:lon});
+  else { m = {id:uid(), key:noteKey(p.pc, p.num), aKey: /\d/.test(p.title || '') ? normAddr(p.title) : '', lat:p.lat, lon:p.lon, label:p.title, eLat:lat, eLon:lon}; doors.push(m) }
+  S.set('doors', doors); if(p === dest){ $('doorBtn').textContent = 'Move entrance'; updateDoor(p) }
+  return m;
+}
+const TIPS = ['Through the small gate', 'Round the back', 'Side door', 'Up the stairs', 'Inside the estate', 'Buzzer by the gate', 'Use the lift'];
+function askTip(m){
+  $('tipIn').value = m.tip || '';
+  $('tipQuick').innerHTML = TIPS.map(t => `<button class="chip" data-t="${t}">${t}</button>`).join('');
+  $('tipQuick').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return; const v = $('tipIn').value.trim(); $('tipIn').value = v ? v + ', ' + b.dataset.t.toLowerCase() : b.dataset.t };
+  $('tipSave').onclick = () => { m.tip = $('tipIn').value.trim(); S.set('doors', doors); $('tipBar').classList.add('hide'); if(dest) updateDoor(dest); toast(m.tip ? 'Entrance and tip saved' : 'Entrance saved') };
+  $('tipX').onclick = () => { $('tipBar').classList.add('hide'); toast('Entrance saved') };
+  $('tipBar').classList.remove('hide');
+}
+/* mapped gates near an address with no known door: the way in is often through one */
+function gateNear(p){
+  let best = 45, hit = null;
+  for(const f of detailFeats.values()){ if(f.properties.k !== 'gate' || /locked|no access/.test(f.properties.t)) continue;
+    const c = {lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]}, d = dist(c, p); if(d < best){ best = d; hit = {...c, t:f.properties.t, d} } }
+  return hit;
+}
 $('tagX').onclick = hideTags;
 
 /* ---------- entrances: yours > mapped > best guess ---------- */
@@ -896,7 +963,7 @@ function guessDoor(p){
 function updateDoor(p){
   if(p !== dest) return;
   let door = null; const mine = findDoorMark(p);
-  if(mine) door = {lat:mine.eLat, lon:mine.eLon, kind:'mine'};
+  if(mine) door = {lat:mine.eLat, lon:mine.eLon, kind:'mine', tip:mine.tip || ''};
   if(!door){ const h = dropsFor(p).find(d => d.door && d.door.kind !== 'guess'); if(h) door = {lat:h.door.lat, lon:h.door.lon, kind:'hist'} }
   if(!door){ let best = 35, hit = null;
     for(const f of detailFeats.values()) if(f.properties.k === 'entrance'){ const c = {lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]}; const d = dist(c, p); if(d < best){ best = d; hit = {...c, t:f.properties.t} } }
@@ -911,6 +978,8 @@ function updateDoor(p){
   el.querySelector('b').textContent = label;
   doorMarker = new maplibregl.Marker({element:el, anchor:'bottom', offset:[0, 8]}).setLngLat([door.lon, door.lat]).addTo(map);
   $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'hist' ? 'The door you used last time' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : 'Likely entrance (best guess, facing the street)');
+  if(door.tip) $('cDoor').textContent += ' · 💬 ' + door.tip;
+  if(door.kind === 'guess' || door.kind === 'mapped'){ const g = gateNear(p); if(g){ door.gate = g; $('cDoor').textContent += ` · 🚧 ${g.t} ${Math.round(g.d)} m away, the way in may be through it` } }
   $('cDoor').classList.remove('hide');
   $('goApple').href = `https://maps.apple.com/?daddr=${door.lat},${door.lon}&q=${encodeURIComponent(p.title)}`;
   if(!nav){ try{ const v = lookSpot(p); drawDoorPath(v.at, door, p) }catch(e){} }
@@ -951,10 +1020,7 @@ map.on('click', async e => {
   if(draw){ addPoint(e.lngLat); return }
   if(map.getLayer('pk-dot') && map.queryRenderedFeatures([[e.point.x-10, e.point.y-10],[e.point.x+10, e.point.y+10]], {layers:['pk-dot']}).length) return;
   if(markingDoor && dest){
-    markingDoor = false; const ex = findDoorMark(dest); const k = noteKey(dest.pc, dest.num);
-    if(ex) Object.assign(ex, {eLat:e.lngLat.lat, eLon:e.lngLat.lng});
-    else doors.push({id:uid(), key:k, aKey: /\d/.test(dest.title || '') ? normAddr(dest.title) : '', lat:dest.lat, lon:dest.lon, label:dest.title, eLat:e.lngLat.lat, eLon:e.lngLat.lng});
-    S.set('doors', doors); $('doorBtn').textContent = 'Move entrance'; updateDoor(dest); toast('Entrance saved for this address'); return;
+    markingDoor = false; const m = saveDoor(dest, e.lngLat.lat, e.lngLat.lng); askTip(m); return;
   }
   $('sug').classList.add('hide');
   const hit = map.queryRenderedFeatures(e.point, {layers:['m-fav','m-note','d-moto','l-food','l-dock','l-bay'].filter(l => map.getLayer(l))})[0];
@@ -1332,7 +1398,7 @@ async function navTick(){
     const sideTxt = nav.side === 'left' ? 'on your left' : nav.side === 'right' ? 'on your right' : 'ahead';
     if(dest.door){ const c = nav.route.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
     recenter(18.3); // zoom in so the door path is in view
-    speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : ''));
+    speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : '') + (dest.door?.tip ? `. Your tip: ${dest.door.tip}` : dest.door?.gate ? `. There's a ${dest.door.gate.t.toLowerCase()} close by, the way in may be through it` : ''));
   }
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
     nav.arrived = true; const n = findNote(dest); if(!nav.via) logDrop();
@@ -1345,7 +1411,7 @@ async function navTick(){
     const extra = trip.active && !nav.via ? tripArrived() : '';
     const walk = nav.mode === 'bike' && dest.door && dist(me, dest.door) > 10 ? `. Follow the dotted line, about ${fmtDist(dist(me, dest.door)).replace(' m', ' metres')} to the door` : '';
     const sd = nav.side || destSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
-    speak('You have arrived' + sideTxt + walk + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
+    speak('You have arrived' + sideTxt + walk + (dest.door?.tip ? '. ' + dest.door.tip : '') + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
     $('navDist').textContent = sd === 'left' ? 'Arrived · ◀ left' : sd === 'right' ? 'Arrived · right ▶' : 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; return;
   }
