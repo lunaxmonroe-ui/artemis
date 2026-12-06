@@ -283,9 +283,9 @@ map.on('load', async () => {
     paint:{'line-color':'#e6007e','line-width':['interpolate',['linear'],['zoom'],12,3.5,18,9]}}, firstSym);
   map.addSource('doorpath', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
   map.addLayer({id:'doorpath-case', type:'line', source:'doorpath', minzoom:14, layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],14,4,19,9]}}, firstSym);
+    paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],14,6,17,10,19,13]}}, firstSym);
   map.addLayer({id:'doorpath-line', type:'line', source:'doorpath', minzoom:14, layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#c2006b','line-width':['interpolate',['linear'],['zoom'],14,2.5,19,5.5],'line-dasharray':[0.1,1.8]}}, firstSym);
+    paint:{'line-color':'#ff1f8f','line-width':['interpolate',['linear'],['zoom'],14,3.5,17,6,19,8],'line-dasharray':[0.1,1.6]}}, firstSym);
 
   // house numbers and place names from the base tiles
   map.addLayer({id:'a-housenum', type:'symbol', source:src, 'source-layer':'housenumber', minzoom:14.2,
@@ -1039,31 +1039,70 @@ function heading(){ return (me && me.speed > 2 && me.course != null) ? me.course
 function startGPS(){
   if(startGPS.on || !navigator.geolocation) return; startGPS.on = true;
   navigator.geolocation.watchPosition(p => {
-    const c = p.coords; me = {lat:c.latitude, lon:c.longitude, acc:c.accuracy, speed:c.speed||0, course: (c.heading != null && !isNaN(c.heading)) ? c.heading : null};
-    if(!meMarker) meMarker = new maplibregl.Marker({element:meEl, rotationAlignment:'map'}).setLngLat([me.lon, me.lat]).addTo(map);
-    meMarker.setLngLat([me.lon, me.lat]);
-    updateCone();
-    if(follow) recenter();
+    const c = p.coords, now = Date.now();
+    // ignore a wild reading (bad accuracy, or an impossible jump) unless nothing better has arrived for a while
+    if(me && now - (me.t || 0) < 8000){
+      if(c.accuracy > 60 && me.acc < 35) return;
+      const jump = dist(me, {lat:c.latitude, lon:c.longitude}), secs = Math.max(0.5, (now - me.t) / 1000);
+      if(jump / secs > 25 && c.accuracy > 20) return; // faster than 90 km/h on a bike or on foot = GPS bounce
+    }
+    me = {lat:c.latitude, lon:c.longitude, acc:c.accuracy, speed:c.speed||0, course: (c.heading != null && !isNaN(c.heading) && (c.speed||0) > 1) ? c.heading : null, t:now};
+    if(!meMarker){ meMarker = new maplibregl.Marker({element:meEl, rotationAlignment:'map'}).setLngLat([me.lon, me.lat]).addTo(map); disp = {lat:me.lat, lon:me.lon} }
+    onFix(); updateGlow();
     if(nav) navTick();
   }, err => { toast(err.code === 1 ? 'Allow location for Safari in Settings › Privacy › Location Services' : 'Waiting for GPS…') },
-  {enableHighAccuracy:true, maximumAge:1000, timeout:20000});
+  {enableHighAccuracy:true, maximumAge:0, timeout:20000});
+  requestAnimationFrame(frame);
 }
-function updateCone(){ const h = heading(); if(meMarker && h != null) meMarker.setRotation(h); updateGlow() }
-function recenter(){
-  if(!me) return; const h = heading();
-  const opts = {center:[me.lon, me.lat], duration:700};
+/* the cursor glides between fixes, looks slightly ahead, and sits on your route when you're clearly on it */
+let disp = null, tgt = null, dispH = null, camUntil = 0, lastCam = 0;
+function snapTo(p, coords){
+  let best = null, bd = Infinity; const k = Math.cos(p.lat*Math.PI/180)*111320, K = 110540;
+  for(let i = 0; i < coords.length-1; i++){
+    const ax = (coords[i][0]-p.lon)*k, ay = (coords[i][1]-p.lat)*K, bx = (coords[i+1][0]-p.lon)*k, by = (coords[i+1][1]-p.lat)*K, dx = bx-ax, dy = by-ay, L2 = dx*dx+dy*dy;
+    let u = L2 ? -(ax*dx+ay*dy)/L2 : 0; u = Math.max(0, Math.min(1, u)); const x = ax+u*dx, y = ay+u*dy, d = Math.hypot(x, y);
+    if(d < bd){ bd = d; best = {lon: p.lon + x/k, lat: p.lat + y/K, d, brg: (Math.atan2(dx, dy)*180/Math.PI + 360) % 360} }
+  }
+  return best;
+}
+function onFix(){
+  let p = {lat:me.lat, lon:me.lon}, course = me.course;
+  if(nav && nav.route && me.acc < 40 && !nav.arrived){
+    const sp = snapTo(me, nav.route.geometry.coordinates);
+    if(sp && sp.d < Math.min(18, 6 + me.acc * 0.5)){ p = {lat:sp.lat, lon:sp.lon}; if(me.speed > 1.5) course = sp.brg }
+  }
+  tgt = {...p, t:performance.now(), speed: me.speed, course};
+  if(!disp) disp = {...p};
+}
+function frame(now){
+  requestAnimationFrame(frame);
+  if(!tgt || !disp || !meMarker) return;
+  let tx = tgt.lon, ty = tgt.lat; const dt = Math.min(1.2, (now - tgt.t) / 1000);
+  if(tgt.speed > 1.5 && tgt.course != null){ const d = tgt.speed * dt, r = tgt.course*Math.PI/180; tx += Math.sin(r)*d/(111320*Math.cos(ty*Math.PI/180)); ty += Math.cos(r)*d/110540 }
+  const gap = dist(disp, {lat:ty, lon:tx});
+  if(gap > 80){ disp = {lat:ty, lon:tx} } else { disp.lon += (tx - disp.lon) * 0.2; disp.lat += (ty - disp.lat) * 0.2 }
+  meMarker.setLngLat([disp.lon, disp.lat]);
+  const h = heading();
+  if(h != null){ if(dispH == null) dispH = h; const dl = ((h - dispH + 540) % 360) - 180; if(Math.abs(dl) > 0.3) dispH = (dispH + dl * 0.15 + 360) % 360; meMarker.setRotation(dispH) }
+  if(follow && now > camUntil && now - lastCam > 33){
+    lastCam = now; const o = {center:[disp.lon, disp.lat]};
+    if(headingUp && dispH != null) o.bearing = dispH;
+    map.jumpTo(o);
+  }
+}
+function updateCone(){ updateGlow() }
+function recenter(zoom){
+  if(!me) return; const h = dispH ?? heading(), c = disp || me;
+  const opts = {center:[c.lon, c.lat], duration:650, padding:{top: nav ? Math.round(window.innerHeight*0.36) : 0, bottom:0, left:0, right:0}};
   if(headingUp && h != null) opts.bearing = h;
-  if(map.getZoom() < 16) opts.zoom = nav ? 17.5 : 17;
-  if(nav) opts.offset = [0, Math.round(window.innerHeight*0.18)];
-  map.easeTo(opts);
+  if(zoom) opts.zoom = zoom; else if(map.getZoom() < 16) opts.zoom = nav ? 17.5 : 17;
+  camUntil = performance.now() + 700; map.easeTo(opts);
 }
 $('locBtn').onclick = () => { startGPS(); follow = true; $('locBtn').classList.add('on'); if(me) recenter(); else toast('Finding you…') };
 map.on('dragstart', () => { if(follow){ follow = false; $('locBtn').classList.remove('on') } });
 function onOrient(e){
   let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
-  if(h == null) return; compass = h; updateCone();
-  const now = Date.now();
-  if(headingUp && follow && (!me || me.speed <= 2) && now - (onOrient.t||0) > 300){ onOrient.t = now; map.rotateTo(h, {duration:280}) }
+  if(h == null) return; compass = h;
 }
 async function enableCompass(){
   if(enableCompass.on) return true;
@@ -1241,12 +1280,20 @@ async function navTick(){
   const st = nav.steps, near = nav.mode === 'walk' ? 15 : 25, far = nav.mode === 'walk' ? 70 : 150;
   // arrival
   const toDest = dist(me, nav.via ? dest : (dest.door || dest));
+  if(!nav.via && !nav.near && toDest < (nav.mode === 'walk' ? 60 : 110)){
+    nav.near = true; nav.side = destSide();
+    const sideTxt = nav.side === 'left' ? 'on your left' : nav.side === 'right' ? 'on your right' : 'ahead';
+    if(dest.door){ const c = nav.route.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
+    recenter(18.3); // zoom in so the door path is in view
+    speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : ''));
+  }
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
     nav.arrived = true; const n = findNote(dest); if(!nav.via) logDrop();
     const extra = trip.active && !nav.via ? tripArrived() : '';
     const walk = nav.mode === 'bike' && dest.door && dist(me, dest.door) > 10 ? `. Follow the dotted line, about ${fmtDist(dist(me, dest.door)).replace(' m', ' metres')} to the door` : '';
-    speak('You have arrived' + walk + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
-    $('navDist').textContent = 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
+    const sd = nav.side || destSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
+    speak('You have arrived' + sideTxt + walk + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
+    $('navDist').textContent = sd === 'left' ? 'Arrived · ◀ left' : sd === 'right' ? 'Arrived · right ▶' : 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; return;
   }
   hazardTick();
@@ -1285,13 +1332,26 @@ async function navTick(){
     }
   } else { nav.off = 0; nav.lastOff = 0 }
 }
+/* which side of you the destination is, from your direction of travel at the end of the route */
+function destSide(){
+  if(!nav || !dest) return null;
+  const c = nav.route.geometry.coordinates, door = dest.door || dest; if(c.length < 2) return null;
+  const end = {lon:c[c.length-1][0], lat:c[c.length-1][1]};
+  let j = c.length - 2; while(j > 0 && dist({lon:c[j][0], lat:c[j][1]}, end) < 15) j--;
+  const prev = {lon:c[j][0], lat:c[j][1]}, k = Math.cos(end.lat*Math.PI/180)*111320, K = 110540;
+  const vx = (end.lon - prev.lon)*k, vy = (end.lat - prev.lat)*K, wx = (door.lon - end.lon)*k, wy = (door.lat - end.lat)*K;
+  if(Math.hypot(wx, wy) < 4 || Math.hypot(vx, vy) < 1) return null;
+  const cross = vx*wy - vy*wx, dot = vx*wx + vy*wy, ang = Math.abs(Math.atan2(cross, dot)) * 180 / Math.PI;
+  if(ang < 25) return 'ahead';
+  return cross > 0 ? 'left' : 'right';
+}
 function endNav(switching){
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
   const wasShape = nav && nav.via; nav = null; if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
   map.getSource('route')?.setData({type:'FeatureCollection', features:[]}); clearDoorPath();
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
-  headingUp = false; $('compBtn').classList.remove('on'); map.rotateTo(0, {duration:400});
+  headingUp = false; $('compBtn').classList.remove('on'); camUntil = performance.now() + 500; map.easeTo({bearing:0, padding:{top:0, bottom:0, left:0, right:0}, duration:400});
   if(switching) return;
   if(dest) showPlace(dest, false); else $('fabs').style.bottom = '';
 }
