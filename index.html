@@ -115,6 +115,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <h2 id="cTitle" style="cursor:pointer"></h2>
   <button id="noteBtn" class="hide"></button>
   <div class="sub" id="cSub"></div>
+  <div id="cHist" class="hide" style="margin-top:10px;font-size:15px;font-weight:600;color:#c2006b"></div>
   <div id="cDoor" class="hide"></div>
   <div id="autoBar" class="hide" style="margin-top:12px;background:#fde7f2;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
     <b id="autoTxt" style="flex:1;color:#c2006b;min-width:150px"></b>
@@ -142,6 +143,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="navTop" class="hide">
   <svg id="navArrow" viewBox="0 0 24 24" fill="#fff"><path d="M12 3l6 9h-4v9h-4v-9H6z"/></svg>
   <div><div id="navDist"></div><div id="navText"></div></div>
+</div>
+<div id="tagBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:8;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How was this drop?</b><button class="ib" id="tagX" aria-label="Skip">✕</button></div>
+  <div class="chips" id="tagChips"></div>
 </div>
 <div id="navBot" class="hide">
   <div id="navSum"></div>
@@ -772,12 +777,43 @@ function showPlace(p, fly){
   $('card').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 250px)';
   if(!destMarker){ const el = document.createElement('div'); el.innerHTML = '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 43s15-14 15-26A15 15 0 0 0 2 17c0 12 15 26 15 26z" fill="#12A150" stroke="#fff" stroke-width="3"/><circle cx="17" cy="17" r="5.5" fill="#fff"/></svg>'; destMarker = new maplibregl.Marker({element:el, anchor:'bottom'}) }
   destMarker.setLngLat([p.lon, p.lat]).addTo(map);
-  p.door = null; $('cDoor').classList.add('hide'); doorMarker?.remove();
+  p.door = null; $('cDoor').classList.add('hide'); doorMarker?.remove(); showHist(p);
   $('doorBtn').textContent = findDoorMark(p) ? 'Move entrance' : 'Mark entrance';
   if(fly){ map.flyTo({center:[p.lon, p.lat], zoom:Math.max(map.getZoom(), 17.5), speed:1.6}); map.once('moveend', () => setTimeout(() => updateDoor(p), 500)) }
   else setTimeout(() => updateDoor(p), 50);
   if(n && fly) speak('Note: ' + n.text);
 }
+
+/* ---------- delivery history ---------- */
+let drops = S.get('drops', []);
+const TAGS = [['easy','Easy','#12A150'], ['hard','Hard to find','#b45309'], ['rude','Rude or unsafe','#b3261e'], ['tip','Great tipper','#b38f00'], ['stairs','Stairs / no lift','#475569']];
+const tagName = k => (TAGS.find(t => t[0] === k) || [, ''])[1];
+function dropsFor(p){
+  const k = noteKey(p.pc, p.num), a = normAddr(p.title || '');
+  return drops.filter(d => (k && d.key === k) || (a.length >= 6 && d.aKey === a) || (!k && dist(d, p) < 15)).sort((x, y) => y.t - x.t);
+}
+function ago(t){ const m = Math.round((Date.now() - t) / 60000); if(m < 60) return m + ' min ago'; const h = Math.round(m / 60); if(h < 24) return h + 'h ago'; const d = Math.round(h / 24); return d === 1 ? 'yesterday' : d < 30 ? d + ' days ago' : new Date(t).toLocaleDateString('en-GB', {day:'numeric', month:'short'}) }
+function showHist(p){
+  const L = dropsFor(p), el = $('cHist');
+  if(!L.length){ el.classList.add('hide'); return }
+  const lastTag = L.find(d => d.tag);
+  el.textContent = `📦 Delivered here ${L.length}×` + (lastTag ? ` · last time: ${tagName(lastTag.tag)}` : '') + ` · ${ago(L[0].t)}`;
+  el.classList.remove('hide');
+}
+let tagT = null;
+function logDrop(){
+  if(!dest || dest.food) return null;
+  const fav = favs.find(f => dist(f, dest) < 15); if(fav && ['Home','Work','Restaurant'].includes(fav.cat)) return null;
+  const d = {id:uid(), t:Date.now(), title:dest.title, pc:dest.pc || '', num:dest.num || '', key:noteKey(dest.pc, dest.num), aKey:normAddr(dest.title || ''), lat:dest.lat, lon:dest.lon,
+    door: dest.door ? {lat:dest.door.lat, lon:dest.door.lon, kind:dest.door.kind} : null, tag:null};
+  drops.push(d); if(drops.length > 3000) drops = drops.slice(-3000); S.set('drops', drops);
+  $('tagChips').innerHTML = TAGS.map(([k, n, c]) => `<button class="chip" data-tag="${k}" style="border:2px solid ${c};background:#fff;color:${c};font-weight:700">${n}</button>`).join('');
+  $('tagChips').onclick = e => { const b = e.target.closest('[data-tag]'); if(!b) return; d.tag = b.dataset.tag; S.set('drops', drops); hideTags(); toast('Saved: ' + tagName(d.tag)) };
+  $('tagBar').classList.remove('hide'); clearTimeout(tagT); tagT = setTimeout(hideTags, 20000);
+  return d;
+}
+function hideTags(){ clearTimeout(tagT); $('tagBar').classList.add('hide') }
+$('tagX').onclick = hideTags;
 
 /* ---------- entrances: yours > mapped > best guess ---------- */
 let doors = S.get('doors', []), doorMarker = null, markingDoor = false;
@@ -825,19 +861,20 @@ function updateDoor(p){
   if(p !== dest) return;
   let door = null; const mine = findDoorMark(p);
   if(mine) door = {lat:mine.eLat, lon:mine.eLon, kind:'mine'};
+  if(!door){ const h = dropsFor(p).find(d => d.door && d.door.kind !== 'guess'); if(h) door = {lat:h.door.lat, lon:h.door.lon, kind:'hist'} }
   if(!door){ let best = 35, hit = null;
     for(const f of detailFeats.values()) if(f.properties.k === 'entrance'){ const c = {lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]}; const d = dist(c, p); if(d < best){ best = d; hit = {...c, t:f.properties.t} } }
     if(hit) door = {lat:hit.lat, lon:hit.lon, kind:'mapped', t:hit.t} }
   if(!door) door = guessDoor(p);
   p.door = door; doorMarker?.remove();
   if(!door){ $('cDoor').classList.add('hide'); return }
-  const label = door.kind === 'mine' ? 'Your entrance' : door.kind === 'mapped' ? (door.t && door.t !== 'Entrance' ? door.t : 'Entrance') : 'Likely entrance';
+  const label = door.kind === 'mine' ? 'Your entrance' : door.kind === 'hist' ? 'Your last door' : door.kind === 'mapped' ? (door.t && door.t !== 'Entrance' ? door.t : 'Entrance') : 'Likely entrance';
   const el = document.createElement('div'); el.className = 'door' + (door.kind === 'guess' ? ' guess' : '');
   const ink = door.kind === 'guess' ? '#12A150' : '#fff';
   el.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="14.5" cy="12.5" r="1.2" fill="${ink}" stroke="none"/></svg></div><b></b>`;
   el.querySelector('b').textContent = label;
   doorMarker = new maplibregl.Marker({element:el, anchor:'bottom', offset:[0, 8]}).setLngLat([door.lon, door.lat]).addTo(map);
-  $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : 'Likely entrance (best guess, facing the street)');
+  $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'hist' ? 'The door you used last time' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : 'Likely entrance (best guess, facing the street)');
   $('cDoor').classList.remove('hide');
   $('goApple').href = `https://maps.apple.com/?daddr=${door.lat},${door.lon}&q=${encodeURIComponent(p.title)}`;
 }
@@ -961,12 +998,12 @@ $('menuBtn').onclick = () => {
     const id = b.dataset.go, f = favs.find(x => x.id === id), n = notes.find(x => x.id === id), it = f || n;
     closeModal(); showPlace({title: f ? f.name : n.label, sub: f ? f.cat : 'Note', lat:it.lat, lon:it.lon, pc:it.pc||'', num:it.num||''}, true);
   });
-  $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(JSON.stringify({favs, notes, shapes, doors})); toast('Backup copied') }catch(e){ toast("Couldn't copy") } };
+  $('bCopy').onclick = async () => { try{ await navigator.clipboard.writeText(JSON.stringify({favs, notes, shapes, doors, drops})); toast('Backup copied') }catch(e){ toast("Couldn't copy") } };
   $('bRestore').onclick = () => {
     modal(`<h3>Restore backup</h3><label for="rText">Paste your backup here</label><textarea id="rText"></textarea><div class="row"><button class="btn p" id="rOk">Restore</button><button class="btn" id="rCancel">Cancel</button></div>`);
     $('rCancel').onclick = closeModal;
     $('rOk').onclick = () => { try{ const d = JSON.parse($('rText').value); if(!Array.isArray(d.favs) || !Array.isArray(d.notes)) throw 0;
-      favs = d.favs; notes = d.notes; S.set('favs', favs); S.set('notes', notes); if(Array.isArray(d.shapes)){ shapes = d.shapes; S.set('shapes', shapes) } if(Array.isArray(d.doors)){ doors = d.doors; S.set('doors', doors) } drawMine(); closeModal(); toast('Restored') }catch(e){ toast("That doesn't look like an Artemis backup") } };
+      favs = d.favs; notes = d.notes; S.set('favs', favs); S.set('notes', notes); if(Array.isArray(d.shapes)){ shapes = d.shapes; S.set('shapes', shapes) } if(Array.isArray(d.doors)){ doors = d.doors; S.set('doors', doors) } if(Array.isArray(d.drops)){ drops = d.drops; S.set('drops', drops) } drawMine(); closeModal(); toast('Restored') }catch(e){ toast("That doesn't look like an Artemis backup") } };
   };
 };
 
@@ -1182,7 +1219,7 @@ async function navTick(){
   // arrival
   const toDest = dist(me, nav.via ? dest : (dest.door || dest));
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
-    nav.arrived = true; const n = findNote(dest);
+    nav.arrived = true; const n = findNote(dest); if(!nav.via) logDrop();
     const extra = trip.active && !nav.via ? tripArrived() : '';
     speak('You have arrived' + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
     $('navDist').textContent = 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
