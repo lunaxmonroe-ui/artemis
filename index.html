@@ -227,7 +227,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071710';
+const VERSION = '202612071720';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -284,7 +284,8 @@ try{ if(window.mlcontour){ demSource = new mlcontour.DemSource({url:DEM, encodin
 const map = new maplibregl.Map({
   maxPitch:60,
   container:'map', style:'https://tiles.openfreemap.org/styles/positron',
-  center:[-0.112,51.565], zoom:13.5, attributionControl:{compact:true}, pitchWithRotate:false
+  center:[-0.112,51.565], zoom:13.5, attributionControl:{compact:true}, pitchWithRotate:false,
+  pixelRatio: Math.min(2, window.devicePixelRatio || 1), fadeDuration:150 // iPhones draw at 3x; 2x looks the same and is much lighter
 });
 map.touchPitch && map.touchPitch.disable();
 
@@ -976,6 +977,7 @@ function updateDoor(p){
   const ink = door.kind === 'guess' ? '#12A150' : '#fff';
   el.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="14.5" cy="12.5" r="1.2" fill="${ink}" stroke="none"/></svg></div><b></b>`;
   el.querySelector('b').textContent = label;
+  el.style.cursor = 'pointer'; el.addEventListener('click', ev => { ev.stopPropagation(); lookAround(p) }); // tap your destination's door to see it
   doorMarker = new maplibregl.Marker({element:el, anchor:'bottom', offset:[0, 8]}).setLngLat([door.lon, door.lat]).addTo(map);
   $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'hist' ? 'The door you used last time' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : 'Likely entrance (best guess, facing the street)');
   if(door.tip) $('cDoor').textContent += ' · 💬 ' + door.tip;
@@ -1023,6 +1025,13 @@ map.on('click', async e => {
     markingDoor = false; const m = saveDoor(dest, e.lngLat.lat, e.lngLat.lng); askTip(m); return;
   }
   $('sug').classList.add('hide');
+  // tap an entrance (mapped or likely) to see the door straight away
+  const dh = map.queryRenderedFeatures([[e.point.x-16, e.point.y-16],[e.point.x+16, e.point.y+16]], {layers:['d-ent','g-door'].filter(l => map.getLayer(l))});
+  if(dh.length){
+    const px = f => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - e.point.x, q.y - e.point.y) - (f.layer.id === 'd-ent' ? 6 : 0) };
+    const f = dh.sort((a, b) => px(a) - px(b))[0], c = f.geometry.coordinates, mapped = f.layer.id === 'd-ent', t = mapped ? String(f.properties.t || 'Entrance') : '';
+    return lookAround({title: mapped ? (t === 'Entrance' ? 'Mapped door' : t) : 'Best guess', lat:c[1], lon:c[0], door:{lat:c[1], lon:c[0], kind: mapped ? 'mapped' : 'guess', t}});
+  }
   const hit = map.queryRenderedFeatures(e.point, {layers:['m-fav','m-note','d-moto','l-food','l-dock','l-bay'].filter(l => map.getLayer(l))})[0];
   if(hit && hit.layer.id === 'l-food'){ const pr = hit.properties; return showPlace({title:pr.name, sub:[pr.type, [pr.num, pr.street].filter(Boolean).join(' '), pr.pc].filter(Boolean).join(' · '), lat:+pr.lat, lon:+pr.lon, pc:pr.pc||'', num:pr.num||'', street:pr.street||'', food:true}, false) }
   if(hit && hit.layer.id === 'l-dock'){ const pr = hit.properties, c = hit.geometry.coordinates; return showPlace({title:pr.name, sub:'Santander · ' + pr.lbl + ' (live)', lat:c[1], lon:c[0], pc:'', num:''}, false) }
@@ -1195,7 +1204,9 @@ function frame(now){
   if(follow && now > camUntil && now - lastCam > 33){
     lastCam = now; const o = {center:[disp.lon, disp.lat]};
     if(headingUp && dispH != null) o.bearing = dispH;
-    map.jumpTo(o);
+    // only move the map when something actually changed (stops constant redraws when you're standing still)
+    const c = map.getCenter(), moved = dist({lat:c.lat, lon:c.lng}, disp) > 0.25, turned = o.bearing != null && Math.abs(((o.bearing - map.getBearing() + 540) % 360) - 180) > 0.4;
+    if(moved || turned) map.jumpTo(o);
   }
 }
 function updateCone(){ updateGlow() }
