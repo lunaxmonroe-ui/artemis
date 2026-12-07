@@ -114,7 +114,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 </div>
 <div class="fabs" id="fabs">
  <button class="fab" id="layBtn" aria-label="Map layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
- <button class="fab" id="doorBtn" aria-label="Arrow to the door" style="font-weight:800;font-size:14px">Door</button>
+ <button class="fab" id="doorBtn" aria-label="Look around at the door" style="font-weight:800;font-size:14px">Door</button>
  <button class="fab" id="nearBtn" aria-label="Find nearby bays" style="font-weight:800;font-size:15px">Bays</button>
   <button class="fab" id="d3Btn" aria-label="Switch 3D view" style="font-weight:800;font-size:16px">3D</button>
   <button class="fab" id="pinBtn" aria-label="Pin a favourite spot here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11z"/><path d="M12 7v6M9 10h6"/></svg></button>
@@ -157,15 +157,6 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="navTop" class="hide">
   <svg id="navArrow" viewBox="0 0 24 24" fill="#fff"><path d="M12 3l6 9h-4v9h-4v-9H6z"/></svg>
   <div><div id="navDist"></div><div id="navText"></div></div>
-</div>
-<div id="cmp" class="hide" style="position:fixed;left:10px;right:10px;top:calc(var(--st) + 10px);z-index:8;background:#fff;border-radius:22px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:12px;display:flex;gap:12px;align-items:center">
-  <div style="width:112px;height:112px;flex:none;border-radius:50%;background:#eef3f0;display:grid;place-items:center">
-    <svg id="cmpArrow" viewBox="0 0 24 24" width="80" height="80" style="transition:transform .25s linear"><path d="M12 2l7.5 19L12 16.6 4.5 21z" fill="#12A150" stroke="#0b6b34" stroke-width="1" stroke-linejoin="round"/></svg>
-  </div>
-  <div style="flex:1;min-width:0">
-    <div id="cmpNum" style="font-size:40px;font-weight:900;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
-    <div id="cmpSat" style="margin-top:8px;height:104px;border-radius:14px;overflow:hidden;position:relative;background:#cfd8d3"></div>
-  </div>
 </div>
 <div id="tagBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:8;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How was this drop?</b><button class="ib" id="tagX" aria-label="Skip">✕</button></div>
@@ -236,7 +227,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071645';
+const VERSION = '202612071650';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1009,7 +1000,7 @@ async function drawDoorPath(from, door, p){
 function clearDoorPath(){ doorPathSeq++; map.getSource('doorpath')?.setData(EMPTY) }
 
 $('doorBtn').onclick = () => { if(!dest) return; markingDoor = true; toast('Now tap the door on the map', 4000) };
-function closeCard(){ autoStop(); markingDoor = false; if(!nav) clearDoorPath(); if(!nav) doorMarker?.remove(); $('card').classList.add('hide'); $('fabs').style.bottom = ''; if(!nav && destMarker) destMarker.remove(); if(!nav){ dest = null; cmpHide() } }
+function closeCard(){ autoStop(); markingDoor = false; if(!nav) clearDoorPath(); if(!nav) doorMarker?.remove(); $('card').classList.add('hide'); $('fabs').style.bottom = ''; if(!nav && destMarker) destMarker.remove(); if(!nav) dest = null }
 $('cardX').onclick = closeCard;
 
 async function reverse(lat, lon){
@@ -1166,7 +1157,6 @@ function startGPS(){
     if(!meMarker){ meMarker = new maplibregl.Marker({element:meEl, rotationAlignment:'map'}).setLngLat([me.lon, me.lat]).addTo(map); disp = {lat:me.lat, lon:me.lon} }
     onFix(); updateGlow();
     if(nav) navTick();
-    if(cmpOn) cmpPaint();
   }, err => { toast(err.code === 1 ? 'Allow location for Safari in Settings › Privacy › Location Services' : 'Waiting for GPS…') },
   {enableHighAccuracy:true, maximumAge:0, timeout:20000});
   requestAnimationFrame(frame);
@@ -1221,7 +1211,6 @@ map.on('dragstart', () => { if(follow){ follow = false; $('locBtn').classList.re
 function onOrient(e){
   let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
   if(h == null) return; compass = h;
-  if(cmpOn) cmpPaint();
 }
 async function enableCompass(){
   if(enableCompass.on) return true;
@@ -1464,43 +1453,6 @@ async function navTick(){
     }
   } else { nav.off = 0; nav.lastOff = 0 }
 }
-/* ---------- Door arrow: tap Door for an arrow to your saved entrance (or the address), with the number big and a satellite close-up ---------- */
-let cmpOn = false, cmpKey = '', cmpAng = 0;
-function cmpTarget(){ if(!dest) return null; const d = dest.door; return d && (d.kind === 'mine' || d.kind === 'hist') ? d : dest }
-function bearingTo(a, b){ const k = Math.cos(a.lat*Math.PI/180); return (Math.atan2((b.lon-a.lon)*k, b.lat-a.lat)*180/Math.PI + 360) % 360 }
-function doorNumber(p){
-  const t = String(p.title || ''), flat = t.match(/\b(?:flat|apt|apartment|unit)\s*([\w-]+)/i);
-  const num = p.num || (t.replace(/\b(?:flat|apt|apartment|unit)\s*[\w-]+,?\s*/i, '').match(/^\s*(\d+[a-z]?)\b/i) || [])[1] || '';
-  return [flat ? 'Flat ' + flat[1] : '', num].filter(Boolean).join(' · ') || t.split(',')[0];
-}
-function satTiles(p){ // small satellite close-up, centred on the target
-  const z = 18, n = 2 ** z, s = Math.sin(p.lat*Math.PI/180);
-  const px = (p.lon + 180) / 360 * n * 256, py = (0.5 - Math.log((1+s)/(1-s)) / (4*Math.PI)) * n * 256, tx = Math.floor(px/256), ty = Math.floor(py/256);
-  let h = '';
-  for(let dx=-1; dx<=1; dx++) for(let dy=-1; dy<=1; dy++){ const x = tx+dx, y = ty+dy;
-    h += `<img src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}" style="position:absolute;width:256px;height:256px;max-width:none;left:${(x*256-px).toFixed(1)}px;top:${(y*256-py).toFixed(1)}px" alt="">` }
-  $('cmpSat').innerHTML = `<div style="position:absolute;left:50%;top:50%">${h}</div><div style="position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#ff7a00;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.3)"></div>`;
-}
-function cmpPaint(){
-  if(!cmpOn) return; const t = cmpTarget(); if(!t) return cmpHide();
-  const k = t.lat.toFixed(6) + ',' + t.lon.toFixed(6); if(k !== cmpKey){ cmpKey = k; satTiles(t); $('cmpNum').textContent = doorNumber(dest) } // address changed
-  if(!me) return;
-  const h = heading(), rel = bearingTo(me, t) - (h != null ? h : map.getBearing());
-  cmpAng += ((rel - cmpAng) % 360 + 540) % 360 - 180; // turn the short way round
-  $('cmpArrow').style.transform = `rotate(${cmpAng.toFixed(1)}deg)`;
-}
-function cmpHide(){ if(!cmpOn) return; cmpOn = false; $('cmp').classList.add('hide'); $('doorBtn').classList.remove('on'); if(nav) $('navTop').classList.remove('hide') }
-function cmpShow(){
-  const t = cmpTarget(); if(!t) return toast('Pick an address first');
-  cmpOn = true; const k = t.lat.toFixed(6) + ',' + t.lon.toFixed(6);
-  if(k !== cmpKey){ cmpKey = k; satTiles(t) }
-  $('cmpNum').textContent = doorNumber(dest);
-  $('cmp').classList.remove('hide'); $('navTop').classList.add('hide'); $('doorBtn').classList.add('on');
-  if(!me){ startGPS(); toast('Finding you…') }
-  cmpPaint();
-}
-$('doorBtn').onclick = async () => { if(cmpOn) return cmpHide(); await enableCompass(); cmpShow() };
-$('cmp').onclick = cmpHide; // tap the panel to close it
 /* which side of you the destination is, from your direction of travel at the end of the route */
 function destSide(){
   if(!nav || !dest) return null;
@@ -1515,7 +1467,6 @@ function destSide(){
   return cross > 0 ? 'left' : 'right';
 }
 function endNav(switching){
-  if(!switching) cmpHide();
   if(!switching) window.nav_active = false;
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
@@ -1783,6 +1734,7 @@ async function lookMly(p){
   }catch(e){ $('look').classList.add('hide'); toast("Couldn't open street photos") }
 }
 $('lookBtn').onclick = () => dest && lookAround(dest);
+$('doorBtn').onclick = () => dest ? lookAround(dest) : toast('Pick an address first'); // Street View facing the door
 $('lookX').onclick = () => { try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = ''; $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('look').classList.add('hide') };
 
 /* ---------- Nearby: motorbike bays and cycle hire ---------- */
