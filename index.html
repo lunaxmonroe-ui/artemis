@@ -227,7 +227,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071700';
+const VERSION = '202612071710';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1204,6 +1204,7 @@ function recenter(zoom){
   const opts = {center:[c.lon, c.lat], duration:650, padding:{top: nav ? Math.round(window.innerHeight*0.36) : 0, bottom:0, left:0, right:0}};
   if(headingUp && h != null) opts.bearing = h;
   if(zoom) opts.zoom = zoom; else if(map.getZoom() < 16) opts.zoom = nav ? 17.5 : 17;
+  if(nav && map.getLayer('sat')){ satTilt = satVisible(opts.zoom ?? map.getZoom()); opts.pitch = satTilt ? 50 : (is3d ? 48 : 0) } // satellite tilts while navigating
   camUntil = performance.now() + 700; map.easeTo(opts);
 }
 $('locBtn').onclick = () => { startGPS(); follow = true; $('locBtn').classList.add('on'); if(me) recenter(); else toast('Finding you…') };
@@ -1473,7 +1474,7 @@ function endNav(switching){
   const wasShape = nav && nav.via; nav = null; if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
   map.getSource('route')?.setData({type:'FeatureCollection', features:[]}); clearDoorPath();
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
-  headingUp = false; $('compBtn').classList.remove('on'); camUntil = performance.now() + 500; map.easeTo({bearing:0, padding:{top:0, bottom:0, left:0, right:0}, duration:400});
+  headingUp = false; $('compBtn').classList.remove('on'); camUntil = performance.now() + 500; satTilt = false; map.easeTo({bearing:0, pitch: is3d ? 48 : 0, padding:{top:0, bottom:0, left:0, right:0}, duration:400});
   if(switching) return;
   if(dest) showPlace(dest, false); else $('fabs').style.bottom = '';
 }
@@ -1852,7 +1853,7 @@ function initLayers(){
   // satellite (Esri World Imagery), under our paths, route, labels and icons
   map.addSource('sat', {type:'raster', tileSize:256, maxzoom:19, attribution:'Imagery © Esri, Maxar, Earthstar Geographics',
     tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}']});
-  add({id:'sat', type:'raster', source:'sat', layout:{visibility:'none'}, paint:{'raster-opacity':1, 'raster-fade-duration':200}}, 'a-path');
+  add({id:'sat', type:'raster', source:'sat', layout:{visibility:'none'}, paint:{'raster-opacity':1, 'raster-fade-duration':200, 'raster-brightness-min':0.03, 'raster-contrast':0.1, 'raster-saturation':0.12}}, 'a-path');
   map.addSource('lyr', {type:'geojson', data:EMPTY});
   // ride surface
   add({id:'l-unlit', type:'line', source:'lyr', minzoom:14.5, filter:['==',['get','k'],'unlit'], layout:{'line-cap':'butt'},
@@ -1900,7 +1901,25 @@ function applySat(){
   const z = map.getZoom(), on = satMode === 'on' || (satMode === 'auto' && z >= 16.6);
   map.setLayoutProperty('sat', 'visibility', on ? 'visible' : 'none');
   map.setPaintProperty('sat', 'raster-opacity', satMode === 'on' ? 1 : ['interpolate',['linear'],['zoom'],16.6,0,17.4,1]);
+  satLook();
 }
+/* ---------- satellite look: Google-style labels and a dark edge on the pink route over the photo; tilt while navigating ---------- */
+let satShown = null, satTilt = false;
+const satVisible = (z = map.getZoom()) => satMode === 'on' || (satMode === 'auto' && z >= 17);
+function satLook(){
+  if(!map.getLayer('sat')) return;
+  const on = satVisible();
+  if(on !== satShown){ satShown = on;
+    const set = (id, k, v) => { try{ map.setPaintProperty(id, k, v) }catch(e){} };
+    for(const id of ['route-case','doorpath-case']) set(id, 'line-color', on ? '#2b0a1d' : '#fff');
+    for(const l of map.getStyle().layers) if(l['source-layer'] === 'transportation_name' && l.type === 'symbol'){
+      set(l.id, 'text-color', on ? '#fff' : '#1f2b24'); set(l.id, 'text-halo-color', on ? '#111' : '#fff'); set(l.id, 'text-halo-width', on ? 2.4 : 2.2) }
+    set('a-housenum', 'text-color', on ? '#fff' : '#2b3530'); set('a-housenum', 'text-halo-color', on ? '#111' : '#fff');
+  }
+  const tilt = !!nav && on;
+  if(tilt !== satTilt){ satTilt = tilt; camUntil = performance.now() + 850; map.easeTo({pitch: tilt ? 50 : (is3d ? 48 : 0), duration:800}) }
+}
+map.on('zoomend', () => { try{ satLook() }catch(e){} });
 function applyLayers(){
   for(const [g, ids] of Object.entries(LGROUPS)) for(const id of ids){ try{ map.setLayoutProperty(id, 'visibility', L[g] ? 'visible' : 'none') }catch(e){} }
   try{ map.setFilter('a-poi', L.food && poiFilter ? ['all', poiFilter, ['!',['in',['get','class'],['literal',FOODC]]]] : poiFilter) }catch(e){}
