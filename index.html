@@ -228,7 +228,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071730';
+const VERSION = '202612071740';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -986,6 +986,7 @@ function updateDoor(p){
   $('cDoor').classList.remove('hide');
   $('goApple').href = `https://maps.apple.com/?daddr=${door.lat},${door.lon}&q=${encodeURIComponent(p.title)}`;
   if(!nav){ try{ const v = lookSpot(p); drawDoorPath(v.at, door, p) }catch(e){} }
+  try{ prefetchRoutes(p) }catch(e){}
 }
 /* the last bit on foot: from the street (or where the route ends) to the door */
 let doorPathSeq = 0;
@@ -1373,11 +1374,10 @@ async function startNav(mode, via, fromHere=true, direct=false){
     const pts = via ? (fromHere ? [me, ...via] : via) : [me, dest.door || dest];
     let r, pref = 'fast';
     if(pick){
-      toast('Finding routes…', 1500);
-      const rs = await getRoute(pts, mode, true, 3).catch(async () => [await getRoute(pts, mode)]);
-      if(mode === 'bike'){ const q = await quietRoute(pts).catch(() => null); if(q) rs.push(q) }
-      await scoreMain(rs).catch(() => {});
-      await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null, prof:[]})) }));
+      const tg = pts[pts.length-1], ready = pre && pre.mode === mode && Date.now() - pre.t < 120000 && dist(pre.from, me) < 50 && dist(pre.to, tg) < 3 ? await pre.p : null;
+      if(!ready) toast('Finding routes…', 1500);
+      const rs = ready || await findChoices(pts, mode);
+      pre = null;
       r = await showChoices(rs, mode); if(!r) return; pref = r.pref;
     } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
@@ -2379,6 +2379,26 @@ async function routeFor(pts, mode){
   return getRoute(pts, mode);
 }
 const mainCache = new Map();
+/* route choices: everything at once, and nothing slow holds the list up */
+const within = (p, ms, fb = null) => Promise.race([Promise.resolve(p).catch(() => fb), new Promise(r => setTimeout(() => r(fb), ms))]);
+async function findChoices(pts, mode){
+  const [rs0, q] = await Promise.all([
+    getRoute(pts, mode, true, 3).catch(async () => [await getRoute(pts, mode)]),
+    mode === 'bike' ? within(quietRoute(pts), 6000) : null
+  ]);
+  const rs = [...rs0]; if(q) rs.push(q);
+  await Promise.all([within(scoreMain(rs), 4000), ...rs.map(x => within(routeHills(x.geometry.coordinates).then(hl => { x.hills = hl }), 3500))]);
+  for(const x of rs) if(!x.hills) x.hills = {climb:null, prof:[]};
+  return rs;
+}
+/* start working out bike routes as soon as an address is on screen, so Go is quick */
+let pre = null;
+function prefetchRoutes(p){
+  if(nav || !me || p !== dest) return;
+  const to = p.door || p; if(pre && dist(pre.to, to) < 3 && dist(pre.from, me) < 50 && Date.now() - pre.t < 120000) return;
+  const from = {lat:me.lat, lon:me.lon};
+  pre = {mode:'bike', from, to:{lat:to.lat, lon:to.lon}, t:Date.now(), p:findChoices([from, to], 'bike').catch(() => null)};
+}
 async function scoreMain(routes){
   const all = routes.flatMap(r => r.geometry.coordinates); if(!all.length) return;
   let w = 180, s0 = 90, e = -180, n = -90; for(const c of all){ w = Math.min(w, c[0]); e = Math.max(e, c[0]); s0 = Math.min(s0, c[1]); n = Math.max(n, c[1]) }
