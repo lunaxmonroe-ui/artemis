@@ -83,6 +83,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .rpill b{font-weight:900}.rpill.on{background:#e6007e;color:#fff;border-color:#fff}
 .rsel b{font-size:14px;color:#e6007e}.rsel .rbig{font-size:24px;font-weight:900;margin-top:2px}.rsel small{display:block;color:var(--mut);font-size:14px;margin-top:2px}
 .rhint{color:var(--mut);font-size:13px;margin:6px 0 0}
+.rdark{margin-top:6px;font-size:14px;font-weight:700;color:#312e81;background:#eef0ff;border-radius:10px;padding:6px 10px;display:inline-block}
 .ropt{display:block;width:100%;text-align:left;border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;background:#fff}
 .ropt.on{border-color:#e6007e;background:#fff5fa}
 .ropt .tg{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-right:4px;background:#eef3f0;color:#0b6b36}
@@ -240,7 +241,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071610';
+const VERSION = '202612071640';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1347,14 +1348,14 @@ function showChoices(routes, mode){
       choiceMarks.forEach((m, i) => { const el = m.getElement(); el.classList.toggle('on', i === sel); el.style.zIndex = i === sel ? 3 : 2 });
       const o = opts[sel], r = o.r, {mins, eta} = info(o);
       $('rsList').innerHTML = `<div class="rsel"><b>${esc(o.names.join(' · '))}</b><div class="rbig">${mins} min · ${esc(fmtDist(r.distance))}</div>
-        <small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : ''} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}</small></div>
+        <small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : ''} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}</small>${r.parkDark >= 30 ? `<div class="rdark">🌙 ${esc(fmtDist(r.parkDark))} through a dark park</div>` : ''}</div>
         ${opts.length > 1 ? '<p class="rhint">Tap a route on the map to switch</p>' : ''}`;
     };
     choosing = {routes: opts.map(o => o.r), pick: i => { if(opts[i]){ sel = i; paint() } }};
     clearMarks();
     opts.forEach((o, i) => {
       const el = document.createElement('button'); el.className = 'rpill'; el.type = 'button';
-      el.innerHTML = `${esc(o.names.join(' · '))} <b>${info(o).mins} min</b>`;
+      el.innerHTML = `${esc(o.names.join(' · '))} <b>${info(o).mins} min</b>${o.r.parkDark >= 30 ? ' 🌙' : ''}`;
       el.addEventListener('pointerdown', () => { pillTap = Date.now() });
       el.addEventListener('click', ev => { ev.stopPropagation(); choosing?.pick(i) });
       const at = labelSpot(o.r, opts.filter(x => x !== o).map(x => x.r));
@@ -1401,6 +1402,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
       const rs = await getRoute(pts, mode, true, 3).catch(async () => [await getRoute(pts, mode)]);
       if(mode === 'bike'){ const q = await quietRoute(pts).catch(() => null); if(q) rs.push(q) }
       await scoreMain(rs).catch(() => {});
+      if(mode === 'bike' && isDark()) await Promise.race([scoreParks(rs).catch(() => {}), new Promise(ok => setTimeout(ok, 6000))]); // don't hold up the routes if the map server is slow
       await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null, prof:[]})) }));
       r = await showChoices(rs, mode); if(!r) return; pref = r.pref;
     } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
@@ -1409,7 +1411,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
     nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
     nav.leavesZone = r.geometry.coordinates.some(c => !inRing(c, ZONE)); zoneShadeVis();
-    prepHazards();
+    prepHazards(); parkCheck(r);
     if(!via && dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) } else clearDoorPath();
   }catch(e){ return toast('Route service is busy. Try again, or use Apple Maps.') }
   $('card').classList.add('hide'); $('top').classList.add('hide'); $('shapeCard').classList.add('hide');
@@ -1495,7 +1497,7 @@ async function navTick(){
           r = rs.reduce((a, b) => (b.hills.climb ?? 1e9) < (a.hills.climb ?? 1e9) ? b : a);
         } else r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.mode);
         rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode});
-        if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }
+        if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards(); parkCheck(r) }
       }catch(e){}
       if(nav) nav.rerouting = false;
     }
@@ -1941,7 +1943,7 @@ function initLayers(){
   map.addSource('lyr', {type:'geojson', data:EMPTY});
   // ride surface
   add({id:'l-unlit', type:'line', source:'lyr', minzoom:14.5, filter:['==',['get','k'],'unlit'], layout:{'line-cap':'butt'},
-    paint:{'line-color':'#312e81','line-width':['interpolate',['linear'],['zoom'],14.5,2.5,18,6],'line-dasharray':[1.5,1],'line-opacity':0.4}}, 'route-case');
+    paint:{'line-color':'#312e81','line-width':['interpolate',['linear'],['zoom'],14.5,2.5,18,6],'line-dasharray':[1.5,1],'line-opacity':0}}, 'route-case');
   add({id:'l-rough', type:'line', source:'lyr', minzoom:14.5, filter:['==',['get','k'],'rough'],
     paint:{'line-color':'#a16207','line-width':['interpolate',['linear'],['zoom'],14.5,2,18,5],'line-dasharray':[2,1.2],'line-opacity':0.85}}, 'route-case');
   add({id:'l-cobble', type:'line', source:'lyr', minzoom:14.5, filter:['==',['get','k'],'cobble'], layout:{'line-cap':'round'},
@@ -1991,13 +1993,37 @@ function applyLayers(){
   try{ map.setFilter('a-poi', L.food && poiFilter ? ['all', poiFilter, ['!',['in',['get','class'],['literal',FOODC]]]] : poiFilter) }catch(e){}
   const bf = L.bikepark ? (L.hire ? ['==',['get','subclass'],'bicycle_parking'] : bikeFilter) : (L.hire ? null : ['==',['get','subclass'],'bicycle_rental']);
   for(const id of ['a-bike','a-bike-l']){ try{ map.setLayoutProperty(id, 'visibility', bf ? 'visible' : 'none'); if(bf) map.setFilter(id, bf) }catch(e){} }
-  try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark() ? 0.75 : 0.35) }catch(e){}
+  try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark() ? 0.8 : 0) }catch(e){}
   applySat();
   if(L.hire) startDocks(); else stopDocks();
   loadLayers();
 }
-setInterval(() => { try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark() ? 0.75 : 0.35) }catch(e){} }, 300000);
+setInterval(() => { try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark() ? 0.8 : 0) }catch(e){} }, 300000);
 
+/* paths through parks with no street lights (in parks, a path is dark unless it's mapped as lit).
+   Everywhere else in London is lit, so these are the only unlit stretches Artemis cares about, and only after dark. */
+const parkCache = new Map();
+async function parkPaths(bb){ // bb = "south,west,north,east"
+  if(parkCache.has(bb)) return parkCache.get(bb);
+  const d = await overpass(`[out:json][timeout:25];(way["leisure"~"^(park|common|nature_reserve|recreation_ground)$"](${bb});rel["leisure"~"^(park|common|nature_reserve|recreation_ground)$"](${bb}););map_to_area->.pa;way(area.pa)["highway"~"^(path|footway|cycleway|bridleway|track|pedestrian)$"]["lit"!="yes"](${bb});out geom;`, 22000);
+  const P = (d.elements || []).filter(x => x.type === 'way' && x.geometry && x.geometry.length > 1).map(x => ['way' + x.id, x.geometry.map(g => [g.lon, g.lat])]);
+  parkCache.set(bb, P); return P;
+}
+/* after dark, how much of each route runs on unlit park paths (metres) */
+async function scoreParks(routes){
+  const all = routes.flatMap(r => r.geometry.coordinates); if(!all.length) return;
+  let w = 180, s0 = 90, e = -180, n = -90; for(const c of all){ w = Math.min(w, c[0]); e = Math.max(e, c[0]); s0 = Math.min(s0, c[1]); n = Math.max(n, c[1]) }
+  const P = (await parkPaths(`${(s0-0.002).toFixed(3)},${(w-0.003).toFixed(3)},${(n+0.002).toFixed(3)},${(e+0.003).toFixed(3)}`)).map(x => x[1]);
+  for(const r of routes){
+    r._park = P; const c = r.geometry.coordinates; let m = 0;
+    for(let i = 1; i < c.length; i++){ const a = {lon:c[i-1][0], lat:c[i-1][1]}, b = {lon:c[i][0], lat:c[i][1]}, L0 = dist(a, b), n = Math.max(1, Math.ceil(L0 / 10));
+      for(let j = 0; j < n; j++){ const t = (j + 0.5) / n, q = {lon:a.lon + (b.lon-a.lon)*t, lat:a.lat + (b.lat-a.lat)*t}; // every ~10 m
+        if(P.some(l => distToLine(q, l) < 8)) m += L0 / n } }
+    r.parkDark = Math.round(m);
+  }
+}
+/* after dark, look up dark park paths for a route we're riding (if not done when picking), then refresh the warnings */
+function parkCheck(r){ if(nav?.mode !== 'bike' || !isDark() || r._park) return; scoreParks([r]).then(() => { if(nav && nav.route === r) prepHazards() }).catch(() => {}) }
 /* layer data from OpenStreetMap, loaded as you go */
 const lFetched = {roads:[], food:[], surface:[]}, lyrFeats = new Map(); let lBusy = false;
 async function loadLayers(){
@@ -2012,9 +2038,10 @@ async function loadLayers(){
     lines.push(`way["oneway"="yes"]["oneway:bicycle"="no"](${bb});`, `way["highway"]["busway"~"lane"](${bb});`, `way["highway"]["busway:left"~"lane"](${bb});`, `way["highway"]["busway:right"~"lane"](${bb});`, `way["highway"]["busway:both"~"lane"](${bb});`, `way["highway"]["lanes:bus"](${bb});`);
   }
   if(need.includes('food')) pts.push(`nwr["amenity"~"^(restaurant|fast_food|cafe|ice_cream)$"]["name"](${bb});`, `nwr["shop"~"^(supermarket|convenience|bakery|pastry|alcohol|greengrocer|deli|butcher)$"]["name"](${bb});`);
-  if(need.includes('surface')) lines.push(`way["highway"]["surface"~"^(sett|cobblestone|unhewn_cobblestone|gravel|fine_gravel|unpaved|dirt|ground|grass|compacted|pebblestone|mud|sand|earth|woodchips)$"](${bb});`, `way["highway"~"^(path|footway|cycleway|bridleway|track|steps|pedestrian|service|living_street|residential|unclassified)$"]["lit"="no"](${bb});`);
+  if(need.includes('surface')) lines.push(`way["highway"]["surface"~"^(sett|cobblestone|unhewn_cobblestone|gravel|fine_gravel|unpaved|dirt|ground|grass|compacted|pebblestone|mud|sand|earth|woodchips)$"](${bb});`);
   const q = `[out:json][timeout:25];${pts.length ? '(' + pts.join('') + ');out center tags;' : ''}${lines.length ? '(' + lines.join('') + ');out geom;' : ''}`;
   lBusy = true;
+  if(need.includes('surface')) parkPaths(bb).then(P => { for(const [id, coords] of P) lyrFeats.set(id + 'unlit', {type:'Feature', geometry:{type:'LineString', coordinates:coords}, properties:{k:'unlit'}}); map.getSource('lyr')?.setData({type:'FeatureCollection', features:[...lyrFeats.values()]}); if(nav) prepHazards() }).catch(() => {});
   try{
     const d = await overpass(q, 22000);
     for(const el of d.elements || []){
@@ -2025,7 +2052,6 @@ async function loadLayers(){
         if(t['oneway:bicycle'] === 'no' && t.oneway === 'yes') ln('contra');
         if(/lane/.test((t.busway||'') + (t['busway:left']||'') + (t['busway:right']||'') + (t['busway:both']||'')) || t['lanes:bus']) ln('bus');
         if(ROUGH.test(t.surface || '')) ln(/sett|cobble/.test(t.surface) ? 'cobble' : 'rough');
-        if(t.lit === 'no') ln('unlit');
         continue;
       }
       const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) continue;
@@ -2095,15 +2121,13 @@ function prepHazards(){
   const o = {lat:co[0][1], lon:co[0][0]}, kx = Math.cos(o.lat*Math.PI/180)*111320, ky = 110540, XY = c => [(c[0]-o.lon)*kx, (c[1]-o.lat)*ky];
   const R = co.map(XY), cum = [0]; for(let i=1; i<R.length; i++) cum[i] = cum[i-1] + Math.hypot(R[i][0]-R[i-1][0], R[i][1]-R[i-1][1]);
   nav.rxy = R; nav.cum = cum; nav.o = o;
-  if(!L.surface) return;
   const CELL = 30, grid = new Map(), key = (x, y) => Math.floor(x/CELL) + ',' + Math.floor(y/CELL);
-  for(const f of lyrFeats.values()){
-    const k = f.properties.k; if(!['cobble','rough','unlit'].includes(k)) continue;
-    const l = f.geometry.coordinates.map(XY);
+  const addLine = (coords, k) => { const l = coords.map(XY);
     for(let i=0; i<l.length-1; i++){ const a = l[i], b = l[i+1];
       for(let x = Math.floor((Math.min(a[0],b[0])-8)/CELL); x <= Math.floor((Math.max(a[0],b[0])+8)/CELL); x++)
-        for(let y = Math.floor((Math.min(a[1],b[1])-8)/CELL); y <= Math.floor((Math.max(a[1],b[1])+8)/CELL); y++){ const kk = x+','+y; if(!grid.has(kk)) grid.set(kk, []); grid.get(kk).push([a, b, k]) } }
-  }
+        for(let y = Math.floor((Math.min(a[1],b[1])-8)/CELL); y <= Math.floor((Math.max(a[1],b[1])+8)/CELL); y++){ const kk = x+','+y; if(!grid.has(kk)) grid.set(kk, []); grid.get(kk).push([a, b, k]) } } };
+  if(L.surface) for(const f of lyrFeats.values()){ const k = f.properties.k; if(['cobble','rough','unlit'].includes(k)) addLine(f.geometry.coordinates, k) }
+  for(const l of nav.route._park || []) addLine(l, 'unlit'); // unlit park paths found when the route was picked
   if(!grid.size) return;
   const segD = (p, a, c) => { const dx = c[0]-a[0], dy = c[1]-a[1], Lq = dx*dx+dy*dy; let t = Lq ? ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/Lq : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy) };
   let run = null;
@@ -2130,7 +2154,7 @@ function hazardTick(){
     if(ahead < -10){ h.done = true; continue }
     if(ahead <= look){ h.done = true;
       if(h.k === 'unlit' && !isDark()) continue;
-      const what = h.k === 'cobble' ? 'Cobbles' : h.k === 'rough' ? 'Rough surface' : 'Unlit path';
+      const what = h.k === 'cobble' ? 'Cobbles' : h.k === 'rough' ? 'Rough surface' : 'Unlit park path';
       toast('⚠ ' + what + (ahead > 10 ? ' in ' + fmtDist(ahead) : ' here'), 3500);
       if(!window.speechSynthesis?.speaking) speak(what + ' ahead');
     }
@@ -2148,7 +2172,7 @@ function openLayers(){
     ${sw('food', 'Food pickups', 'Restaurants, takeaways and shops with type icons. Tap one for its entrance and your pickup note')}
     ${sw('hire', 'Hire bikes', 'Santander docks with live bikes and free spaces, Lime and Forest bays')}
     ${sw('bikepark', 'Bike parking', 'Blue P stands for locking up a bike. Off by default to keep the map clear')}
-    ${sw('surface', 'Ride surface', 'Cobbles and rough paths, plus unlit paths (darker after sunset). Warns you on the route ahead')}
+    ${sw('surface', 'Ride surface', 'Cobbles and rough paths, plus unlit park paths after dark. Warns you on the route ahead')}
     </div>
     <div class="row"><button class="btn p" id="nearBike">Walk to nearest hire bike</button></div>
     <p style="color:var(--mut);font-size:13px">Key: <b style="color:#1f2937">traffic light</b> lights · <b style="color:#22c55e">green man</b> light-controlled crossing · <b>black stripes</b> zebra · <b style="color:#15803d">green bike</b> toucan (bike) crossing · <b style="color:#e03131">red line</b> bus lane · <b style="color:#b45309">brown badges</b> food and shops · <b style="color:#ec0000">red bike</b> Santander dock (faded = empty) · <b style="color:#2fbf3a">L</b> Lime bay · <b style="color:#0f766e">F</b> Forest bay · <b style="color:#78573a">dots</b> cobbles · <b style="color:#a16207">dashes</b> rough surface · <b style="color:#312e81">navy dashes</b> unlit. Details show from street level zoom. Satellite © Esri.</p>
