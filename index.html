@@ -235,7 +235,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071850';
+const VERSION = '202612071905';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1457,7 +1457,7 @@ async function navTick(){
     $('navDist').textContent = sd === 'left' ? 'Arrived · ◀ left' : sd === 'right' ? 'Arrived · right ▶' : 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; return;
   }
-  hazardTick();
+  hazardTick(); try{ laneTick() }catch(e){}
   // move to next step once we pass the turn
   while(nav.i < st.length - 1){
     const loc = st[nav.i].maneuver.location;
@@ -2219,6 +2219,7 @@ function prepHazards(){
   const o = {lat:co[0][1], lon:co[0][0]}, kx = Math.cos(o.lat*Math.PI/180)*111320, ky = 110540, XY = c => [(c[0]-o.lon)*kx, (c[1]-o.lat)*ky];
   const R = co.map(XY), cum = [0]; for(let i=1; i<R.length; i++) cum[i] = cum[i-1] + Math.hypot(R[i][0]-R[i-1][0], R[i][1]-R[i-1][1]);
   nav.rxy = R; nav.cum = cum; nav.o = o;
+  prepLanes().catch(() => {});
   if(!L.surface) return;
   const CELL = 30, grid = new Map(), key = (x, y) => Math.floor(x/CELL) + ',' + Math.floor(y/CELL);
   for(const f of lyrFeats.values()){
@@ -2241,6 +2242,70 @@ function prepHazards(){
   }
   nav.hz = nav.hz.filter(h => h.end - h.at >= 8 || h.k !== 'unlit');
   for(const h of nav.hz) if(h.at < 20) h.done = true; // already on it at the start
+}
+/* ---------- bike lanes ahead: cycle paths, painted lanes, bus lanes and numbered Cycleways along the route ---------- */
+const laneCache = new Map();
+const LANE_NAME = {track:'Cycle path', lane:'Cycle lane', bus:'Bus lane'};
+async function prepLanes(){
+  if(!nav || nav.mode !== 'bike' || !nav.rxy) return;
+  const n0 = nav, co = nav.route.geometry.coordinates; nav.lanes = [];
+  let w = 180, s = 90, e = -180, n = -90; for(const c of co){ w = Math.min(w, c[0]); e = Math.max(e, c[0]); s = Math.min(s, c[1]); n = Math.max(n, c[1]) }
+  const bb = [s - 0.0015, w - 0.002, n + 0.0015, e + 0.002].map(v => v.toFixed(4)).join(','), key = bb;
+  let els = laneCache.get(key);
+  if(!els){
+    const L = '^(lane|opposite_lane|track|opposite_track|share_busway|opposite_share_busway)$';
+    const q = `[out:json][timeout:20];(way["highway"="cycleway"](${bb});way["bicycle"="designated"]["highway"~"^(path|footway)$"](${bb});way["cycleway"~"${L}"](${bb});way["cycleway:left"~"${L}"](${bb});way["cycleway:right"~"${L}"](${bb});way["cycleway:both"~"${L}"](${bb});way["busway"~"lane"](${bb});way["busway:left"~"lane"](${bb});way["busway:right"~"lane"](${bb});way["busway:both"~"lane"](${bb});way["lanes:bus"](${bb});way["bus:lanes"~"designated"](${bb}););out geom;relation["route"="bicycle"]["ref"~"^(CS|C|Q) ?[0-9]+"](${bb});out geom(${bb});`;
+    els = (await overpass(q, 20000)).elements || []; laneCache.set(key, els);
+  }
+  if(nav !== n0) return;
+  const o = nav.o, kx = Math.cos(o.lat*Math.PI/180)*111320, ky = 110540, XY = g => [(g.lon-o.lon)*kx, (g.lat-o.lat)*ky];
+  const CELL = 30, grid = new Map(), add = (l, k, r, tol) => { for(let i = 0; i < l.length-1; i++){ const a = l[i], b = l[i+1];
+    for(let x = Math.floor((Math.min(a[0],b[0])-tol)/CELL); x <= Math.floor((Math.max(a[0],b[0])+tol)/CELL); x++)
+      for(let y = Math.floor((Math.min(a[1],b[1])-tol)/CELL); y <= Math.floor((Math.max(a[1],b[1])+tol)/CELL); y++){ const kk = x+','+y; if(!grid.has(kk)) grid.set(kk, []); grid.get(kk).push([a, b, k, r, tol]) } } };
+  const cls = t => { const v = k => t[k] || '', cw = [v('cycleway'), v('cycleway:left'), v('cycleway:right'), v('cycleway:both')].join(' ');
+    if(t.highway === 'cycleway' || /path|footway/.test(t.highway || '') || /track/.test(cw)) return 'track';
+    if(/lane/.test(cw)) return 'lane';
+    if(/share_busway/.test(cw) || t.busway || t['busway:left'] || t['busway:right'] || t['busway:both'] || t['lanes:bus'] || t['bus:lanes']) return 'bus';
+    return null };
+  for(const el of els){
+    if(el.type === 'way' && el.geometry){ const k = cls(el.tags || {}); if(k) add(el.geometry.map(XY), k, null, k === 'track' ? 5 : 7) }
+    else if(el.type === 'relation'){ const ref = String(el.tags.ref || '').replace(/^CS ?/, 'CS').replace(/^C ?/, 'C').replace(/^Q ?/, 'Q');
+      for(const m of el.members || []) if(m.type === 'way' && m.geometry) add(m.geometry.filter(Boolean).map(XY), null, ref, 7) }
+  }
+  const R = nav.rxy, cum = nav.cum, total = cum[cum.length-1], rank = {track:3, lane:2, bus:1};
+  const segD = (p, a, c) => { const dx = c[0]-a[0], dy = c[1]-a[1], Lq = dx*dx+dy*dy; let t = Lq ? ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/Lq : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy) };
+  const runs = []; let run = null;
+  for(let i = 0; i < R.length-1; i++){ const segLen = cum[i+1] - cum[i];
+    for(let st = 0; st < segLen; st += 8){ const t = segLen ? st/segLen : 0, p = [R[i][0] + (R[i+1][0]-R[i][0])*t, R[i][1] + (R[i+1][1]-R[i][1])*t], at = cum[i] + st;
+      let kind = null, ref = null;
+      for(const [a, b, k, r, tol] of grid.get(Math.floor(p[0]/CELL) + ',' + Math.floor(p[1]/CELL)) || []) if(segD(p, a, b) < tol){ if(k && (!kind || rank[k] > rank[kind])) kind = k; if(r) ref = r }
+      if(!kind && ref) kind = 'track'; // on a numbered Cycleway
+      if(kind){ if(run && run.k === kind && at - run.end < 25){ run.end = at; run.ref = run.ref || ref } else { run = {k:kind, ref, at, end:at}; runs.push(run) } }
+    } }
+  nav.lanes = runs.filter(r => r.end - r.at >= 40);
+  nav.lanes.forEach((r, i) => { const nx = nav.lanes[i+1];
+    r.quietEnd = total - r.end < 30 || (nx && nx.at - r.end < 30); // runs to the end, or straight into another lane: no "ends" message
+    if(r.at < 20) r.started = true });
+}
+function laneTick(){
+  if(!nav?.lanes?.length || !me || !nav.rxy) return;
+  const R = nav.rxy, o = nav.o, p = [(me.lon-o.lon)*Math.cos(o.lat*Math.PI/180)*111320, (me.lat-o.lat)*110540];
+  let best = Infinity, prog = 0;
+  for(let i = 0; i < R.length-1; i++){ const a = R[i], c = R[i+1], dx = c[0]-a[0], dy = c[1]-a[1], Lq = dx*dx+dy*dy; let t = Lq ? ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/Lq : 0; t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy); if(d < best){ best = d; prog = nav.cum[i] + Math.sqrt(Lq)*t } }
+  const busy = () => window.speechSynthesis?.speaking;
+  let onOne = false; // still on the last lane: say it ends before announcing the next one
+  for(const r of nav.lanes){
+    const cw = r.ref ? 'Cycleway ' + r.ref.replace(/^(CS|C|Q)/, '$1 ') : '', name = LANE_NAME[r.k] + (cw ? ' · ' + cw : '');
+    if(!r.started){ const ahead = r.at - prog; if(onOne) break;
+      if(ahead < -15){ r.started = true; continue }
+      if(ahead <= 100){ if(busy() && ahead > 15) continue; r.started = true;
+        toast('🚲 ' + name + (ahead > 10 ? ' in ' + fmtDist(ahead) : ' starts here'), 4000); speak(LANE_NAME[r.k] + ' ahead' + (cw ? ', ' + cw : '')) }
+    } else if(!r.ended && !r.quietEnd){ const left = r.end - prog; if(left > -30) onOne = true;
+      if(left < -30){ r.ended = true; continue }
+      if(left <= 25){ if(busy() && left > 0) continue; r.ended = true; onOne = false; toast('🚲 ' + LANE_NAME[r.k] + ' ends' + (left > 8 ? ' in ' + fmtDist(left) : ''), 3500); speak(LANE_NAME[r.k] + ' ends') }
+    }
+  }
 }
 function hazardTick(){
   if(!nav?.hz?.length || !me || !nav.rxy) return;
