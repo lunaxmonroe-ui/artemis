@@ -163,6 +163,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div class="chips" id="tagChips"></div>
   <button class="chip" id="hereDoor" style="margin-top:8px;width:100%;background:#12A150;color:#fff;font-weight:700;border:0">📍 I'm at the door now — save it</button>
 </div>
+<div id="dcBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
+  <b>Is the pink dot on the door?</b>
+  <div class="row" style="margin-top:8px"><button class="btn p" id="dcSave">Save entrance</button><button class="btn" id="dcAgain">Try again</button><button class="btn" id="dcNo">Cancel</button></div>
+</div>
 <div id="tipBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How do you get in? (optional)</b><button class="ib" id="tipX" aria-label="Skip">✕</button></div>
   <input id="tipIn" maxlength="90" placeholder="e.g. small gate left of the garages, up the stairs" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1.5px solid #ccc;border-radius:12px">
@@ -201,6 +205,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
 <div id="look" class="hide" style="position:fixed;inset:0;z-index:11;background:#000">
   <div id="mlyView" style="position:absolute;inset:0"></div>
+  <div id="gsvPano" class="hide" style="position:absolute;inset:0"></div>
+  <div id="lkAim" class="hide" style="position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;z-index:2;pointer-events:none"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke-linecap="round"><g stroke="#fff" stroke-width="6"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><g stroke="#e6007e" stroke-width="3"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><circle cx="24" cy="24" r="2.5" fill="#e6007e"/></svg></div>
+  <button class="ib hide" id="lkMark" style="position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 68px);z-index:2;background:#12A150;color:#fff;border-radius:999px;font-weight:800;padding:10px 18px;box-shadow:0 3px 12px rgba(0,0,0,.35)">🚪 Mark door here</button>
   <iframe id="gsvView" class="hide" style="position:absolute;inset:0;width:100%;height:100%;border:0" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="Google Street View"></iframe>
   <div style="position:absolute;left:10px;right:10px;bottom:calc(var(--sb) + 14px);display:flex;gap:8px;justify-content:center;z-index:2">
     <button class="ib" id="lkG" style="background:#fff;border-radius:999px">Google</button>
@@ -228,7 +235,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071740';
+const VERSION = '202612071755';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1020,6 +1027,7 @@ async function reverse(lat, lon){
 /* tap: open saved spot / note / drop a pin.  long-press: save a favourite there */
 map.on('click', async e => {
   if(longFired){ longFired = false; return }
+  if(!$('dcBar').classList.contains('hide')) return; // confirming a door: map taps do nothing
   if(choosing){ const h = map.queryRenderedFeatures([[e.point.x-12, e.point.y-12],[e.point.x+12, e.point.y+12]], {layers:['alt-line']})[0]; if(h) choosing.pick(+h.properties.i); return }
   if(draw){ addPoint(e.lngLat); return }
   if(map.getLayer('pk-dot') && map.queryRenderedFeatures([[e.point.x-10, e.point.y-10],[e.point.x+10, e.point.y+10]], {layers:['pk-dot']}).length) return;
@@ -1679,13 +1687,92 @@ function lookTitle(p, extra){
   const dl = p.door ? (p.door.kind === 'mine' ? 'Your entrance' : p.door.kind === 'mapped' ? 'Entrance' : 'Likely entrance') : '';
   $('lookTitle').textContent = (dl ? '🚪 ' + dl + ' · ' : '') + p.title + (extra || '');
 }
-function lookGoogle(p){
+async function lookGoogle(p){
   const key = S.get('gkey', ''), v = lookSpot(p);
   $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
   if(!key){ window.open($('lkOpen').href, '_blank'); return }
   try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = '';
-  $('gsvView').src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
-  $('gsvView').classList.remove('hide'); $('look').classList.remove('hide'); lookTitle(p, ' · Google'); lookTabs('g');
+  $('look').classList.remove('hide'); lookTitle(p, ' · Google'); lookTabs('g');
+  // full Street View viewer (lets you mark the door); falls back to the simple view if the key can't use it
+  if(!gmFailed && await loadGM(key) && !gmFailed && lookP === p){ if(await panoShow(p, v)) return }
+  if(lookP === p) lookEmbed(p, v);
+}
+function lookEmbed(p, v = lookSpot(p)){
+  panoHide();
+  $('gsvView').src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
+  $('gsvView').classList.remove('hide');
+}
+/* ---------- Google Street View viewer: mark the real door from the photo ---------- */
+let gmLoad = null, gmFailed = false, pano = null, panoSeq = 0;
+function loadGM(key){
+  if(window.google?.maps?.StreetViewPanorama) return Promise.resolve(true);
+  if(gmLoad) return gmLoad;
+  gmLoad = new Promise(ok => {
+    window.__gmReady = () => ok(true);
+    window.gm_authFailure = () => { gmFailed = true; ok(false);
+      if(lookP && !$('look').classList.contains('hide') && !$('gsvPano').classList.contains('hide')){ lookEmbed(lookP); toast("To mark doors, turn on 'Maps JavaScript API' for your Google key", 5000) } };
+    const s = document.createElement('script'); s.async = true; s.onerror = () => { gmLoad = null; ok(false) };
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&callback=__gmReady`;
+    document.head.appendChild(s); setTimeout(() => ok(!!window.google?.maps?.StreetViewPanorama), 8000);
+  });
+  return gmLoad;
+}
+const brgTo = (a, b) => { const y = Math.sin((b.lon-a.lon)*Math.PI/180)*Math.cos(b.lat*Math.PI/180), x = Math.cos(a.lat*Math.PI/180)*Math.sin(b.lat*Math.PI/180)-Math.sin(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.cos((b.lon-a.lon)*Math.PI/180); return (Math.atan2(y, x)*180/Math.PI + 360) % 360 };
+function panoHide(){ ['gsvPano','lkAim','lkMark'].forEach(id => $(id).classList.add('hide')); try{ pano?.setVisible(false) }catch(e){} }
+async function panoShow(p, v){
+  const seq = ++panoSeq;
+  let loc = null;
+  try{ const r = await new google.maps.StreetViewService().getPanorama({location:{lat:v.at.lat, lng:v.at.lon}, radius:50, source:google.maps.StreetViewSource.OUTDOOR}); loc = r && r.data && r.data.location }catch(e){}
+  if(seq !== panoSeq || lookP !== p || !loc) return false;
+  const at = {lat:loc.latLng.lat(), lon:loc.latLng.lng()}, heading = at.lat === v.t.lat && at.lon === v.t.lon ? v.heading : brgTo(at, v.t);
+  $('gsvView').classList.add('hide'); $('gsvView').src = 'about:blank'; $('gsvPano').classList.remove('hide');
+  const opts = {pano:loc.pano, pov:{heading, pitch:5}, zoom:0.5, visible:true, addressControl:false, fullscreenControl:false, motionTracking:false, motionTrackingControl:false,
+    zoomControl:false, panControl:false, showRoadLabels:false, clickToGo:true, linksControl:true, enableCloseButton:false};
+  if(!pano) pano = new google.maps.StreetViewPanorama($('gsvPano'), opts);
+  else { pano.setOptions(opts); pano.setPano(loc.pano); pano.setPov({heading, pitch:5}); pano.setVisible(true) }
+  $('lkAim').classList.remove('hide'); $('lkMark').classList.remove('hide');
+  return true;
+}
+/* from where the photo was taken, look along the crosshair until it meets a building wall */
+function doorFromRay(cam, h, target){
+  const r = h*Math.PI/180, dx = Math.sin(r), dy = Math.cos(r), MAX = 90; let best = Infinity;
+  try{ for(const f of map.querySourceFeatures(VSRC, {sourceLayer:'building'})){
+    const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    for(const pl of polys) for(const ring of pl) for(let i = 0; i < ring.length-1; i++){
+      const a = toXY(ring[i], cam), b = toXY(ring[i+1], cam), ex = b[0]-a[0], ey = b[1]-a[1], det = ex*dy - dx*ey; if(Math.abs(det) < 1e-9) continue;
+      const t = (ex*a[1] - a[0]*ey) / det, u = (dx*a[1] - dy*a[0]) / det;
+      if(u >= 0 && u <= 1 && t > 1.5 && t < best) best = t;
+    } } }catch(e){}
+  const kx = Math.cos(cam.lat*Math.PI/180)*111320, ky = 110540, at = t => ({lat: cam.lat + dy*t/ky, lon: cam.lon + dx*t/kx});
+  if(best < MAX) return {...at(Math.max(1, best - 0.4)), wall:true};
+  // no wall on the map that way: use where the line passes the address, if it passes close
+  if(target){ const q = toXY([target.lon, target.lat], cam), t = q[0]*dx + q[1]*dy, off = Math.abs(q[0]*dy - q[1]*dx); if(t > 2 && t < MAX && off < 12) return {...at(t), wall:false} }
+  return null;
+}
+let dcMk = null;
+$('lkMark').onclick = () => {
+  if(!pano || !lookP) return;
+  const ps = pano.getPosition(); if(!ps) return;
+  const p = lookP, pt = doorFromRay({lat:ps.lat(), lon:ps.lng()}, pano.getPov().heading, p.door || p);
+  if(!pt) return toast("Couldn't find a wall that way. Put the cross on the door and try again", 3500);
+  $('lookX').click(); confirmDoor(p, pt);
+};
+function confirmDoor(p, pt){
+  map.flyTo({center:[pt.lon, pt.lat], zoom:Math.max(map.getZoom(), 19), speed:1.8});
+  dcMk?.remove(); const el = document.createElement('div');
+  el.innerHTML = '<div style="width:22px;height:22px;border-radius:50%;background:#e6007e;border:4px solid #fff;box-shadow:0 0 0 2px #e6007e,0 2px 8px rgba(0,0,0,.4)"></div>';
+  dcMk = new maplibregl.Marker({element:el}).setLngLat([pt.lon, pt.lat]).addTo(map);
+  $('dcBar').classList.remove('hide');
+  const done = () => { $('dcBar').classList.add('hide'); dcMk?.remove(); dcMk = null };
+  $('dcSave').onclick = async () => {
+    done(); let place = p;
+    if(p !== dest && !p.pc){ const r = p.r || await reverse(p.lat, p.lon).catch(() => null); if(r) place = {...r, lat:p.lat, lon:p.lon} }
+    const m = saveDoor(place, pt.lat, pt.lon);
+    if(dest && place !== dest && dist(dest, pt) < 60) updateDoor(dest);
+    askTip(m);
+  };
+  $('dcAgain').onclick = () => { done(); lookAround(p) };
+  $('dcNo').onclick = done;
 }
 function lookTabs(w){ $('lkG').style.background = w === 'g' ? '#e6007e' : '#fff'; $('lkG').style.color = w === 'g' ? '#fff' : ''; $('lkM').style.background = w === 'm' ? '#e6007e' : '#fff'; $('lkM').style.color = w === 'm' ? '#fff' : '' }
 async function lookAround(p){
@@ -1713,7 +1800,7 @@ function gkeySetup(){
   $('gkOk').onclick = () => { const t = $('gkTok').value.trim(); if(!/^AIza[\w-]{20,}$/.test(t)) return toast('That should start with AIza'); S.set('gkey', t); closeModal(); toast('Google Street View is ready. Try Look around') };
 }
 async function lookMly(p){
-  lookP = p; $('gsvView').classList.add('hide'); $('gsvView').src = 'about:blank'; lookTabs('m');
+  lookP = p; panoSeq++; panoHide(); $('gsvView').classList.add('hide'); $('gsvView').src = 'about:blank'; lookTabs('m');
   const token = S.get('mly', ''); if(!token) return mlySetup(() => lookMly(p));
   if(!p.door) updateDoor(p);
   const t = p.door || p; toast('Looking for street photos…', 1800);
@@ -1757,7 +1844,7 @@ async function lookMly(p){
 }
 $('lookBtn').onclick = () => dest && lookAround(dest);
 $('doorBtn').onclick = () => dest ? lookAround(dest) : toast('Pick an address first'); // Street View facing the door
-$('lookX').onclick = () => { try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = ''; $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('look').classList.add('hide') };
+$('lookX').onclick = () => { panoSeq++; panoHide(); try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = ''; $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('look').classList.add('hide') };
 
 /* ---------- Nearby: motorbike bays and cycle hire ---------- */
 let nearCache = null, nearTab = 'moto';
