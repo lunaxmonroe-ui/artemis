@@ -114,6 +114,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 </div>
 <div class="fabs" id="fabs">
  <button class="fab" id="layBtn" aria-label="Map layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
+ <button class="fab" id="earnBtn" aria-label="Earnings by area" style="font-weight:800;font-size:13px">£/h</button>
  <button class="fab hide" id="tripBtn" aria-label="Your trip" style="font-weight:800;font-size:13px;background:var(--g);color:#fff">Trip</button>
  <button class="fab" id="nearBtn" aria-label="Find nearby bays" style="font-weight:800;font-size:15px">Bays</button>
   <button class="fab" id="d3Btn" aria-label="Switch 3D view" style="font-weight:800;font-size:16px">3D</button>
@@ -157,6 +158,15 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="navTop" class="hide">
   <svg id="navArrow" viewBox="0 0 24 24" fill="#fff"><path d="M12 3l6 9h-4v9h-4v-9H6z"/></svg>
   <div><div id="navDist"></div><div id="navText"></div></div>
+</div>
+<div id="cmp" class="hide" style="position:fixed;left:10px;right:10px;top:calc(var(--st) + 10px);z-index:8;background:#fff;border-radius:22px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:12px;display:flex;gap:12px;align-items:center">
+  <div style="width:112px;height:112px;flex:none;border-radius:50%;background:#eef3f0;display:grid;place-items:center">
+    <svg id="cmpArrow" viewBox="0 0 24 24" width="80" height="80" style="transition:transform .25s linear"><path d="M12 2l7.5 19L12 16.6 4.5 21z" fill="#12A150" stroke="#0b6b34" stroke-width="1" stroke-linejoin="round"/></svg>
+  </div>
+  <div style="flex:1;min-width:0">
+    <div id="cmpNum" style="font-size:40px;font-weight:900;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+    <div id="cmpSat" style="margin-top:8px;height:104px;border-radius:14px;overflow:hidden;position:relative;background:#cfd8d3"></div>
+  </div>
 </div>
 <div id="tagBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:8;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How was this drop?</b><button class="ib" id="tagX" aria-label="Skip">✕</button></div>
@@ -227,7 +237,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612070530';
+const VERSION = '202612071319';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -882,6 +892,8 @@ function logDrop(){
   const d = {id:uid(), t:Date.now(), title:dest.title, pc:dest.pc || '', num:dest.num || '', key:noteKey(dest.pc, dest.num), aKey:normAddr(dest.title || ''), lat:dest.lat, lon:dest.lon,
     door: dest.door ? {lat:dest.door.lat, lon:dest.door.lon, kind:dest.door.kind} : null, tag:null};
   drops.push(d); if(drops.length > 3000) drops = drops.slice(-3000); S.set('drops', drops);
+  // during a shift, this drop belongs to the latest job without one (for Earnings by area)
+  try{ if(shift){ const j = [...myJobs].reverse().find(x => x.shift === shift.start && !x.dLat); if(j){ j.dLat = +dest.lat.toFixed(5); j.dLon = +dest.lon.toFixed(5); S.set('jobs', myJobs) } } }catch(e){}
   $('tagChips').innerHTML = TAGS.map(([k, n, c]) => `<button class="chip" data-tag="${k}" style="border:2px solid ${c};background:#fff;color:${c};font-weight:700">${n}</button>`).join('');
   $('tagChips').onclick = e => { const b = e.target.closest('[data-tag]'); if(!b) return; d.tag = b.dataset.tag; S.set('drops', drops);
     if(d.tag === 'hard'){ toast('Saved: Hard to find. When you reach the door, tap "I\'m at the door"', 5000); clearTimeout(tagT); tagT = setTimeout(hideTags, 180000); $('tagChips').innerHTML = '<span style="color:#b45309;font-weight:700">Hard to find ✓ — walk to the door, then tap below</span>' }
@@ -1212,6 +1224,7 @@ map.on('dragstart', () => { if(follow){ follow = false; $('locBtn').classList.re
 function onOrient(e){
   let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
   if(h == null) return; compass = h;
+  if(cmpOn) cmpPaint();
 }
 async function enableCompass(){
   if(enableCompass.on) return true;
@@ -1298,26 +1311,28 @@ function profileSvg(prof){
 
 /* ---------- route choice: fastest, flattest and alternatives ---------- */
 let choosing = null;
-function showChoices(routes, mode){
+function showChoices(routes, mode, best){
   return new Promise(resolve => {
     const fastest = routes.reduce((a, b) => a.duration <= b.duration ? a : b);
     const known = routes.filter(r => r.hills.climb != null);
     const flattest = known.length ? known.reduce((a, b) => a.hills.climb <= b.hills.climb ? a : b) : null;
     const scored = routes.filter(r => r.mainPct != null);
-    const quietest = scored.length ? scored.reduce((a, b) => a.mainPct <= b.mainPct ? a : b) : (routes.find(r => r.quiet) || null);
+    const quietest = best || (scored.length ? scored.reduce((a, b) => a.mainPct <= b.mainPct ? a : b) : (routes.find(r => r.quiet) || null));
+    const shortest = Math.min(...routes.map(r => r.distance));
     let sel = routes.indexOf(routePref() === 'quiet' && quietest ? quietest : fastest);
     choosing = {routes, pick: i => { sel = i; paint() }};
     map.getSource('alts')?.setData({type:'FeatureCollection', features:routes.map((r, i) => ({type:'Feature', geometry:r.geometry, properties:{i}}))});
     const paint = () => {
       $('rsList').innerHTML = routes.map((r, i) => {
         const mins = Math.max(1, Math.round(r.duration / 60)), eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
-        const tags = (r === quietest ? '<span class="tg" style="background:#1d4ed8;color:#fff">Quietest</span>' : '') + (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r !== fastest && r !== flattest && r !== quietest ? '<span class="tg">Alternative</span>' : '');
-        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : ''}</small>${profileSvg(r.hills.prof)}</button>`;
+        const extra = Math.round((r.distance / shortest - 1) * 100);
+        const tags = (r === quietest ? `<span class="tg" style="background:#1d4ed8;color:#fff">${best ? 'Quiet &amp; lit' : 'Quietest'}</span>` : '') + (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r !== fastest && r !== flattest && r !== quietest ? '<span class="tg">Alternative</span>' : '');
+        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : ''}${r.unlitPct ? ' · ' + r.unlitPct + '% unlit' : ''}${extra >= 2 ? ' · +' + extra + '% longer' : ''}</small>${profileSvg(r.hills.prof)}</button>`;
       }).join('');
       $('rsList').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { sel = +b.dataset.r; paint() });
       map.getSource('route')?.setData({type:'Feature', geometry:routes[sel].geometry, properties:{}});
     };
-    $('rsMode').textContent = mode === 'walk' ? 'Walking' : 'Cycling';
+    $('rsMode').textContent = mode === 'walk' ? 'Walking' : best ? `Cycling · quiet route up to +${Math.round((detourCap() - 1) * 100)}%${detourCap() < 1.2 ? ' (on shift)' : ''}` : 'Cycling';
     paint(); $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 330px)';
     const fit = routes.flatMap(r => r.geometry.coordinates); fitCoords(fit);
     const done = r => { choosing = null; map.getSource('alts')?.setData(EMPTY); $('routeSheet').classList.add('hide'); resolve(r) };
@@ -1354,17 +1369,17 @@ async function startNav(mode, via, fromHere=true, direct=false){
     if(pick){
       toast('Finding routes…', 1500);
       const rs = await getRoute(pts, mode, true, 3).catch(async () => [await getRoute(pts, mode)]);
-      if(mode === 'bike'){ const q = await quietRoute(pts).catch(() => null); if(q) rs.push(q) }
+      if(mode === 'bike'){ const qs = await Promise.all([0, 1].map(a => quietRoute(pts, false, a).catch(() => null)));
+        for(const q of qs) if(q && !rs.some(x => Math.abs(x.distance - q.distance) < 15)) rs.push(q) }
       await scoreMain(rs).catch(() => {});
       await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null, prof:[]})) }));
-      r = await showChoices(rs, mode); if(!r) return; pref = r.pref;
+      r = await showChoices(rs, mode, mode === 'bike' ? pickQuietLit(rs) : null); if(!r) return; pref = r.pref;
     } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
-    if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
     nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
     nav.leavesZone = r.geometry.coordinates.some(c => !inRing(c, ZONE)); zoneShadeVis();
-    prepHazards();
+    prepHazards(); if(mode === 'bike' && !r._main) scoreLive(r);
     if(!via && dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) } else clearDoorPath();
   }catch(e){ return toast('Route service is busy. Try again, or use Apple Maps.') }
   $('card').classList.add('hide'); $('top').classList.add('hide'); $('shapeCard').classList.add('hide');
@@ -1393,6 +1408,7 @@ function distToLine(p, coords){
 }
 async function navTick(){
   if(!nav || !me) return;
+  compassTick();
   const st = nav.steps, near = nav.mode === 'walk' ? 15 : 25, far = nav.mode === 'walk' ? 70 : 150;
   // arrival
   const toDest = dist(me, nav.via ? dest : (dest.door || dest));
@@ -1458,11 +1474,46 @@ async function navTick(){
           r = rs.reduce((a, b) => (b.hills.climb ?? 1e9) < (a.hills.climb ?? 1e9) ? b : a);
         } else r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode, true) : await getRoute(pts, nav.mode, true, 0, brgOk).catch(() => getRoute(pts, nav.mode));
         rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode + (own ? ' own-road' : '')});
-        if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }
+        if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards(); scoreLive(r) }
       }catch(e){}
       if(nav) nav.rerouting = false;
     }
   } else { nav.off = 0; nav.lastOff = 0 }
+}
+/* ---------- compass arrow: takes over for the last 100 m, points at your saved entrance or the address ---------- */
+let cmpOn = false, cmpKey = '', cmpAng = 0;
+function cmpTarget(){ const d = dest && dest.door; return d && (d.kind === 'mine' || d.kind === 'hist') ? d : dest }
+function bearingTo(a, b){ const k = Math.cos(a.lat*Math.PI/180); return (Math.atan2((b.lon-a.lon)*k, b.lat-a.lat)*180/Math.PI + 360) % 360 }
+function doorNumber(p){
+  const t = String(p.title || ''), flat = t.match(/\b(?:flat|apt|apartment|unit)\s*([\w-]+)/i);
+  const num = p.num || (t.replace(/\b(?:flat|apt|apartment|unit)\s*[\w-]+,?\s*/i, '').match(/^\s*(\d+[a-z]?)\b/i) || [])[1] || '';
+  return [flat ? 'Flat ' + flat[1] : '', num].filter(Boolean).join(' · ') || t.split(',')[0];
+}
+function satTiles(p){ // small satellite close-up, centred on the target
+  const z = 18, n = 2 ** z, s = Math.sin(p.lat*Math.PI/180);
+  const px = (p.lon + 180) / 360 * n * 256, py = (0.5 - Math.log((1+s)/(1-s)) / (4*Math.PI)) * n * 256, tx = Math.floor(px/256), ty = Math.floor(py/256);
+  let h = '';
+  for(let dx=-1; dx<=1; dx++) for(let dy=-1; dy<=1; dy++){ const x = tx+dx, y = ty+dy;
+    h += `<img src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}" style="position:absolute;width:256px;height:256px;max-width:none;left:${(x*256-px).toFixed(1)}px;top:${(y*256-py).toFixed(1)}px" alt="">` }
+  $('cmpSat').innerHTML = `<div style="position:absolute;left:50%;top:50%">${h}</div><div style="position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#ff7a00;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.3)"></div>`;
+}
+function cmpPaint(){
+  if(!cmpOn || !me) return; const t = cmpTarget(); if(!t) return;
+  const h = heading(), rel = bearingTo(me, t) - (h != null ? h : map.getBearing());
+  cmpAng += ((rel - cmpAng) % 360 + 540) % 360 - 180; // turn the short way round
+  $('cmpArrow').style.transform = `rotate(${cmpAng.toFixed(1)}deg)`;
+}
+function cmpHide(){ if(!cmpOn) return; cmpOn = false; $('cmp').classList.add('hide'); if(nav) $('navTop').classList.remove('hide') }
+function compassTick(){
+  if(!nav || nav.via || !dest || !me) return cmpHide();
+  const t = cmpTarget(), d = dist(me, t);
+  if(!cmpOn && d < 100){
+    cmpOn = true; const k = t.lat.toFixed(6) + ',' + t.lon.toFixed(6);
+    if(k !== cmpKey){ cmpKey = k; satTiles(t) }
+    $('cmpNum').textContent = doorNumber(dest);
+    $('cmp').classList.remove('hide'); $('navTop').classList.add('hide'); enableCompass();
+  } else if(cmpOn && d > 130) cmpHide();
+  cmpPaint();
 }
 /* which side of you the destination is, from your direction of travel at the end of the route */
 function destSide(){
@@ -1478,6 +1529,7 @@ function destSide(){
   return cross > 0 ? 'left' : 'right';
 }
 function endNav(switching){
+  cmpHide();
   if(!switching) window.nav_active = false;
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
@@ -2022,15 +2074,18 @@ function prepHazards(){
   const o = {lat:co[0][1], lon:co[0][0]}, kx = Math.cos(o.lat*Math.PI/180)*111320, ky = 110540, XY = c => [(c[0]-o.lon)*kx, (c[1]-o.lat)*ky];
   const R = co.map(XY), cum = [0]; for(let i=1; i<R.length; i++) cum[i] = cum[i-1] + Math.hypot(R[i][0]-R[i-1][0], R[i][1]-R[i-1][1]);
   nav.rxy = R; nav.cum = cum; nav.o = o;
-  if(!L.surface) return;
   const CELL = 30, grid = new Map(), key = (x, y) => Math.floor(x/CELL) + ',' + Math.floor(y/CELL);
-  for(const f of lyrFeats.values()){
-    const k = f.properties.k; if(!['cobble','rough','unlit'].includes(k)) continue;
-    const l = f.geometry.coordinates.map(XY);
+  const addLine = (coords, k) => { const l = coords.map(XY);
     for(let i=0; i<l.length-1; i++){ const a = l[i], b = l[i+1];
-      for(let x = Math.floor((Math.min(a[0],b[0])-8)/CELL); x <= Math.floor((Math.max(a[0],b[0])+8)/CELL); x++)
-        for(let y = Math.floor((Math.min(a[1],b[1])-8)/CELL); y <= Math.floor((Math.max(a[1],b[1])+8)/CELL); y++){ const kk = x+','+y; if(!grid.has(kk)) grid.set(kk, []); grid.get(kk).push([a, b, k]) } }
+      if(Math.abs(a[0]) > 20000 || Math.abs(a[1]) > 20000) continue; // far away, skip
+      for(let x = Math.floor((Math.min(a[0],b[0])-12)/CELL); x <= Math.floor((Math.max(a[0],b[0])+12)/CELL); x++)
+        for(let y = Math.floor((Math.min(a[1],b[1])-12)/CELL); y <= Math.floor((Math.max(a[1],b[1])+12)/CELL); y++){ const kk = x+','+y; if(!grid.has(kk)) grid.set(kk, []); grid.get(kk).push([a, b, k]) } } };
+  if(L.surface) for(const f of lyrFeats.values()){
+    const k = f.properties.k; if(!['cobble','rough','unlit'].includes(k)) continue;
+    addLine(f.geometry.coordinates, k);
   }
+  // main roads and streets mapped as unlit, from the route check
+  if(nav.mode === 'bike'){ for(const l of nav.route._main || []) addLine(l, 'main'); for(const l of nav.route._unlit || []) addLine(l, 'unlit') }
   if(!grid.size) return;
   const segD = (p, a, c) => { const dx = c[0]-a[0], dy = c[1]-a[1], Lq = dx*dx+dy*dy; let t = Lq ? ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/Lq : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy) };
   let run = null;
@@ -2038,11 +2093,11 @@ function prepHazards(){
     const segLen = cum[i+1] - cum[i];
     for(let s = 0; s < segLen; s += 8){
       const t = segLen ? s/segLen : 0, p = [R[i][0] + (R[i+1][0]-R[i][0])*t, R[i][1] + (R[i+1][1]-R[i][1])*t], at = cum[i] + s;
-      let kind = null; for(const [a, b, k] of grid.get(key(p[0], p[1])) || []) if(segD(p, a, b) < 6){ kind = k === 'unlit' && kind ? kind : k; if(k !== 'unlit') break }
+      let kind = null; for(const [a, b, k] of grid.get(key(p[0], p[1])) || []) if(segD(p, a, b) < (k === 'main' ? 10 : 6)){ kind = k === 'unlit' && kind ? kind : k; if(k !== 'unlit') break }
       if(kind){ if(run && run.k === kind && at - run.end < 30) run.end = at; else { run = {k:kind, at, end:at}; nav.hz.push(run) } }
     }
   }
-  nav.hz = nav.hz.filter(h => h.end - h.at >= 8 || h.k !== 'unlit');
+  nav.hz = nav.hz.filter(h => h.k === 'main' ? h.end - h.at >= 30 : (h.end - h.at >= 8 || h.k !== 'unlit')); // skip main-road crossings
   for(const h of nav.hz) if(h.at < 20) h.done = true; // already on it at the start
 }
 function hazardTick(){
@@ -2057,9 +2112,12 @@ function hazardTick(){
     if(ahead < -10){ h.done = true; continue }
     if(ahead <= look){ h.done = true;
       if(h.k === 'unlit' && !isDark()) continue;
-      const what = h.k === 'cobble' ? 'Cobbles' : h.k === 'rough' ? 'Rough surface' : 'Unlit path';
-      toast('⚠ ' + what + (ahead > 10 ? ' in ' + fmtDist(ahead) : ' here'), 3500);
-      if(!window.speechSynthesis?.speaking) speak(what + ' ahead');
+      const len = h.end - h.at, lenTxt = len >= 40 ? ' for about ' + fmtDist(len).replace(' m', ' metres').replace(' km', ' kilometres') : '';
+      const what = h.k === 'cobble' ? 'Cobbles' : h.k === 'rough' ? 'Rough surface' : h.k === 'main' ? 'Main road' : 'Unlit stretch';
+      toast('⚠ ' + what + (ahead > 10 ? ' in ' + fmtDist(ahead) : ' here') + (h.k === 'main' || h.k === 'unlit' ? ' · ' + fmtDist(len) : ''), 3500);
+      const say = what + ' ahead' + (h.k === 'main' || h.k === 'unlit' ? lenTxt : '');
+      if(!window.speechSynthesis?.speaking) speak(say);
+      else if(h.k === 'main' || h.k === 'unlit') setTimeout(() => { if(nav && !window.speechSynthesis?.speaking) speak(say) }, 2500); // don't talk over a turn
     }
   }
 }
@@ -2328,8 +2386,8 @@ function stepsFromLine(coords){
   man.push({type:'arrive', loc:pts[pts.length-1]});
   return man.map((m, i) => ({maneuver:{type:m.type, modifier:m.modifier, location:m.loc}, name:'', distance: i < man.length-1 ? dist({lon:m.loc[0], lat:m.loc[1]}, {lon:man[i+1].loc[0], lat:man[i+1].loc[1]}) : 0}));
 }
-async function quietRoute(pts, fast=false){
-  const u = `https://brouter.de/brouter?lonlats=${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join('|')}&profile=safety&alternativeidx=0&format=geojson`;
+async function quietRoute(pts, fast=false, alt=0){
+  const u = `https://brouter.de/brouter?lonlats=${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join('|')}&profile=safety&alternativeidx=${alt}&format=geojson`;
   let d; try{ d = await getJSON(u) }catch(e){ return null }
   const f = d && d.features && d.features[0]; if(!f) return null;
   const coords = f.geometry.coordinates.map(c => [c[0], c[1]]), pr = f.properties || {};
@@ -2346,9 +2404,22 @@ async function quietRoute(pts, fast=false){
   if(!steps) steps = stepsFromLine(coords);
   return {geometry:{type:'LineString', coordinates:coords}, distance, duration, legs:[{steps}], quiet:true};
 }
+/* how much longer than the shortest route a quiet one may be: 25%, or 10% while a shift is running */
+const detourCap = () => { try{ return shift ? 1.10 : 1.25 }catch(e){ return 1.25 } };
 async function routeFor(pts, mode, fast=false){
-  if(mode === 'bike' && routePref() === 'quiet'){ const q = await quietRoute(pts, fast).catch(() => null); if(q) return q }
+  if(mode === 'bike' && routePref() === 'quiet'){
+    const [q, f] = await Promise.all([quietRoute(pts, fast).catch(() => null), getRoute(pts, mode).catch(() => null)]);
+    if(q && (!f || q.distance <= f.distance * detourCap())) return q;
+    if(f) return f;
+  }
   return getRoute(pts, mode);
+}
+/* best quiet & lit route among the candidates, within the detour cap */
+function pickQuietLit(rs){
+  const base = Math.min(...rs.map(r => r.distance)), cap = base * detourCap(), dark = isDark();
+  const pool = rs.filter(r => r.distance <= cap + 1);
+  const cost = r => (r.mainPct ?? 40) + (r.unlitPct ?? 0) * (dark ? 1.5 : 0.6) + (r.distance / base - 1) * 20;
+  return (pool.length ? pool : rs).reduce((a, b) => cost(b) < cost(a) ? b : a);
 }
 const mainCache = new Map();
 async function scoreMain(routes){
@@ -2357,18 +2428,26 @@ async function scoreMain(routes){
   const key = [w, s0, e, n].map(v => v.toFixed(2)).join(',');
   let segs = mainCache.get(key);
   if(!segs){
-    const d = await overpass(`[out:json][timeout:20];way["highway"~"^(trunk|primary|secondary)(_link)?$"](${(s0-0.003).toFixed(4)},${(w-0.004).toFixed(4)},${(n+0.003).toFixed(4)},${(e+0.004).toFixed(4)});out geom;`, 15000);
-    segs = (d.elements || []).filter(x => x.geometry).map(x => x.geometry.map(g => [g.lon, g.lat])); mainCache.set(key, segs);
+    const bb = `(${(s0-0.003).toFixed(4)},${(w-0.004).toFixed(4)},${(n+0.003).toFixed(4)},${(e+0.004).toFixed(4)})`;
+    const d = await overpass(`[out:json][timeout:20];(way["highway"~"^(trunk|primary|secondary)(_link)?$"]${bb};way["highway"]["lit"="no"]${bb};);out geom;`, 15000);
+    const els = (d.elements || []).filter(x => x.geometry), line = x => x.geometry.map(g => [g.lon, g.lat]);
+    segs = {main: els.filter(x => /^(trunk|primary|secondary)/.test(x.tags?.highway || '')).map(line), unlit: els.filter(x => x.tags?.lit === 'no').map(line)};
+    mainCache.set(key, segs);
   }
   for(const r of routes){
-    const c = r.geometry.coordinates; let near = 0, tot = 0;
+    const c = r.geometry.coordinates; let near = 0, dark = 0, tot = 0;
     for(let i = 0; i < c.length; i += Math.max(1, Math.floor(c.length / 150))){
       const p = {lon:c[i][0], lat:c[i][1]}; tot++;
-      if(segs.some(l => distToLine(p, l) < 14)) near++;
+      if(segs.main.some(l => distToLine(p, l) < 14)) near++;
+      if(segs.unlit.some(l => distToLine(p, l) < 8)) dark++;
     }
     r.mainPct = tot ? Math.round(near / tot * 100) : null;
+    r.unlitPct = tot ? Math.round(dark / tot * 100) : null;
+    r._main = segs.main; r._unlit = segs.unlit;
   }
 }
+/* score a route we're already riding, then refresh the heads-up warnings for it */
+function scoreLive(r){ if(nav?.mode !== 'bike') return; scoreMain([r]).then(() => { if(nav && nav.route === r) prepHazards() }).catch(() => {}) }
 
 /* =====================================================================
    RIDE REPORT: what happened on the ride, for improving Artemis
@@ -2477,6 +2556,87 @@ function pickupStats(name){
 const SCORE_COL = {green:'#12A150', amber:'#e8a200', red:'#d32f2f', grey:'#8c9a92'};
 const SCORE_TXT = {green:'Good', amber:'OK', red:'Poor', grey:'No data yet'};
 const fmtWait = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
+/* =====================================================================
+   EARNINGS BY AREA: best pickup areas and best drop areas, £/h two ways
+   ===================================================================== */
+// SEED_JOBS in shifts, in order, from the Shift log: [hours on shift, jobs]
+const SEED_SHIFTS = [[1.72,3],[2.13,4],[2.75,6],[2.32,6],[3.35,7],[2.93,3],[2.30,7],[0.70,1],[2.97,9],[2.20,5]];
+// drop areas from the Shift log notes (by SEED_JOBS position; others weren't noted)
+const SEED_DROP = {19:'Camden Town', 20:'Islington', 21:'Barnsbury', 22:'Camden Town', 23:'Holloway', 24:'Finsbury Park', 25:'Holloway',
+  27:'London Fields', 28:'Highbury', 37:'Highbury', 38:'Stamford Hill', 39:'South Tottenham', 41:'Tottenham', 42:'Manor House', 43:'Finsbury Park', 44:'Camden Rd'};
+const SEED_PICK = {27:'Hoxton'}; // Courier Bike parcel picked up at Fellows Ct
+const PK_AREA = {'waitrose holloway rd':'Holloway', 'waitrose islington':'Islington', 'al dente goodge st':'Fitzrovia', 'mcdonalds holloway rd':'Holloway',
+  'co op highbury':'Highbury', 'honest burgers finsbury park':'Finsbury Park', 'co op archway':'Archway', 'shell camden town':'Camden Town',
+  'mcdonalds kentish town':'Kentish Town', 'waitrose crouch end':'Crouch End', 'sainsburys local holloway rd':'Holloway', 'tesco express crouch end':'Crouch End',
+  'tesco express kentish town':'Kentish Town', 'kfc seven sisters':'Seven Sisters', 'morrisons holloway':'Holloway', 'small town roosterz holloway':'Holloway',
+  'tesco express sisters rd':'Seven Sisters Rd', 'co op gainsborough studios':'Hoxton', 'zapp clerkenwell':'Clerkenwell', 'mcdonalds seven sisters':'Seven Sisters',
+  'mcdonalds kings cross':'King’s Cross', 'wenzels crouch end':'Crouch End', 'gdk islington':'Islington', 'joe the juice islington':'Islington',
+  'cake box holloway':'Holloway', 'tesco express hornsey':'Hornsey', 'mcdonalds highbury corner':'Highbury', 'tesco express stoke newington':'Stoke Newington',
+  'the taco house haringey':'Harringay', 'iceland finsbury park':'Finsbury Park', 'shahs halal food seven sisters rd':'Seven Sisters Rd', 'iceland tottenham':'Tottenham',
+  'greggs tottenham hale':'Tottenham Hale', 'toolstation':'Tottenham', 'sainsburys harringay':'Harringay', 'pfc blackstock rd':'Finsbury Park', 'pfc original blackstock rd':'Finsbury Park',
+  'mcdonalds archway':'Archway', 'holy cow archway':'Archway', 'co op highgate archway rd':'Archway'};
+// rough centres, for jobs logged in Artemis (nearest one within 1.5 km)
+const AREA_C = [['Archway',51.5653,-0.1349],['Holloway',51.5560,-0.1170],['Tufnell Park',51.5567,-0.1381],['Kentish Town',51.5503,-0.1404],['Camden Town',51.5392,-0.1426],
+  ['Chalk Farm',51.5441,-0.1538],['King’s Cross',51.5308,-0.1238],['Barnsbury',51.5410,-0.1140],['Islington',51.5322,-0.1058],['Highbury',51.5480,-0.1000],
+  ['Finsbury Park',51.5642,-0.1065],['Stroud Green',51.5700,-0.1150],['Crouch End',51.5793,-0.1236],['Hornsey',51.5870,-0.1180],['Harringay',51.5770,-0.1000],
+  ['Manor House',51.5710,-0.0960],['Seven Sisters',51.5822,-0.0749],['Stamford Hill',51.5700,-0.0730],['Stoke Newington',51.5615,-0.0750],['Tottenham',51.5975,-0.0700],
+  ['Tottenham Hale',51.5882,-0.0600],['Dalston',51.5460,-0.0750],['Canonbury',51.5480,-0.0920],['Hoxton',51.5310,-0.0790],['Shoreditch',51.5265,-0.0780],
+  ['Clerkenwell',51.5240,-0.1050],['Farringdon',51.5203,-0.1053],['Fitzrovia',51.5190,-0.1360],['London Fields',51.5410,-0.0600],['Highgate',51.5710,-0.1450],['Barbican',51.5200,-0.0940]];
+function areaNear(lat, lon){
+  if(!(lat && lon)) return null; let best = null, bd = 1500;
+  for(const [n, la, lo] of AREA_C){ const d = dist({lat, lon}, {lat:la, lon:lo}); if(d < bd){ bd = d; best = n } }
+  return best;
+}
+function areaOfPickup(name, lat, lon){
+  const k = pkKey(name); if(PK_AREA[k]) return PK_AREA[k];
+  const hit = Object.keys(PK_AREA).find(x => k.length > 6 && (x.startsWith(k) || k.startsWith(x))); if(hit) return PK_AREA[hit];
+  const g = pkGeo[k]; if(g) return areaNear(g.lat, g.lon);
+  return areaNear(lat, lon);
+}
+let shiftsDone = S.get('shiftsDone', []); // {start, end} of ended shifts
+function earnJobs(){
+  const out = [], spread = (J, totMin) => { // share each shift's full time out over its jobs, by how long each took
+    J.forEach(j => j.est = j.min || (j.miles ? j.miles * 9.3 : 20)); const s = J.reduce((a, j) => a + j.est, 0);
+    J.forEach(j => j.share = totMin && s ? totMin * j.est / s : null); out.push(...J) };
+  let k = 0;
+  for(const [hrs, n] of SEED_SHIFTS){
+    spread(SEED_JOBS.slice(k, k + n).map((j, i) => ({pay:j[3], min:j[4] || null, miles:j[2], pA: SEED_PICK[k+i] || areaOfPickup(j[1]), dA: SEED_DROP[k+i] || null})), hrs * 60);
+    k += n;
+  }
+  const groups = new Map(); for(const j of myJobs){ const g = j.shift || 0; if(!groups.has(g)) groups.set(g, []); groups.get(g).push(j) }
+  for(const [g, J] of groups){
+    const sh = g ? (shiftsDone.find(x => x.start === g) || (shift && shift.start === g ? {start:g, end:Date.now()} : null)) : null;
+    spread(J.map(j => ({pay:j.pay, min:j.min, miles:j.miles, pA: areaOfPickup(j.pickup, j.lat, j.lon), dA: j.dLat ? areaNear(j.dLat, j.dLon) : null})), sh ? (sh.end - sh.start) / 60000 : null);
+  }
+  return out;
+}
+function areaTable(J, field){
+  const m = new Map();
+  for(const j of J){ const a = j[field]; if(!a) continue; if(!m.has(a)) m.set(a, {a, n:0, pay:0, est:0, guess:false, wPay:0, wMin:0}); const r = m.get(a);
+    r.n++; r.pay += j.pay; r.est += j.est; if(!j.min) r.guess = true; if(j.share){ r.wPay += j.pay; r.wMin += j.share } }
+  const rows = [...m.values()].map(r => ({...r, job: r.est ? r.pay / r.est * 60 : null, wait: r.wMin ? r.wPay / r.wMin * 60 : null}));
+  // areas with 3+ jobs first (more reliable), then the rest; best £/h at the top of each
+  return rows.sort((x, y) => ((y.n >= 3) - (x.n >= 3)) || ((y.wait ?? y.job ?? 0) - (x.wait ?? x.job ?? 0)));
+}
+function openEarn(){
+  const J = earnJobs(), P = areaTable(J, 'pA'), D = areaTable(J, 'dA');
+  const row = r => `<div class="li" style="${r.n < 3 ? 'opacity:.6' : ''}"><div style="flex:1">${esc(r.a)}<small>${r.n} job${r.n === 1 ? '' : 's'}${r.n < 3 ? ' · not much data yet' : ''}</small></div>
+    <div style="text-align:right;font-variant-numeric:tabular-nums"><b>${r.wait != null ? '£' + r.wait.toFixed(2) : '–'}</b><small>with waiting</small></div>
+    <div style="text-align:right;min-width:78px;font-variant-numeric:tabular-nums"><b style="color:var(--mut)">${r.job != null ? (r.guess ? '~' : '') + '£' + r.job.toFixed(2) : '–'}</b><small>job time</small></div></div>`;
+  const noP = J.filter(j => !j.pA).length, noD = J.filter(j => !j.dA).length;
+  modal(`<h3>Best areas · £ per hour</h3>
+    <p style="color:var(--mut);font-size:13px;margin:0 0 8px">From ${J.length} jobs. <b>With waiting</b> spreads each shift's full time over its jobs (closer to take-home). <b>Job time</b> is pay ÷ Uber's trip minutes; ~ means some minutes were estimated from miles.</p>
+    <h3 style="margin-top:12px">Pickup areas <span style="font-weight:600;color:var(--mut);font-size:14px">· where to wait</span></h3>
+    ${P.map(row).join('') || '<p style="color:var(--mut)">No jobs yet.</p>'}
+    ${noP ? `<p style="color:var(--mut);font-size:13px">${noP} job${noP === 1 ? '' : 's'} with an unknown pickup area left out.</p>` : ''}
+    <h3 style="margin-top:16px">Drop areas <span style="font-weight:600;color:var(--mut);font-size:14px">· where you end up</span></h3>
+    ${D.map(row).join('') || '<p style="color:var(--mut)">No drop areas yet.</p>'}
+    <p style="color:var(--mut);font-size:13px">${noD} job${noD === 1 ? '' : 's'} with no drop area recorded. New drops are added when you arrive at an address during a shift.</p>
+    <div class="row"><button class="btn" id="enC">Close</button></div>`);
+  $('enC').onclick = closeModal;
+}
+$('earnBtn').onclick = openEarn;
 
 /* pickup pins, coloured by score (positions looked up once, then remembered) */
 let pkGeo = S.get('pkGeo', {});
@@ -2627,8 +2787,10 @@ function paintShift(){
 }
 function startShift(){ shift = {start:Date.now(), jobs:[]}; S.set('shift', shift); clearInterval(shiftI); shiftI = setInterval(paintShift, 1000); paintShift(); toast('Shift started') }
 function addShiftJob(j){
-  shift.jobs.push(j); S.set('shift', shift);
-  if(j.pickup){ myJobs.push({pickup:j.pickup, pay:j.pay, miles:j.miles || 0, min:j.min}); S.set('jobs', myJobs); drawPickups() }
+  j.id = j.id || uid(); shift.jobs.push(j); S.set('shift', shift);
+  // every job goes into your history (for Earnings by area), with where you were when you logged it
+  myJobs.push({id:j.id, t:j.t, shift:shift.start, pickup:j.pickup || '', pay:j.pay, miles:j.miles || 0, min:j.min, lat: me ? +me.lat.toFixed(5) : null, lon: me ? +me.lon.toFixed(5) : null});
+  S.set('jobs', myJobs); if(j.pickup) drawPickups();
   paintShift();
 }
 function openShift(){
@@ -2656,11 +2818,13 @@ function openShift(){
     addShiftJob({t:Date.now(), pay, min: +$('sjMin').value || null, miles: +$('sjMi').value || null, pickup: $('sjPk').value.trim()});
     openShift(); toast(`Added £${pay.toFixed(2)}`);
   };
-  $('mbox').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { shift.jobs.splice(+b.dataset.del, 1); S.set('shift', shift); paintShift(); openShift() });
+  $('mbox').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const [gone] = shift.jobs.splice(+b.dataset.del, 1); S.set('shift', shift);
+    if(gone?.id){ myJobs = myJobs.filter(x => x.id !== gone.id); S.set('jobs', myJobs); drawPickups() } paintShift(); openShift() });
   $('sjEnd').onclick = () => {
     const t2 = shiftTotals(), st = new Date(shift.start), en = new Date();
     const txt = `Shift ${st.toLocaleDateString('en-GB')} ${st.toTimeString().slice(0,5)}–${en.toTimeString().slice(0,5)} · ${t2.hrs.toFixed(2)} h · £${t2.pay.toFixed(2)} · £${t2.perHour.toFixed(2)}/h · ${shift.jobs.length} jobs\n` +
       shift.jobs.map(j => `- ${new Date(j.t).toTimeString().slice(0,5)} ${j.pickup || 'job'} £${j.pay.toFixed(2)}${j.miles ? ' (' + j.miles + ' mi' + (j.min ? ', ' + j.min + ' min' : '') + ')' : j.min ? ' (' + j.min + ' min)' : ''}`).join('\n');
+    shiftsDone.push({start:shift.start, end:Date.now()}); if(shiftsDone.length > 500) shiftsDone = shiftsDone.slice(-500); S.set('shiftsDone', shiftsDone);
     shift = null; S.set('shift', null); clearInterval(shiftI); paintShift();
     modal(`<h3>Shift done</h3><p style="white-space:pre-wrap;font-size:14px">${esc(txt)}</p><p style="color:var(--mut);font-size:13px">Copy this and paste it to Claude to add it to your Shift log workbook.</p>
       <div class="row"><button class="btn p" id="seCopy">Copy summary</button><button class="btn" id="seC">Close</button></div>`);
