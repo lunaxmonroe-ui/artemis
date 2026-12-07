@@ -203,7 +203,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div class="row"><button class="btn" id="sEdit">Edit</button><button class="btn" id="sRen">Rename</button><button class="btn" id="sDel" style="color:#b3261e">Delete</button></div>
 </div>
 
-<div id="look" class="hide" style="position:fixed;inset:0;z-index:11;background:#000">
+<div id="look" class="hide" style="position:fixed;inset:0;z-index:11;background:#000;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none">
   <div id="mlyView" style="position:absolute;inset:0"></div>
   <div id="gsvPano" class="hide" style="position:absolute;inset:0"></div>
   <div id="lkAim" class="hide" style="position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;z-index:2;pointer-events:none"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke-linecap="round"><g stroke="#fff" stroke-width="6"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><g stroke="#e6007e" stroke-width="3"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><circle cx="24" cy="24" r="2.5" fill="#e6007e"/></svg></div>
@@ -235,7 +235,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071805';
+const VERSION = '202612071820';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1347,7 +1347,7 @@ function showChoices(routes, mode){
     const scored = routes.filter(r => r.mainPct != null);
     const quietest = scored.length ? scored.reduce((a, b) => a.mainPct <= b.mainPct ? a : b) : (routes.find(r => r.quiet) || null);
     let sel = routes.indexOf(routePref() === 'quiet' && quietest ? quietest : fastest);
-    choosing = {routes, pick: i => { sel = i; paint() }, sel: () => sel};
+    choosing = {routes, mode, pick: i => { sel = i; paint() }, sel: () => sel};
     map.getSource('alts')?.setData({type:'FeatureCollection', features:routes.map((r, i) => ({type:'Feature', geometry:r.geometry, properties:{i}}))});
     const paint = () => {
       $('rsList').innerHTML = routes.map((r, i) => {
@@ -1772,6 +1772,62 @@ function doorFromRay(cam, h, target){
   return null;
 }
 let dcMk = null;
+/* hold on the door in the photo: save it as the entrance and route straight to it */
+(() => {
+  let t0 = null, lpT = null;
+  const el = $('look'), cancel = () => { clearTimeout(lpT); lpT = null };
+  el.addEventListener('touchstart', e => {
+    if(e.touches.length !== 1 || e.target.closest('button,a')) return cancel();
+    const tc = e.touches[0]; t0 = {x:tc.clientX, y:tc.clientY}; cancel();
+    lpT = setTimeout(() => { lpT = null; holdDoor(t0.x, t0.y) }, 550);
+  }, {capture:true, passive:true});
+  el.addEventListener('touchmove', e => { const tc = e.touches[0]; if(t0 && tc && Math.hypot(tc.clientX - t0.x, tc.clientY - t0.y) > 10) cancel() }, {capture:true, passive:true});
+  ['touchend','touchcancel'].forEach(ev => el.addEventListener(ev, cancel, {capture:true, passive:true}));
+})();
+async function holdDoor(x, y){
+  const p = lookP; if(!p) return;
+  let pt = null;
+  if(pano && !$('gsvPano').classList.contains('hide')){
+    // Google: work out the direction you held, then follow it to the building wall
+    const r = $('gsvPano').getBoundingClientRect(), pov = pano.getPov(), fov = 180 / Math.pow(2, pano.getZoom() || 0);
+    const f = (r.width / 2) / Math.tan(Math.min(170, fov) * Math.PI / 360), dh = Math.atan((x - r.left - r.width / 2) / f) * 180 / Math.PI;
+    const ps = pano.getPosition(); if(ps) pt = doorFromRay({lat:ps.lat(), lon:ps.lng()}, (pov.heading + dh + 360) % 360, p.door || p);
+  } else if(mlyViewer && $('gsvView').classList.contains('hide')){
+    // Mapillary: it knows the 3D shape of the street, so it can tell exactly where you held
+    const r = $('mlyView').getBoundingClientRect();
+    try{ const ll = await mlyViewer.unproject([x - r.left, y - r.top]); if(ll) pt = {lat:ll.lat, lon:ll.lng, wall:true} }catch(e){}
+    if(!pt){ try{ const pos = await mlyViewer.getPosition(), pov = await mlyViewer.getPointOfView(), fov = await mlyViewer.getFieldOfView();
+      const f = (r.width / 2) / Math.tan(fov * Math.PI / 360), dh = Math.atan((x - r.left - r.width / 2) / f) * 180 / Math.PI;
+      pt = doorFromRay({lat:pos.lat, lon:pos.lng}, (pov.bearing + dh + 360) % 360, p.door || p) }catch(e){} }
+  } else return toast("Holding to pick the door needs Google's full viewer (turn on 'Maps JavaScript API' for your key) or Mapillary", 5000);
+  if(!pt) return toast("Couldn't place the door there. Hold right on the door", 3000);
+  navigator.vibrate?.(30);
+  $('lookX').click();
+  // whose door: your destination if it's close, otherwise the place you were looking at
+  let place = dest && dist(dest, pt) < 80 ? dest : p;
+  if(place !== dest && !place.pc){ const r = p.r || await reverse(p.lat, p.lon).catch(() => null); if(r) place = {...r, lat:p.lat, lon:p.lon} }
+  saveDoor(place, pt.lat, pt.lon);
+  dcMk?.remove(); const mk = document.createElement('div');
+  mk.innerHTML = '<div style="width:22px;height:22px;border-radius:50%;background:#e6007e;border:4px solid #fff;box-shadow:0 0 0 2px #e6007e,0 2px 8px rgba(0,0,0,.4)"></div>';
+  dcMk = new maplibregl.Marker({element:mk}).setLngLat([pt.lon, pt.lat]).addTo(map); setTimeout(() => { dcMk?.remove(); dcMk = null }, 5000);
+  routeToDoor(place);
+}
+async function routeToDoor(place){
+  if(place !== dest){ showPlace(place, false); updateDoor(place) }
+  if(nav && !nav.via && me){ // riding: swap the route for one that ends at this door
+    toast('Door saved · rerouting to it', 2500); nav.rerouting = true;
+    try{ const pts = [me, dest.door || dest], r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.mode);
+      if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0, off:0, near:false, lastReroute:Date.now()}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards();
+        if(dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
+        speak('Route updated to the door') }
+    }catch(e){ toast('Route service is busy. Try again in a moment') }
+    if(nav) nav.rerouting = false; return;
+  }
+  const mode = choosing ? choosing.mode : 'bike';
+  if(choosing) $('rsCancel').click();
+  toast('Door saved · finding routes to it', 2000);
+  setTimeout(() => startNav(mode), 150); // shows the route choices to the new door
+}
 $('lkMark').onclick = () => {
   if(!pano || !lookP) return;
   const ps = pano.getPosition(); if(!ps) return;
