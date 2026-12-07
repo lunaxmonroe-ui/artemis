@@ -227,7 +227,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612070412';
+const VERSION = '202612070418';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1109,7 +1109,7 @@ $('menuBtn').onclick = () => {
   $('mlyBtn').onclick = () => mlySetup();
   $('mbxBtn').onclick = () => mbxSetup();
   $('rpChips').onclick = e => { const b = e.target.closest('[data-rp]'); if(!b) return; S.set('routePref', b.dataset.rp); $('rpChips').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); toast(b.dataset.rp === 'quiet' ? 'Routes will avoid main roads' : 'Routes will be the fastest') };
-  $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', true); S.set('zoneOn', on); try{ for(const l of ['zone-line', 'zone-shade']) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none') }catch(e){} $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
+  $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', true); S.set('zoneOn', on); try{ map.setLayoutProperty('zone-line', 'visibility', on ? 'visible' : 'none') }catch(e){} zoneShadeVis(); $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
   $('rrBtn').onclick = async () => { const t = rideReport(); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
   $('gkBtn').onclick = () => gkeySetup();
   $('awakeBtn').onclick = async () => {
@@ -1361,6 +1361,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
     nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
+    nav.leavesZone = r.geometry.coordinates.some(c => !inRing(c, ZONE)); zoneShadeVis();
     prepHazards();
     if(!via && dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) } else clearDoorPath();
   }catch(e){ return toast('Route service is busy. Try again, or use Apple Maps.') }
@@ -1474,6 +1475,7 @@ function endNav(switching){
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
   headingUp = false; $('compBtn').classList.remove('on'); camUntil = performance.now() + 500; map.easeTo({bearing:0, padding:{top:0, bottom:0, left:0, right:0}, duration:400});
   if(switching) return;
+  zoneShadeVis();
   if(dest) showPlace(dest, false); else $('fabs').style.bottom = '';
 }
 $('endBtn').onclick = () => endNav();
@@ -2403,6 +2405,8 @@ const ZONE = [ // Archway → Finsbury Park → Stoke Newington → Dalston → 
 [-0.1290,51.5262],[-0.1365,51.5300],[-0.1460,51.5360],[-0.1530,51.5400],[-0.1585,51.5440],[-0.1555,51.5482],[-0.1490,51.5530],
 [-0.1445,51.5600],[-0.1372,51.5690]];
 function inZone(p){ return inRing([p.lon, p.lat], ZONE) }
+/* orange shade hides while a ride's route goes outside the zone, back when the ride ends */
+function zoneShadeVis(){ try{ map.setLayoutProperty('zone-shade', 'visibility', S.get('zoneOn', true) && !(nav && nav.leavesZone) ? 'visible' : 'none') }catch(e){} }
 function drawZone(){
   if(!map.getSource('zone')) map.addSource('zone', {type:'geojson', data:{type:'Feature', geometry:{type:'LineString', coordinates:ZONE}, properties:{}}});
   if(!map.getLayer('zone-line')) map.addLayer({id:'zone-line', type:'line', source:'zone', layout:{'line-join':'round', visibility: S.get('zoneOn', true) ? 'visible' : 'none'},
