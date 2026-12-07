@@ -235,7 +235,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071755';
+const VERSION = '202612071805';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1028,7 +1028,12 @@ async function reverse(lat, lon){
 map.on('click', async e => {
   if(longFired){ longFired = false; return }
   if(!$('dcBar').classList.contains('hide')) return; // confirming a door: map taps do nothing
-  if(choosing){ const h = map.queryRenderedFeatures([[e.point.x-12, e.point.y-12],[e.point.x+12, e.point.y+12]], {layers:['alt-line']})[0]; if(h) choosing.pick(+h.properties.i); return }
+  if(choosing){ // tap a grey option to pick it; tap the pink route, a door or anywhere else to look around
+    const B = [[e.point.x-12, e.point.y-12],[e.point.x+12, e.point.y+12]];
+    const onSel = map.queryRenderedFeatures(B, {layers:['route-line','route-case']}).length;
+    const other = map.queryRenderedFeatures(B, {layers:['alt-line']}).find(f => +f.properties.i !== choosing.sel());
+    if(!onSel && other){ choosing.pick(+other.properties.i); return }
+  }
   if(draw){ addPoint(e.lngLat); return }
   if(map.getLayer('pk-dot') && map.queryRenderedFeatures([[e.point.x-10, e.point.y-10],[e.point.x+10, e.point.y+10]], {layers:['pk-dot']}).length) return;
   if(markingDoor && dest){
@@ -1053,10 +1058,16 @@ map.on('click', async e => {
     const f = favs.find(x => x.id === id), n = notes.find(x => x.id === id);
     const it = f || n; return showPlace({title: f ? f.name : n.label, sub: f ? f.cat : 'Note', lat: it.lat, lon: it.lon, pc: it.pc||'', num: it.num||''}, false);
   }
+  // tap the route (while picking or riding): Look around on the route, facing the way you'll go
+  const rg = choosing ? choosing.routes[choosing.sel()].geometry : nav && nav.route ? nav.route.geometry : null;
+  if(rg && map.queryRenderedFeatures([[e.point.x-12, e.point.y-12],[e.point.x+12, e.point.y+12]], {layers:['route-line','route-case']}).length){
+    const s = snapOnLine(rg.coordinates, {lat:e.lngLat.lat, lon:e.lngLat.lng});
+    if(s) return lookAround({title:'On your route', lat:s.lat, lon:s.lon, face:s.h});
+  }
   // tap anywhere else: Look around from the nearest road, facing that spot (Go here makes it your address)
   const {lat, lng} = e.lngLat, spot = {title:'Tapped spot', lat, lon:lng, tapped:true};
   lookAround(spot);
-  $('lkGo').classList.toggle('hide', !!nav);
+  $('lkGo').classList.toggle('hide', !!nav || !!choosing);
   reverse(lat, lng).then(r => { if(lookP !== spot || !r) return; spot.r = r; if(r.title && r.title !== 'Dropped pin') $('lookTitle').textContent = '👀 ' + r.title }).catch(() => {});
 });
 $('lkGo').onclick = async () => {
@@ -1336,7 +1347,7 @@ function showChoices(routes, mode){
     const scored = routes.filter(r => r.mainPct != null);
     const quietest = scored.length ? scored.reduce((a, b) => a.mainPct <= b.mainPct ? a : b) : (routes.find(r => r.quiet) || null);
     let sel = routes.indexOf(routePref() === 'quiet' && quietest ? quietest : fastest);
-    choosing = {routes, pick: i => { sel = i; paint() }};
+    choosing = {routes, pick: i => { sel = i; paint() }, sel: () => sel};
     map.getSource('alts')?.setData({type:'FeatureCollection', features:routes.map((r, i) => ({type:'Feature', geometry:r.geometry, properties:{i}}))});
     const paint = () => {
       $('rsList').innerHTML = routes.map((r, i) => {
@@ -1662,7 +1673,18 @@ function mlySetup(then){
   $('mlyOk').onclick = () => { const t = $('mlyTok').value.trim(); if(!/^MLY\|/.test(t)) return toast('That should start with MLY|'); S.set('mly', t); closeModal(); toast('Look around is ready'); then && then() };
 }
 /* where to stand and which way to face: on the street, looking at the entrance */
+/* nearest point on a line and the direction the line runs there */
+function snapOnLine(coords, p){
+  let best = null, bd = Infinity;
+  for(let i = 0; i < coords.length-1; i++){
+    const a = toXY(coords[i], p), b = toXY(coords[i+1], p), dx = b[0]-a[0], dy = b[1]-a[1], L2 = dx*dx + dy*dy; if(!L2) continue;
+    const u = Math.max(0, Math.min(1, -(a[0]*dx + a[1]*dy) / L2)), x = a[0] + u*dx, y = a[1] + u*dy, d = Math.hypot(x, y);
+    if(d < bd){ bd = d; best = {lon: p.lon + x/(Math.cos(p.lat*Math.PI/180)*111320), lat: p.lat + y/110540, h: (Math.atan2(dx, dy)*180/Math.PI + 360) % 360} }
+  }
+  return best;
+}
 function lookSpot(p){
+  if(p.face != null) return {at:{lat:p.lat, lon:p.lon}, t:{lat:p.lat, lon:p.lon}, heading:Math.round(p.face)}; // standing on the route, facing along it
   if(!p.door) updateDoor(p);
   const t = p.door || p; let best = null, bd = Infinity;
   try{
@@ -1724,7 +1746,7 @@ async function panoShow(p, v){
   let loc = null;
   try{ const r = await new google.maps.StreetViewService().getPanorama({location:{lat:v.at.lat, lng:v.at.lon}, radius:50, source:google.maps.StreetViewSource.OUTDOOR}); loc = r && r.data && r.data.location }catch(e){}
   if(seq !== panoSeq || lookP !== p || !loc) return false;
-  const at = {lat:loc.latLng.lat(), lon:loc.latLng.lng()}, heading = at.lat === v.t.lat && at.lon === v.t.lon ? v.heading : brgTo(at, v.t);
+  const at = {lat:loc.latLng.lat(), lon:loc.latLng.lng()}, heading = p.face != null || (at.lat === v.t.lat && at.lon === v.t.lon) ? v.heading : brgTo(at, v.t);
   $('gsvView').classList.add('hide'); $('gsvView').src = 'about:blank'; $('gsvPano').classList.remove('hide');
   const opts = {pano:loc.pano, pov:{heading, pitch:5}, zoom:0.5, visible:true, addressControl:false, fullscreenControl:false, motionTracking:false, motionTrackingControl:false,
     zoomControl:false, panControl:false, showRoadLabels:false, clickToGo:true, linksControl:true, enableCloseButton:false};
