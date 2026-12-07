@@ -106,7 +106,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <button class="fab" id="offerBtn" aria-label="Offer checker" style="font-weight:800;font-size:20px">£</button>
   <button class="fab" id="shiftBtn" aria-label="Shift mode" style="font-weight:800;font-size:13px">Shift</button>
 </div>
-<button id="shiftChip" class="hide" style="position:fixed;left:10px;bottom:calc(var(--sb) + 150px);z-index:5;background:#16211b;color:#fff;border-radius:999px;padding:8px 14px;font-weight:700;font-size:15px;box-shadow:0 3px 12px rgba(0,0,0,.25)"></button>
+<button id="shiftChip" class="hide" style="position:fixed;left:10px;bottom:calc(var(--sb) + 150px);z-index:5;background:#16211b;color:#fff;border-radius:18px;padding:8px 14px;text-align:left;font-weight:700;font-size:15px;box-shadow:0 3px 12px rgba(0,0,0,.25)"></button>
 <div id="waitBar" class="hide" style="position:fixed;left:10px;right:10px;top:calc(var(--st) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:12px 14px;display:flex;align-items:center;gap:10px">
   <div style="flex:1;min-width:0"><b id="waitTime" style="font-size:26px">0:00</b><div id="waitTxt" class="sub" style="font-size:14px"></div></div>
   <button class="ib" id="waitGot" style="background:var(--g);color:#fff">Got it</button>
@@ -227,7 +227,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071650';
+const VERSION = '202612071700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2545,24 +2545,56 @@ function offerVerdict(min, pay, zoneOk){
   if(pay >= floor) return {ok:true, perHour, why: pay >= good ? 'Good job: £15+/hour' : `Takes it: at least £${floor.toFixed(2)} for ${Math.round(min)} min`};
   return {ok:false, perHour, why:`Needs £${floor.toFixed(2)}+ for ${Math.round(min)} min`};
 }
+/* pay-first: longest job worth taking for this pay */
+function maxMinFor(pay, zoneOk){
+  if(!(pay >= 3)) return 0;
+  const m = Math.floor(pay * 5 + 1e-9);
+  if(m <= 35) return m;
+  return pay >= 9 && zoneOk ? m : 35;
+}
 function openOffer(){
   const autoZone = dest ? inZone(dest) : null;
   modal(`<h3>Offer checker</h3>
-    <div style="display:flex;gap:10px"><div style="flex:1"><label for="ofMin">Minutes</label><input id="ofMin" type="number" inputmode="decimal" placeholder="e.g. 22"></div>
-    <div style="flex:1"><label for="ofPay">Pay £</label><input id="ofPay" type="number" inputmode="decimal" step="0.01" placeholder="e.g. 4.50"></div></div>
+    <label for="ofPay">Pay £</label><input id="ofPay" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0.00" style="font-size:26px;font-weight:800">
+    <div id="ofRes" style="margin-top:12px;border-radius:16px;padding:16px;text-align:center;background:#eef3f0;font-weight:800;font-size:22px">Type the pay</div>
+    <label for="ofMin">Minutes (optional, for a full verdict)</label><input id="ofMin" type="number" inputmode="decimal" placeholder="e.g. 22">
     <label>Drop in your zone?</label><div class="chips" id="ofZone"><button class="chip${autoZone !== false ? ' on' : ''}" data-z="1">In zone</button><button class="chip${autoZone === false ? ' on' : ''}" data-z="0">Outside</button></div>
     ${autoZone != null ? `<p style="color:var(--mut);font-size:13px;margin:6px 0 0">Set from the address on screen: ${autoZone ? 'inside' : 'outside'} your zone.</p>` : ''}
-    <div id="ofRes" style="margin-top:14px;border-radius:16px;padding:16px;text-align:center;background:#eef3f0;font-weight:800;font-size:22px">Enter minutes and pay</div>
-    <p style="color:var(--mut);font-size:13px">Your rule: minutes ÷ 5 = lowest £ (about £12/h). Minutes ÷ 4 = good (£15/h). Under 15 min: £3+. Over 35 min: only £9+ and in your zone. Stacked orders going the same way can be under the rule.</p>
+    <div class="row"><button class="btn p" id="ofTook">✓ Took it</button><button class="btn" id="ofSkip">✕ Skipped</button></div>
+    <p style="color:var(--mut);font-size:13px">Your rule: minutes ÷ 5 = lowest £ (about £12/h). Under 15 min: £3+. Over 35 min: only £9+ and in your zone.</p>
     <div class="row"><button class="btn" id="ofC">Close</button></div>`);
+  $('ofPay').focus();
   let zoneOk = autoZone !== false;
-  const run = () => { const v = offerVerdict(+$('ofMin').value, +$('ofPay').value, zoneOk), r = $('ofRes');
-    if(!v){ r.style.background = '#eef3f0'; r.style.color = ''; r.innerHTML = 'Enter minutes and pay'; return }
-    r.style.background = v.ok ? '#12A150' : '#d32f2f'; r.style.color = '#fff';
-    r.innerHTML = `${v.ok ? '✓ Take it' : '✕ Skip it'}<div style="font-size:15px;font-weight:600;margin-top:4px">£${v.perHour.toFixed(2)}/hour · ${esc(v.why)}</div>` };
-  $('ofMin').oninput = run; $('ofPay').oninput = run;
+  const run = () => { const pay = +$('ofPay').value, min = +$('ofMin').value, r = $('ofRes');
+    if(!(pay > 0)){ r.style.background = '#eef3f0'; r.style.color = ''; r.innerHTML = 'Type the pay'; return }
+    if(min > 0){ const v = offerVerdict(min, pay, zoneOk);
+      r.style.background = v.ok ? '#12A150' : '#d32f2f'; r.style.color = '#fff';
+      r.innerHTML = `${v.ok ? '✓ Take it' : '✕ Skip it'}<div style="font-size:15px;font-weight:600;margin-top:4px">£${v.perHour.toFixed(2)}/hour · ${esc(v.why)}</div>`; return }
+    const mx = maxMinFor(pay, zoneOk);
+    r.style.background = mx ? '#12A150' : '#d32f2f'; r.style.color = '#fff';
+    r.innerHTML = mx ? `Take it if ≤ ${mx} min<div style="font-size:15px;font-weight:600;margin-top:4px">${mx > 35 ? 'Long job OK: drop is in your zone' : pay >= 9 && !zoneOk ? 'Over 35 min only if the drop is in your zone' : 'Any longer and it pays under £12/h'}</div>`
+      : `✕ Skip it<div style="font-size:15px;font-weight:600;margin-top:4px">Under £3 is never worth it</div>` };
+  /* auto decimal: typing 5 4 0 shows 5.40 */
+  $('ofPay').oninput = () => { const el = $('ofPay'), d = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 5);
+    el.value = d ? (d / 100).toFixed(2) : ''; run() };
+  $('ofMin').oninput = run;
   $('ofZone').onclick = e => { const b = e.target.closest('[data-z]'); if(!b) return; zoneOk = b.dataset.z === '1'; $('ofZone').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); run() };
-  $('ofC').onclick = closeModal; setTimeout(() => $('ofMin').focus(), 60);
+  const logOffer = took => {
+    const pay = +$('ofPay').value; if(!(pay > 0)) return toast('Enter the pay first');
+    const min = +$('ofMin').value || null, pickup = waitS ? waitS.name : dest && (dest.food || dest.pickup) ? (dest.pickup || dest.title) : '';
+    const save = () => {
+      if(took){ addShiftJob({t:Date.now(), pay, min, miles:null, pickup}); toast(`Took it · £${pay.toFixed(2)} logged`) }
+      else { (shift.skips = shift.skips || []).push({t:Date.now(), pay, min, zone:zoneOk}); S.set('shift', shift); toast('Skip noted') }
+      closeModal();
+    };
+    if(shift) return save();
+    modal(`<h3>No shift running</h3><p>Start a shift now and log this ${took ? 'job' : 'skip'}?</p>
+      <div class="row"><button class="btn p" id="ofYes">Start shift</button><button class="btn" id="ofNo">Not now</button></div>`);
+    $('ofYes').onclick = () => { startShift(); save() };
+    $('ofNo').onclick = closeModal;
+  };
+  $('ofTook').onclick = () => logOffer(true); $('ofSkip').onclick = () => logOffer(false);
+  $('ofC').onclick = closeModal;
 }
 $('offerBtn').onclick = openOffer;
 
@@ -2570,15 +2602,21 @@ $('offerBtn').onclick = openOffer;
    SHIFT MODE: live timer and running £/hour
    ===================================================================== */
 let shift = S.get('shift', null), shiftI = null;
+const CHEAT = [15, 20, 25, 30, 35].map(m => `${m}′ £${Math.max(3, m / 5)}`).join(' · ') + ' · tap to check';
 const hms = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` };
 function shiftTotals(){ const pay = shift.jobs.reduce((a, j) => a + j.pay, 0), hrs = (Date.now() - shift.start) / 3600000; return {pay, hrs, perHour: hrs > 0.02 ? pay / hrs : 0} }
 function paintShift(){
   if(!shift){ $('shiftChip').classList.add('hide'); $('shiftBtn').classList.remove('on'); $('shiftBtn').textContent = 'Shift'; return }
   const t = shiftTotals();
-  $('shiftChip').textContent = `⏱ ${hms(Date.now() - shift.start)} · £${t.pay.toFixed(2)} · £${t.perHour.toFixed(2)}/h · ${shift.jobs.length} job${shift.jobs.length === 1 ? '' : 's'}`;
+  $('shiftChip').innerHTML = `⏱ ${hms(Date.now() - shift.start)} · £${t.pay.toFixed(2)} · £${t.perHour.toFixed(2)}/h · ${shift.jobs.length} job${shift.jobs.length === 1 ? '' : 's'}<div style="font-size:13px;font-weight:600;color:#9fe3b8;margin-top:2px">${CHEAT}</div>`;
   $('shiftChip').classList.toggle('hide', !!nav); $('shiftBtn').classList.add('on'); $('shiftBtn').textContent = 'Shift';
 }
 function startShift(){ shift = {start:Date.now(), jobs:[]}; S.set('shift', shift); clearInterval(shiftI); shiftI = setInterval(paintShift, 1000); paintShift(); toast('Shift started') }
+function addShiftJob(j){
+  shift.jobs.push(j); S.set('shift', shift);
+  if(j.pickup){ myJobs.push({pickup:j.pickup, pay:j.pay, miles:j.miles || 0, min:j.min}); S.set('jobs', myJobs); drawPickups() }
+  paintShift();
+}
 function openShift(){
   if(!shift){ startShift(); return }
   const t = shiftTotals();
@@ -2601,10 +2639,8 @@ function openShift(){
   $('sjC').onclick = closeModal;
   $('sjAdd').onclick = () => {
     const pay = +$('sjPay').value; if(!(pay > 0)) return toast('Enter the pay first');
-    const j = {t:Date.now(), pay, min: +$('sjMin').value || null, miles: +$('sjMi').value || null, pickup: $('sjPk').value.trim()};
-    shift.jobs.push(j); S.set('shift', shift);
-    if(j.pickup){ myJobs.push({pickup:j.pickup, pay:j.pay, miles:j.miles || 0, min:j.min}); S.set('jobs', myJobs); drawPickups() }
-    paintShift(); openShift(); toast(`Added £${pay.toFixed(2)}`);
+    addShiftJob({t:Date.now(), pay, min: +$('sjMin').value || null, miles: +$('sjMi').value || null, pickup: $('sjPk').value.trim()});
+    openShift(); toast(`Added £${pay.toFixed(2)}`);
   };
   $('mbox').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { shift.jobs.splice(+b.dataset.del, 1); S.set('shift', shift); paintShift(); openShift() });
   $('sjEnd').onclick = () => {
@@ -2618,7 +2654,7 @@ function openShift(){
     $('seC').onclick = closeModal;
   };
 }
-$('shiftBtn').onclick = openShift; $('shiftChip').onclick = openShift;
+$('shiftBtn').onclick = openShift; $('shiftChip').onclick = openOffer;
 if(shift){ shiftI = setInterval(paintShift, 1000); paintShift() }
 
 /* start: find the rider straight away if permission was given before */
