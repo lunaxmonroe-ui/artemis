@@ -227,7 +227,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612070418';
+const VERSION = '202612070530';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -258,7 +258,9 @@ function postcodeOf(s){ const m = String(s||'').toUpperCase().match(/\b([A-Z]{1,
 function noteKey(pc, num){ return pc && num ? pc.replace(/\s/g,'')+'|'+String(num).toLowerCase().replace(/\s/g,'') : '' }
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 let ovpGood = 0;
+let ovpRest = 0;
 async function overpass(q, waitMs = 25000){
+  if(Date.now() < ovpRest) throw new Error('resting');
   let lastErr;
   for(let n = 0; n < OVERPASS.length; n++){
     const i = (ovpGood + n) % OVERPASS.length, ctl = new AbortController(), t = setTimeout(() => ctl.abort(), waitMs);
@@ -268,7 +270,7 @@ async function overpass(q, waitMs = 25000){
       const d = await r.json(); ovpGood = i; return d;
     }catch(e){ clearTimeout(t); lastErr = e; try{ rlog('error', new URL(OVERPASS[i]).host + ' (busy)') }catch(x){} }
   }
-  throw lastErr;
+  ovpRest = Date.now() + 60000; throw lastErr;
 }
 async function getJSON(url, opts){
   let r; try{ r = await fetch(url, opts) }catch(e){ try{ rlog('error', new URL(url).host + ' (no connection)') }catch(x){} throw e }
@@ -1254,9 +1256,9 @@ function stepText(s){
 }
 function arrowFor(s){ const t = s.maneuver.type, m = s.maneuver.modifier||''; if(t==='arrive') return ARROWS.arrive; if(m==='uturn') return ARROWS.uturn; if(m.includes('left')) return ARROWS.left; if(m.includes('right')) return ARROWS.right; return ARROWS.straight }
 
-async function getRoute(pts, mode, steps=true, alts=0){
+async function getRoute(pts, mode, steps=true, alts=0, brgFirst=null){
   const prof = mode === 'walk' ? 'routed-foot' : 'routed-bike';
-  const a = alts && pts.length === 2 ? `&alternatives=${alts}` : '';
+  const a = (alts && pts.length === 2 ? `&alternatives=${alts}` : '') + (brgFirst != null ? `&bearings=${Math.round(brgFirst)},45${';'.repeat(pts.length - 1)}` : '');
   const u = `https://routing.openstreetmap.de/${prof}/route/v1/driving/${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join(';')}?overview=full&geometries=geojson&steps=${steps}${a}`;
   const d = await getJSON(u); if(!d.routes || !d.routes.length) throw new Error('no route'); return alts ? d.routes : d.routes[0];
 }
@@ -1438,15 +1440,24 @@ async function navTick(){
     if(offD > nav.lastOff + 1.5 || offD > lim * 2) nav.off++; // only count it when you're really moving away
     nav.lastOff = offD;
     if((nav.off >= 2 || offD > 70) && !nav.rerouting && Date.now() - nav.lastReroute > 6000){
-      nav.rerouting = true; nav.lastReroute = Date.now(); nav.off = 0; speak('Rerouting');
+      nav.rerouting = true; nav.lastReroute = Date.now(); nav.off = 0;
+      // you keep leaving the route = you've picked your own road: follow it for 2 min instead of pulling you back
+      nav.rr = (nav.rr || []).filter(t => Date.now() - t < 90000); nav.rr.push(Date.now());
+      if(nav.rr.length >= 3) nav.ownRoad = Date.now();
+      const own = nav.ownRoad && Date.now() - nav.ownRoad < 120000;
+      if(!nav.lastSay || Date.now() - nav.lastSay > 60000){ nav.lastSay = Date.now(); speak(own ? 'Following your road' : 'Rerouting') }
       try{
-        const pts = [me, ...viaFrom(me)]; let r;
-        if(nav.pref === 'flat' && pts.length === 2){
-          const rs = await getRoute(pts, nav.mode, true, 3).catch(async () => [await getRoute(pts, nav.mode)]);
+        // start a few seconds ahead of you, since you keep moving while the route loads
+        const crs = heading(), ahead = me.speed > 2 && crs != null ? Math.min(40, me.speed * 3) : 0;
+        const from = ahead ? {lat: me.lat + ahead * Math.cos(crs * Math.PI / 180) / 110540, lon: me.lon + ahead * Math.sin(crs * Math.PI / 180) / (111320 * Math.cos(me.lat * Math.PI / 180)), acc: me.acc} : me;
+        const pts = [from, ...viaFrom(me)], brgOk = me.speed > 2 && crs != null ? crs : null; let r;
+        if(own || (nav.pref === 'quiet' && brgOk != null && nav.rr.length >= 2)) r = await getRoute(pts, nav.mode, true, 0, brgOk).catch(() => getRoute(pts, nav.mode));
+        else if(nav.pref === 'flat' && pts.length === 2){
+          const rs = await getRoute(pts, nav.mode, true, 3, brgOk).catch(async () => [await getRoute(pts, nav.mode)]);
           await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null})) }));
           r = rs.reduce((a, b) => (b.hills.climb ?? 1e9) < (a.hills.climb ?? 1e9) ? b : a);
-        } else r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.mode);
-        rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode});
+        } else r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode, true) : await getRoute(pts, nav.mode, true, 0, brgOk).catch(() => getRoute(pts, nav.mode));
+        rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode + (own ? ' own-road' : '')});
         if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }
       }catch(e){}
       if(nav) nav.rerouting = false;
@@ -2317,7 +2328,7 @@ function stepsFromLine(coords){
   man.push({type:'arrive', loc:pts[pts.length-1]});
   return man.map((m, i) => ({maneuver:{type:m.type, modifier:m.modifier, location:m.loc}, name:'', distance: i < man.length-1 ? dist({lon:m.loc[0], lat:m.loc[1]}, {lon:man[i+1].loc[0], lat:man[i+1].loc[1]}) : 0}));
 }
-async function quietRoute(pts){
+async function quietRoute(pts, fast=false){
   const u = `https://brouter.de/brouter?lonlats=${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join('|')}&profile=safety&alternativeidx=0&format=geojson`;
   let d; try{ d = await getJSON(u) }catch(e){ return null }
   const f = d && d.features && d.features[0]; if(!f) return null;
@@ -2326,17 +2337,17 @@ async function quietRoute(pts){
   const duration = Math.max(+pr['total-time'] || 0, distance / 4.5);
   let steps = null;
   // street names: match the quiet line to the street network
-  try{
+  if(!fast) try{
     const step = Math.max(1, Math.ceil(coords.length / 90)), sm = coords.filter((c, i) => i % step === 0 || i === coords.length-1);
-    const m = await getJSON(`https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&radiuses=${sm.map(() => 20).join(';')}`);
+    const m = await getJSON(`https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&gaps=ignore&tidy=true&radiuses=${sm.map(() => 25).join(';')}`);
     const mt = m.matchings && m.matchings[0];
     if(mt && m.matchings.length === 1 && mt.confidence > 0.3){ steps = flatSteps(mt); if(steps.length) steps[steps.length-1].maneuver.type = 'arrive' }
   }catch(e){}
   if(!steps) steps = stepsFromLine(coords);
   return {geometry:{type:'LineString', coordinates:coords}, distance, duration, legs:[{steps}], quiet:true};
 }
-async function routeFor(pts, mode){
-  if(mode === 'bike' && routePref() === 'quiet'){ const q = await quietRoute(pts).catch(() => null); if(q) return q }
+async function routeFor(pts, mode, fast=false){
+  if(mode === 'bike' && routePref() === 'quiet'){ const q = await quietRoute(pts, fast).catch(() => null); if(q) return q }
   return getRoute(pts, mode);
 }
 const mainCache = new Map();
