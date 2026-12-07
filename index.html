@@ -205,6 +205,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div style="position:absolute;left:10px;right:10px;bottom:calc(var(--sb) + 14px);display:flex;gap:8px;justify-content:center;z-index:2">
     <button class="ib" id="lkG" style="background:#fff;border-radius:999px">Google</button>
     <button class="ib" id="lkM" style="background:#fff;border-radius:999px">Mapillary</button>
+    <button class="ib hide" id="lkGo" style="background:#e6007e;color:#fff;border-radius:999px;font-weight:700">Go here</button>
     <a class="ib" id="lkOpen" style="background:#fff;border-radius:999px;text-decoration:none;color:inherit" href="#" target="_blank" rel="noopener">Open in Google Maps</a>
   </div>
   <div style="position:absolute;left:10px;right:10px;top:calc(var(--st) + 10px);display:flex;gap:8px;align-items:center;z-index:2">
@@ -227,7 +228,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612071720';
+const VERSION = '202612071730';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1024,7 +1025,8 @@ map.on('click', async e => {
   if(markingDoor && dest){
     markingDoor = false; const m = saveDoor(dest, e.lngLat.lat, e.lngLat.lng); askTip(m); return;
   }
-  $('sug').classList.add('hide');
+  const sugOpen = !$('sug').classList.contains('hide'); $('sug').classList.add('hide');
+  if(sugOpen || document.activeElement?.tagName === 'INPUT'){ document.activeElement?.blur?.(); return } // first tap just closes search
   // tap an entrance (mapped or likely) to see the door straight away
   const dh = map.queryRenderedFeatures([[e.point.x-16, e.point.y-16],[e.point.x+16, e.point.y+16]], {layers:['d-ent','g-door'].filter(l => map.getLayer(l))});
   if(dh.length){
@@ -1042,10 +1044,18 @@ map.on('click', async e => {
     const f = favs.find(x => x.id === id), n = notes.find(x => x.id === id);
     const it = f || n; return showPlace({title: f ? f.name : n.label, sub: f ? f.cat : 'Note', lat: it.lat, lon: it.lon, pc: it.pc||'', num: it.num||''}, false);
   }
-  if(nav) return;
-  const {lat, lng} = e.lngLat; const r = await reverse(lat, lng);
-  showPlace({...r, lat, lon:lng}, false);
+  // tap anywhere else: Look around from the nearest road, facing that spot (Go here makes it your address)
+  const {lat, lng} = e.lngLat, spot = {title:'Tapped spot', lat, lon:lng, tapped:true};
+  lookAround(spot);
+  $('lkGo').classList.toggle('hide', !!nav);
+  reverse(lat, lng).then(r => { if(lookP !== spot || !r) return; spot.r = r; if(r.title && r.title !== 'Dropped pin') $('lookTitle').textContent = '👀 ' + r.title }).catch(() => {});
 });
+$('lkGo').onclick = async () => {
+  const s = lookP; if(!s || !s.tapped) return;
+  $('lookX').click();
+  const r = s.r || await reverse(s.lat, s.lon).catch(() => null);
+  showPlace({...(r || {title:'Dropped pin', sub:''}), lat:s.lat, lon:s.lon}, false);
+};
 let pressT, longFired = false;
 map.on('touchstart', e => { if(e.originalEvent.touches.length !== 1) return; const ll = e.lngLat; pressT = setTimeout(() => { if(draw) return; longFired = true; navigator.vibrate?.(20); openSave({lat:ll.lat, lon:ll.lng}) }, 600) });
 ['touchend','touchmove','movestart'].forEach(ev => map.on(ev, () => clearTimeout(pressT)));
@@ -1679,7 +1689,7 @@ function lookGoogle(p){
 }
 function lookTabs(w){ $('lkG').style.background = w === 'g' ? '#e6007e' : '#fff'; $('lkG').style.color = w === 'g' ? '#fff' : ''; $('lkM').style.background = w === 'm' ? '#e6007e' : '#fff'; $('lkM').style.color = w === 'm' ? '#fff' : '' }
 async function lookAround(p){
-  lookP = p;
+  lookP = p; if(!p.tapped) $('lkGo').classList.add('hide');
   const v = lookSpot(p); $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
   if(S.get('gkey', '')) return lookGoogle(p);           // Google first when you have a key
   if(S.get('mly', '')) return lookMly(p);               // otherwise Mapillary
