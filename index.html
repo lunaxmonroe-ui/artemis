@@ -304,7 +304,7 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612080534';
+const VERSION = '202612081215';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1851,12 +1851,12 @@ async function lookGoogle(p){
   if(!key){ window.open($('lkOpen').href, '_blank'); return }
   try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = '';
   $('look').classList.remove('hide'); lookTitle(p, ' · Google'); lookTabs('g');
-  // full Street View viewer (lets you mark the door); falls back to the simple view if the key can't use it
-  if(!gmFailed && await loadGM(key) && !gmFailed && lookP === p){ if(await panoShow(p, v)) return }
+  // simple Street View every time: the full viewer draws a black screen on iPhone (door marking is parked for the iPhone app)
   if(lookP === p) lookEmbed(p, v);
 }
 function lookEmbed(p, v = lookSpot(p)){
   panoHide();
+  $('gsvView').src = 'about:blank';
   $('gsvView').src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
   $('gsvView').classList.remove('hide');
 }
@@ -2000,7 +2000,7 @@ async function lookAround(p){
   return lookGoogle(p);                                 // no keys: open Google Street View in Maps
 }
 // Google again while the full viewer is showing: switch to the simple view (fixes a black photo)
-$('lkG').onclick = () => { if(!lookP) return; if(!$('gsvPano').classList.contains('hide')){ panoSeq++; lookEmbed(lookP); toast('Simple view · hold-to-pick needs the full view', 2500) } else lookGoogle(lookP) };
+$('lkG').onclick = () => { if(!lookP) return; panoSeq++; lookGoogle(lookP) };
 $('lkM').onclick = () => { if(!lookP) return; if(!S.get('mly', '')) return mlySetup(() => lookMly(lookP)); lookMly(lookP) };
 function gkeySetup(){
   modal(`<h3>Google Street View in Artemis</h3>
