@@ -305,7 +305,7 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612080356';
+const VERSION = '202612080403';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -3077,23 +3077,23 @@ function drawRecent(){
 }
 drawRecent();
 // Home and Work quick buttons (press and hold to change)
-const QK = {home:{cat:'Home', label:'Home', q:'Beacon Hill, London N7 9LY'}, work:{cat:'Work', label:'Work', q:'The Builders Depot, New Southgate, London'}};
+const QK = {home:{label:'Home', title:'31c Beacon Hill', q:'31c Beacon Hill, London N7 9LY'}, work:{label:'Work', title:'Builder Depot, New Southgate', q:'Builder Depot, Station Road, London N11 1QJ'}};
 async function quickGo(k){
-  const set = S.get('qk_' + k, null); if(set) return showPlace({...set}, true);
-  const fav = S.get('qkq_' + k, '') ? null : favs.find(f => f.cat === QK[k].cat);
-  if(fav) return showPlace({title:fav.name, sub:QK[k].label, lat:fav.lat, lon:fav.lon, pc:fav.pc || '', num:fav.num || ''}, true);
-  if(await smartSearch(S.get('qkq_' + k, '') || QK[k].q) && dest){
-    S.set('qk_' + k, {title:dest.title, sub:QK[k].label, lat:dest.lat, lon:dest.lon, pc:dest.pc || '', num:dest.num || '', street:dest.street || ''}) }
+  const set = S.get('qk2_' + k, null); if(set) return showPlace({...set}, true);
+  const own = S.get('qkq2_' + k, '');
+  if(await smartSearch(own || QK[k].q) && dest){
+    if(!own){ dest.title = QK[k].title; $('cTitle').textContent = dest.title }
+    S.set('qk2_' + k, {title:dest.title, sub:QK[k].label, lat:dest.lat, lon:dest.lon, pc:dest.pc || '', num:dest.num || '', street:dest.street || ''}) }
   else toast(`Press and hold ${QK[k].label} to set the address`, 3500);
 }
 function quickSet(k){
-  const cur = S.get('qk_' + k, null);
+  const cur = S.get('qk2_' + k, null);
   modal(`<h3>Set ${QK[k].label}</h3><label for="qkIn">Address or postcode</label><input id="qkIn" autocomplete="off">
     <div class="row">${dest ? `<button class="btn" id="qkHere">Use ${esc(dest.title)}</button>` : ''}<button class="btn p" id="qkOk">Save</button><button class="btn" id="qkC">Cancel</button></div>`);
-  $('qkIn').value = cur ? cur.title : (S.get('qkq_' + k, '') || QK[k].q);
+  $('qkIn').value = cur ? cur.title : (S.get('qkq2_' + k, '') || QK[k].q);
   $('qkC').onclick = closeModal;
-  if($('qkHere')) $('qkHere').onclick = () => { S.set('qkq_' + k, dest.title); S.set('qk_' + k, {title:dest.title, sub:QK[k].label, lat:dest.lat, lon:dest.lon, pc:dest.pc || '', num:dest.num || '', street:dest.street || ''}); closeModal(); toast(QK[k].label + ' saved') };
-  $('qkOk').onclick = () => { const v = $('qkIn').value.trim(); if(!v) return; S.set('qkq_' + k, v); S.set('qk_' + k, null); closeModal(); quickGo(k) };
+  if($('qkHere')) $('qkHere').onclick = () => { S.set('qkq2_' + k, dest.title); S.set('qk2_' + k, {title:dest.title, sub:QK[k].label, lat:dest.lat, lon:dest.lon, pc:dest.pc || '', num:dest.num || '', street:dest.street || ''}); closeModal(); toast(QK[k].label + ' saved') };
+  $('qkOk').onclick = () => { const v = $('qkIn').value.trim(); if(!v) return; S.set('qkq2_' + k, v); S.set('qk2_' + k, null); closeModal(); quickGo(k) };
 }
 function onHold(el, hold, tap){
   let t = null, fired = false;
