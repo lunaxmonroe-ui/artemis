@@ -50,6 +50,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #navDist{font-size:30px;font-weight:800;line-height:1}
 #navText{font-size:19px;font-weight:600;line-height:1.2;margin-top:4px}
 #navBot{position:fixed;left:0;right:0;bottom:0;z-index:7;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.14);padding:12px 16px calc(var(--sb) + 12px);display:flex;align-items:center;gap:10px}
+#spd{flex:none;width:50px;height:50px;border-radius:50%;border:3px solid var(--g);background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}#spd b{font-size:20px;font-weight:800;color:var(--ink)}#spd small{font-size:10px;color:var(--mut);margin-top:1px}
 #navSum{flex:1;font-size:18px;font-weight:700}#navSum small{display:block;font-weight:400;color:var(--mut);font-size:14px}
 .modal{position:fixed;inset:0;z-index:9;background:rgba(10,20,15,.35);display:flex;align-items:flex-end}
 .mbox{background:var(--bg);width:100%;border-radius:20px 20px 0 0;padding:18px 16px calc(var(--sb) + 18px);max-height:85vh;overflow:auto}
@@ -174,6 +175,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <button class="chip" id="tipSave" style="margin-top:8px;width:100%;background:#12A150;color:#fff;font-weight:700;border:0">Save tip</button>
 </div>
 <div id="navBot" class="hide">
+  <div id="spd" class="hide" aria-label="Speed"><b id="spdN">0</b><small>mph</small></div>
   <div id="navSum"></div>
   <button class="ib" id="muteBtn" style="background:#eef3f0">Voice on</button>
  <button class="ib" id="navAdd" style="background:#eef3f0">+ Stop</button>
@@ -1194,13 +1196,24 @@ function startGPS(){
       if(arriveWatch){ if(dist({lat:c.latitude, lon:c.longitude}, arriveWatch.door) < 10){ try{ const a = rday().arrivals[arriveWatch.day]; if(a) a.toDoor = Math.round((now - arriveWatch.t) / 1000); rsave() }catch(e){} arriveWatch = null } else if(now - arriveWatch.t > 600000) arriveWatch = null } }
     me = {lat:c.latitude, lon:c.longitude, acc:c.accuracy, speed:c.speed||0, course: (c.heading != null && !isNaN(c.heading) && (c.speed||0) > 1) ? c.heading : null, t:now};
     if(!meMarker){ meMarker = new maplibregl.Marker({element:meEl, rotationAlignment:'map'}).setLngLat([me.lon, me.lat]).addTo(map); disp = {lat:me.lat, lon:me.lon} }
-    onFix(); updateGlow();
+    onFix(); updateGlow(); paintSpeed();
     if(nav) navTick();
   }, err => { toast(err.code === 1 ? 'Allow location for Safari in Settings › Privacy › Location Services' : 'Waiting for GPS…') },
   {enableHighAccuracy:true, maximumAge:0, timeout:20000});
   requestAnimationFrame(frame);
 }
 let arriveWatch = null;
+/* speedometer: beside the ETA while navigating, only shown when moving (on at 2 mph, off after 3 s below 1 mph or no GPS for 4 s) */
+let spdS = 0, spdLow = 0;
+function paintSpeed(){
+  const fresh = me && Date.now() - me.t < 4000, raw = fresh ? Math.max(0, me.speed || 0) * 2.23694 : 0;
+  spdS = raw < 0.5 ? raw : spdS * 0.4 + raw * 0.6;
+  const el = $('spd'), on = !el.classList.contains('hide');
+  if(spdS >= 2){ spdLow = 0; if(!on) el.classList.remove('hide') }
+  else if(on && spdS < 1){ if(!spdLow) spdLow = Date.now(); else if(Date.now() - spdLow > 3000){ el.classList.add('hide'); spdLow = 0 } }
+  $('spdN').textContent = Math.round(spdS);
+}
+setInterval(paintSpeed, 1000);
 /* the cursor glides between fixes, looks slightly ahead, and sits on your route when you're clearly on it */
 let disp = null, tgt = null, dispH = null, camUntil = 0, lastCam = 0;
 function snapTo(p, coords){
