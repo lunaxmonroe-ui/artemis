@@ -305,7 +305,7 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612080403';
+const VERSION = '202612080516';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1305,17 +1305,23 @@ function onFix(){
   tgt = {...p, t:performance.now(), speed: me.speed, course};
   if(!disp) disp = {...p};
 }
+let lastFrame = 0;
 function frame(now){
   requestAnimationFrame(frame);
   if(!tgt || !disp || !meMarker) return;
+  // battery: redraw ~20 times a second while navigating, ~12 when moving, ~5 when still (was up to 60)
+  const gapMs = nav ? 50 : (tgt.speed > 0.5 || compassMoved) ? 80 : 200;
+  if(now - lastFrame < gapMs) return;
+  const step = Math.min(6, (now - lastFrame) / 16.7); lastFrame = now; compassMoved = false;
+  const kP = 1 - Math.pow(0.8, step), kH = 1 - Math.pow(0.85, step);
   let tx = tgt.lon, ty = tgt.lat; const dt = Math.min(1.2, (now - tgt.t) / 1000);
   if(tgt.speed > 1.5 && tgt.course != null){ const d = tgt.speed * dt, r = tgt.course*Math.PI/180; tx += Math.sin(r)*d/(111320*Math.cos(ty*Math.PI/180)); ty += Math.cos(r)*d/110540 }
   const gap = dist(disp, {lat:ty, lon:tx});
-  if(gap > 80){ disp = {lat:ty, lon:tx} } else { disp.lon += (tx - disp.lon) * 0.2; disp.lat += (ty - disp.lat) * 0.2 }
+  if(gap > 80){ disp = {lat:ty, lon:tx} } else { disp.lon += (tx - disp.lon) * kP; disp.lat += (ty - disp.lat) * kP }
   meMarker.setLngLat([disp.lon, disp.lat]);
   const h = heading();
-  if(h != null){ if(dispH == null) dispH = h; const dl = ((h - dispH + 540) % 360) - 180; if(Math.abs(dl) > 0.3) dispH = (dispH + dl * 0.15 + 360) % 360; meMarker.setRotation(dispH) }
-  if(follow && now > camUntil && now - lastCam > 33){
+  if(h != null){ if(dispH == null) dispH = h; const dl = ((h - dispH + 540) % 360) - 180; if(Math.abs(dl) > 0.3){ dispH = (dispH + dl * kH + 360) % 360; meMarker.setRotation(dispH) } }
+  if(follow && now > camUntil){
     lastCam = now; const o = {center:[disp.lon, disp.lat]};
     if(headingUp && dispH != null) o.bearing = dispH;
     // only move the map when something actually changed (stops constant redraws when you're standing still)
@@ -1334,9 +1340,10 @@ function recenter(zoom){
 }
 $('locBtn').onclick = () => { startGPS(); follow = true; $('locBtn').classList.add('on'); if(me) recenter(); else toast('Finding you…') };
 map.on('dragstart', () => { if(follow){ follow = false; $('locBtn').classList.remove('on') } });
+let compassMoved = false;
 function onOrient(e){
   let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
-  if(h == null) return; compass = h;
+  if(h == null) return; if(compass == null || Math.abs(((h - compass + 540) % 360) - 180) > 1) compassMoved = true; compass = h;
 }
 async function enableCompass(){
   if(enableCompass.on) return true;
@@ -1428,8 +1435,9 @@ function showChoices(routes, mode){
     const fastest = routes.reduce((a, b) => a.duration <= b.duration ? a : b);
     const known = routes.filter(r => r.hills.climb != null);
     const flattest = known.length ? known.reduce((a, b) => a.hills.climb <= b.hills.climb ? a : b) : null;
-    const scored = routes.filter(r => r.mainPct != null);
-    const quietest = scored.length ? scored.reduce((a, b) => a.mainPct <= b.mainPct ? a : b) : (routes.find(r => r.quiet) || null);
+    let quietest = null, touched = false;
+    const findQuiet = () => { const sc = routes.filter(r => r.mainPct != null); quietest = sc.length ? sc.reduce((a, b) => a.mainPct <= b.mainPct ? a : b) : (routes.find(r => r.quiet) || null) };
+    findQuiet();
     let sel = routes.indexOf(routePref() === 'quiet' && quietest ? quietest : fastest);
     choosing = {routes, mode, pick: i => { sel = i; paint() }, sel: () => sel};
     map.getSource('alts')?.setData({type:'FeatureCollection', features:routes.map((r, i) => ({type:'Feature', geometry:r.geometry, properties:{i}}))});
@@ -1437,16 +1445,32 @@ function showChoices(routes, mode){
       $('rsList').innerHTML = routes.map((r, i) => {
         const mins = Math.max(1, Math.round(r.duration / 60)), eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
         const tags = (r === quietest ? '<span class="tg" style="background:#1d4ed8;color:#fff">Quietest</span>' : '') + (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r !== fastest && r !== flattest && r !== quietest ? '<span class="tg">Alternative</span>' : '');
-        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : ''}</small>${profileSvg(r.hills.prof)}</button>`;
+        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : (mode === 'bike' ? ' · ' + (mainFail ? 'main roads: tap to retry' : 'checking main roads…') : '')}</small>${profileSvg(r.hills.prof)}</button>`;
       }).join('');
-      $('rsList').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { sel = +b.dataset.r; paint() });
+      $('rsList').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { touched = true; sel = +b.dataset.r; paint() });
       map.getSource('route')?.setData({type:'Feature', geometry:routes[sel].geometry, properties:{}});
     };
     $('rsMode').textContent = mode === 'walk' ? 'Walking' : 'Cycling';
-    paint(); $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = '';
+    let mainFail = false;
+    const getMain = (tries) => {
+      if(mode !== 'bike' || routes.every(r => r.mainPct != null)) return;
+      mainFail = false;
+      (routes.mainP || scoreMain(routes)).catch(() => {}).then(() => routes.every(r => r.mainPct != null) ? null : scoreMain(routes)).catch(() => {}).then(() => {
+        routes.mainP = null;
+        if(choosing?.routes !== routes) return;
+        if(routes.some(r => r.mainPct == null)){ if(tries > 0) return setTimeout(() => getMain(tries - 1), 1500); mainFail = true }
+        const q0 = quietest; findQuiet();
+        if(!touched && routePref() === 'quiet' && quietest && quietest !== q0) sel = routes.indexOf(quietest);
+        paint();
+      });
+    };
+    paint();
+    getMain(2);
+    $('rsList').onclick = () => { if(mainFail) getMain(1) };
+    $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = '';
     const fit = routes.flatMap(r => r.geometry.coordinates); fitCoords(fit);
     const done = r => { choosing = null; map.getSource('alts')?.setData(EMPTY); $('routeSheet').classList.add('hide'); resolve(r) };
-    $('rsGo').onclick = () => { const r = routes[sel]; r.pref = r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast'; speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
+    $('rsGo').onclick = () => { const r = routes[sel]; findQuiet(); r.pref = r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast'; speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
     $('rsCancel').onclick = () => { map.getSource('route')?.setData(EMPTY); done(null); if(dest) showPlace(dest, false) };
   });
 }
@@ -1486,6 +1510,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
     window.nav_active = true;
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
     nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance};
+    try{ applySat() }catch(e){}
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
     prepHazards();
     if(!via) try{ addRecent(dest) }catch(e){}
@@ -1596,7 +1621,7 @@ function endNav(switching){
   if(!switching) window.nav_active = false;
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
-  const wasShape = nav && nav.via; nav = null; if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
+  const wasShape = nav && nav.via; nav = null; try{ applySat() }catch(e){} if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
   map.getSource('route')?.setData({type:'FeatureCollection', features:[]}); clearDoorPath();
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
   headingUp = false; $('compBtn').classList.remove('on'); camUntil = performance.now() + 500; satTilt = false; map.easeTo({bearing:0, pitch: is3d ? 48 : 0, padding:{top:0, bottom:0, left:0, right:0}, duration:400});
@@ -2169,18 +2194,18 @@ function initLayers(){
     paint:{'text-color':['case',['>',['get','nb'],0],'#b00000','#6b7280'],...halo}});
   poiFilter = map.getFilter('a-poi'); bikeFilter = map.getFilter('a-bike');
   applyLayers();
-  map.on('zoom', () => { if(satMode === 'auto') applySat() });
+  map.on('zoom', () => { if(satMode === 'auto' && !nav) applySat() });
 }
 function applySat(){
   if(!map.getLayer('sat')) return;
-  const z = map.getZoom(), on = satMode === 'on' || (satMode === 'auto' && z >= 16.6);
+  const z = map.getZoom(), on = satMode === 'on' || (satMode === 'auto' && !nav && z >= 16.6); // auto satellite rests while navigating (battery)
   map.setLayoutProperty('sat', 'visibility', on ? 'visible' : 'none');
   map.setPaintProperty('sat', 'raster-opacity', satMode === 'on' ? 1 : ['interpolate',['linear'],['zoom'],16.6,0,17.4,1]);
   satLook();
 }
 /* ---------- satellite look: Google-style labels and a dark edge on the pink route over the photo; tilt while navigating ---------- */
 let satShown = null, satTilt = false;
-const satVisible = (z = map.getZoom()) => satMode === 'on' || (satMode === 'auto' && z >= 17);
+const satVisible = (z = map.getZoom()) => satMode === 'on' || (satMode === 'auto' && !nav && z >= 17);
 function satLook(){
   if(!map.getLayer('sat')) return;
   const on = satVisible();
@@ -2706,7 +2731,8 @@ async function findChoices(pts, mode){
     mode === 'bike' ? within(quietRoute(pts), 6000) : null
   ]);
   const rs = [...rs0]; if(q) rs.push(q);
-  await Promise.all([within(scoreMain(rs), 4000), ...rs.map(x => within(routeHills(x.geometry.coordinates).then(hl => { x.hills = hl }), 3500))]);
+  rs.mainP = scoreMain(rs).catch(() => {});
+  await Promise.all([within(rs.mainP, 4000), ...rs.map(x => within(routeHills(x.geometry.coordinates).then(hl => { x.hills = hl }), 3500))]);
   for(const x of rs) if(!x.hills) x.hills = {climb:null, prof:[]};
   return rs;
 }
@@ -2718,15 +2744,31 @@ function prefetchRoutes(p){
   const from = {lat:me.lat, lon:me.lon};
   pre = {mode:'bike', from, to:{lat:to.lat, lon:to.lon}, t:Date.now(), p:findChoices([from, to], 'bike').catch(() => null)};
 }
+/* main roads are fetched in ~2 km squares and kept on the phone, so after the first time in an area the % shows instantly */
+const MC = 0.02, MKEY = 'mainCells1';
+let mainStore = S.get(MKEY, {});
+function cellOf(lon, lat){ return Math.floor(lon / MC) + ':' + Math.floor(lat / MC) }
+async function mainSegs(coords){
+  const need = new Set(); for(const c of coords) need.add(cellOf(c[0], c[1]));
+  const miss = [...need].filter(k => !mainCache.has(k) && !mainStore[k]);
+  if(miss.length){
+    const pad = 0.002, boxes = miss.map(k => { const [x, y] = k.split(':').map(Number); return [y*MC - pad, x*MC - pad, (y+1)*MC + pad, (x+1)*MC + pad] });
+    const q = `[out:json][timeout:25];(${boxes.map(b => `way["highway"~"^(trunk|primary|secondary)(_link)?$"](${b.map(v => v.toFixed(4)).join(',')});`).join('')});out geom;`;
+    const d = await overpass(q, 15000);
+    const ways = (d.elements || []).filter(x => x.geometry).map(x => x.geometry.map(g => [+g.lon.toFixed(5), +g.lat.toFixed(5)]));
+    const now = Date.now();
+    miss.forEach((k, i) => { const b = boxes[i]; mainStore[k] = {t:now, w:ways.filter(l => { let a0 = 90, a1 = -90, o0 = 180, o1 = -180; for(const [lo, la] of l){ if(la < a0) a0 = la; if(la > a1) a1 = la; if(lo < o0) o0 = lo; if(lo > o1) o1 = lo } return a0 <= b[2] && a1 >= b[0] && o0 <= b[3] && o1 >= b[1] })} });
+    const keys = Object.keys(mainStore).sort((a, b) => mainStore[b].t - mainStore[a].t); // keep the 40 most recent squares
+    for(const k of keys.slice(40)) delete mainStore[k];
+    const put = () => localStorage.setItem('artemis.' + MKEY, JSON.stringify(mainStore));
+    try{ put() }catch(e){ for(const k of keys.slice(15)) delete mainStore[k]; try{ put() }catch(x){ try{ localStorage.removeItem('artemis.' + MKEY) }catch(y){} } }
+  }
+  const out = []; for(const k of need){ const c = mainCache.get(k) || mainStore[k]?.w || []; if(!mainCache.has(k)) mainCache.set(k, c); out.push(...c) }
+  return out;
+}
 async function scoreMain(routes){
   const all = routes.flatMap(r => r.geometry.coordinates); if(!all.length) return;
-  let w = 180, s0 = 90, e = -180, n = -90; for(const c of all){ w = Math.min(w, c[0]); e = Math.max(e, c[0]); s0 = Math.min(s0, c[1]); n = Math.max(n, c[1]) }
-  const key = [w, s0, e, n].map(v => v.toFixed(2)).join(',');
-  let segs = mainCache.get(key);
-  if(!segs){
-    const d = await overpass(`[out:json][timeout:20];way["highway"~"^(trunk|primary|secondary)(_link)?$"](${(s0-0.003).toFixed(4)},${(w-0.004).toFixed(4)},${(n+0.003).toFixed(4)},${(e+0.004).toFixed(4)});out geom;`, 15000);
-    segs = (d.elements || []).filter(x => x.geometry).map(x => x.geometry.map(g => [g.lon, g.lat])); mainCache.set(key, segs);
-  }
+  const segs = await mainSegs(all);
   for(const r of routes){
     const c = r.geometry.coordinates; let near = 0, tot = 0;
     for(let i = 0; i < c.length; i += Math.max(1, Math.floor(c.length / 150))){
