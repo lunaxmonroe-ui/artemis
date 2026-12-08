@@ -305,7 +305,7 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612080516';
+const VERSION = '202612080521';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -336,18 +336,35 @@ function postcodeOf(s){ const m = String(s||'').toUpperCase().match(/\b([A-Z]{1,
 function noteKey(pc, num){ return pc && num ? pc.replace(/\s/g,'')+'|'+String(num).toLowerCase().replace(/\s/g,'') : '' }
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 let ovpGood = 0;
+const ovpRest = {}; // server -> time it can be asked again (a busy server is left alone for a bit instead of being asked again straight away)
 async function overpass(q, waitMs = 25000){
-  let lastErr;
-  for(let n = 0; n < OVERPASS.length; n++){
-    const i = (ovpGood + n) % OVERPASS.length, ctl = new AbortController(), t = setTimeout(() => ctl.abort(), waitMs);
+  let lastErr; const now = Date.now();
+  const order = OVERPASS.map((_, n) => (ovpGood + n) % OVERPASS.length), awake = order.filter(i => !(ovpRest[i] > now));
+  for(const i of (awake.length ? awake : order.slice(0, 1))){
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), waitMs);
     try{
       const r = await fetch(OVERPASS[i], {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
       clearTimeout(t); if(!r.ok) throw new Error(r.status);
-      const d = await r.json(); ovpGood = i; return d;
-    }catch(e){ clearTimeout(t); lastErr = e; try{ rlog('error', new URL(OVERPASS[i]).host + ' (busy)') }catch(x){} }
+      const d = await r.json(); ovpGood = i; delete ovpRest[i]; return d;
+    }catch(e){ clearTimeout(t); lastErr = e;
+      const code = String(e && e.message), slow = code === '429' || code === '504' || (e && e.name === 'AbortError');
+      ovpRest[i] = Date.now() + (slow ? 60000 : 20000);
+      try{ rlog('error', new URL(OVERPASS[i]).host + ' (' + (code === '429' ? 'too many requests' : e && e.name === 'AbortError' ? 'timed out' : 'busy') + ')') }catch(x){} }
   }
   throw lastErr;
 }
+/* the area to load map details for: the view plus a margin, but never more than ~1.4 km across
+   (a tilted map's view reaches to the horizon, which made the requests far too big for the servers) */
+function loadBox(pf){
+  const b = map.getBounds(), c = map.getCenter(), hy = 0.0065, hx = 0.0105;
+  let w = b.getWest(), s = b.getSouth(), e = b.getEast(), n = b.getNorth();
+  const px = (e - w) * pf, py = (n - s) * pf; w -= px; e += px; s -= py; n += py;
+  return [Math.max(w, c.lng - hx), Math.max(s, c.lat - hy), Math.min(e, c.lng + hx), Math.min(n, c.lat + hy)];
+}
+/* after a failed load, wait before trying again: 15 s, 30 s, 1 min … up to 3 min */
+const backoff = {}; const canTry = k => !(backoff[k] && Date.now() < backoff[k].until);
+function failed(k){ const b = backoff[k] = backoff[k] || {n:0}; b.n++; b.until = Date.now() + Math.min(180000, 15000 * 2 ** (b.n - 1)) }
+function worked(k){ delete backoff[k] }
 async function getJSON(url, opts){
   let r; try{ r = await fetch(url, opts) }catch(e){ try{ rlog('error', new URL(url).host + ' (no connection)') }catch(x){} throw e }
   if(!r.ok){ try{ rlog('error', new URL(url).host + ' ' + r.status) }catch(x){} throw new Error(r.status) }
@@ -583,10 +600,10 @@ function drawMine(){
 /* ---------- Overpass detail (loaded as you go) ---------- */
 const fetched = []; const detailFeats = new Map(); let detailBusy = false;
 async function loadDetail(){
-  if(detailBusy || map.getZoom() < 13.8) return;
-  const b = map.getBounds(), w=b.getWest(), s=b.getSouth(), e=b.getEast(), n=b.getNorth();
+  if(detailBusy || map.getZoom() < 13.8 || !canTry('detail')) return;
+  const [w, s, e, n] = loadBox(0);
   if(fetched.some(f => w>=f[0] && s>=f[1] && e<=f[2] && n<=f[3])) return;
-  const pf = map.getZoom() < 15 ? 0.15 : 0.5, padX=(e-w)*pf, padY=(n-s)*pf, box=[w-padX, s-padY, e+padX, n+padY];
+  const box = loadBox(map.getZoom() < 15 ? 0.15 : 0.5);
   const bb = `${box[1]},${box[0]},${box[3]},${box[2]}`;
   const q = `[out:json][timeout:25];(
 node["barrier"~"^(gate|lift_gate|kissing_gate|swing_gate|turnstile|stile|cycle_barrier|full-height_turnstile|bollard|block)$"](${bb});
@@ -623,11 +640,11 @@ nwr["amenity"="bicycle_rental"](${bb});
       if(!k) continue;
       detailFeats.set(el.type+el.id, {type:'Feature', geometry:{type:'Point', coordinates:[lon,lat]}, properties:{k, t:label, lat, lon, pt: el.pt || '', net: el.net || ''}});
     }
-    fetched.push(box);
+    fetched.push(box); worked('detail');
     map.getSource('detail')?.setData({type:'FeatureCollection', features:[...detailFeats.values()]});
     if(dest && !nav && dest.door?.kind !== 'mine') updateDoor(dest);
     clearTimeout(guessT); guessT = setTimeout(guessAllDoors, 200);
-  }catch(err){ /* busy server: try again on next move */ }
+  }catch(err){ failed('detail') }
   detailBusy = false;
 }
 let detailT; map.on('moveend', () => { clearTimeout(detailT); detailT = setTimeout(loadDetail, 700); clearTimeout(guessT); guessT = setTimeout(guessAllDoors, 450) });
@@ -2235,11 +2252,11 @@ setInterval(() => { try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark(
 /* layer data from OpenStreetMap, loaded as you go */
 const lFetched = {roads:[], food:[], surface:[]}, lyrFeats = new Map(); let lBusy = false;
 async function loadLayers(){
-  if(lBusy || map.getZoom() < 14.8 || !map.getSource('lyr')) return;
-  const b = map.getBounds(), w=b.getWest(), s=b.getSouth(), e=b.getEast(), n=b.getNorth();
+  if(lBusy || map.getZoom() < 14.8 || !map.getSource('lyr') || !canTry('layers')) return;
+  const [w, s, e, n] = loadBox(0);
   const need = ['roads','food','surface'].filter(g => L[g] && !lFetched[g].some(f => w>=f[0] && s>=f[1] && e<=f[2] && n<=f[3]));
   if(!need.length) return;
-  const px=(e-w)*0.4, py=(n-s)*0.4, box=[w-px, s-py, e+px, n+py], bb = `${box[1]},${box[0]},${box[3]},${box[2]}`;
+  const box = loadBox(0.4), bb = `${box[1]},${box[0]},${box[3]},${box[2]}`;
   const pts = [], lines = [];
   if(need.includes('roads')){
     pts.push(`node["highway"="traffic_signals"](${bb});`, `node["highway"="crossing"](${bb});`);
@@ -2275,10 +2292,10 @@ async function loadLayers(){
       }
       if(p) lyrFeats.set(id, {type:'Feature', geometry:{type:'Point', coordinates:[lon, lat]}, properties:p});
     }
-    for(const g of need) lFetched[g].push(box);
+    for(const g of need) lFetched[g].push(box); worked('layers');
     map.getSource('lyr')?.setData({type:'FeatureCollection', features:[...lyrFeats.values()]});
     if(nav) prepHazards();
-  }catch(err){ /* busy server: tries again on the next move */ }
+  }catch(err){ failed('layers') }
   lBusy = false;
 }
 let lT; map.on('moveend', () => { clearTimeout(lT); lT = setTimeout(loadLayers, 900) });
@@ -2711,7 +2728,7 @@ async function quietRoute(pts){
   // street names: match the quiet line to the street network
   try{
     const step = Math.max(1, Math.ceil(coords.length / 90)), sm = coords.filter((c, i) => i % step === 0 || i === coords.length-1);
-    const m = await getJSON(`https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&radiuses=${sm.map(() => 20).join(';')}`);
+    const m = await getJSON(`https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&gaps=ignore&tidy=true&radiuses=${sm.map(() => 25).join(';')}`);
     const mt = m.matchings && m.matchings[0];
     if(mt && m.matchings.length === 1 && mt.confidence > 0.3){ steps = flatSteps(mt); if(steps.length) steps[steps.length-1].maneuver.type = 'arrive' }
   }catch(e){}
