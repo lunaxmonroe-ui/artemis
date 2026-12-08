@@ -64,8 +64,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .li div{flex:1;min-width:0}.li small{display:block;color:var(--mut)}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--g);flex:none}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 110px);z-index:10;background:#1d2621;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;max-width:90vw;text-align:center}
-.me{width:34px;height:34px;position:relative;--r:40px}
-.me .glow{position:absolute;left:50%;top:50%;width:var(--r);height:var(--r);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(40,150,255,.28) 0%,rgba(40,150,255,.16) 55%,rgba(40,150,255,0) 72%);border:1px solid rgba(40,150,255,.25);transition:width .4s,height .4s;pointer-events:none}
+.me{width:34px;height:34px;position:relative;--r:40px;--gc:40,150,255}
+.me .glow{position:absolute;left:50%;top:50%;width:var(--r);height:var(--r);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(var(--gc),.32) 0%,rgba(var(--gc),.18) 55%,rgba(var(--gc),0) 72%);border:1px solid rgba(var(--gc),.25);transition:width .4s,height .4s,background .6s,border-color .6s;pointer-events:none}
 .me svg{position:absolute;inset:0;width:34px;height:34px;filter:drop-shadow(0 1px 3px rgba(150,60,0,.45)) drop-shadow(0 0 6px rgba(255,140,0,.55))}
 .maplibregl-ctrl-attrib{font-size:10px}
 .dpt{width:24px;height:24px;border-radius:50%;background:#fff;border:5px solid var(--c,#ff4fa3);box-shadow:0 2px 6px rgba(0,0,0,.3);touch-action:none}
@@ -134,7 +134,7 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
 #pill.show{transform:none;opacity:1}
 #pill .pi{width:50px;height:50px;flex:none;border-radius:50%;background:var(--soft);display:grid;place-items:center}#pill .pi svg{width:36px;height:36px}
 #toast{bottom:calc(var(--ph,0px) + 16px);border-radius:16px;font-weight:600}
-.me svg.arw{filter:drop-shadow(0 1px 2px rgba(20,40,90,.45)) drop-shadow(0 0 7px rgba(40,150,255,.85)) drop-shadow(0 0 14px rgba(40,150,255,.45))}
+.me svg.arw{filter:drop-shadow(0 1px 2px rgba(20,40,90,.45)) drop-shadow(0 0 7px rgba(var(--gc),.85)) drop-shadow(0 0 14px rgba(var(--gc),.45))}
 .tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
 .tool{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:16px;background:var(--soft);font-weight:800;font-size:13px}
 .tool svg{width:30px;height:30px}.tool.on{box-shadow:inset 0 0 0 3px var(--g)}
@@ -304,7 +304,7 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612080529';
+const VERSION = '202612080530';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1265,7 +1265,11 @@ let me = null, follow = false, headingUp = false, compass = null, meMarker = nul
 const meEl = document.createElement('div'); meEl.className = 'me';
 const MK_BIKE = '<svg viewBox="0 0 40 40" class="mk"><rect x="17" y="27" width="6" height="11" rx="3" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><rect x="17" y="2" width="6" height="11" rx="3" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><rect x="18.3" y="9" width="3.4" height="20" rx="1.5" fill="#ff8a1f" stroke="#1f2430" stroke-width="1.3"/><path d="M14 22 10.5 11.5M26 22l3.5-10.5" stroke="#1f2430" stroke-width="4" stroke-linecap="round"/><path d="M14 22 10.5 11.5M26 22l3.5-10.5" stroke="#ff8a1f" stroke-width="2" stroke-linecap="round"/><path d="M8.5 11.5h23" stroke="#1f2430" stroke-width="3" stroke-linecap="round"/><ellipse cx="20" cy="23" rx="7.5" ry="6" fill="#ff8a1f" stroke="#1f2430" stroke-width="2"/><circle cx="20" cy="18" r="5" fill="#3ddc84" stroke="#1f2430" stroke-width="2"/><path d="M20 13.2v9.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>', MK_WALK = '<svg viewBox="0 0 40 40" class="mk"><ellipse cx="14.5" cy="11" rx="3" ry="4.5" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><ellipse cx="25.5" cy="27" rx="3" ry="4.5" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><ellipse cx="20" cy="21" rx="10" ry="6.5" fill="#ff8a1f" stroke="#1f2430" stroke-width="2"/><circle cx="20" cy="20" r="5.5" fill="#7a4a2a" stroke="#1f2430" stroke-width="2"/><path d="M20 6.5 24.5 12.5h-9z" fill="#ff8a1f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 meEl.innerHTML = '<span class="glow"></span><svg viewBox="0 0 34 34" class="arw"><path d="M17 3 L28 29 L17 23 L6 29 Z" fill="#ff7a00" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>';
-function updateGlow(){ if(!me) return; const mpp = 156543.03392*Math.cos(me.lat*Math.PI/180)/Math.pow(2, map.getZoom()); const r = Math.max(34, Math.min(320, 2*(me.acc||10)/mpp)); meEl.style.setProperty('--r', r.toFixed(0)+'px') }
+function updateGlow(){ if(!me) return; const mpp = 156543.03392*Math.cos(me.lat*Math.PI/180)/Math.pow(2, map.getZoom()); const r = Math.max(34, Math.min(320, 2*(me.acc||10)/mpp)); meEl.style.setProperty('--r', r.toFixed(0)+'px');
+  // within 150 m of the drop the circle turns from blue to green as the GPS gets accurate (25 m or worse = blue, 5 m or better = green)
+  const to = dest && (dest.door || dest), near = to && dist(me, to) < 150;
+  const t = near ? Math.max(0, Math.min(1, (25 - (me.acc || 99)) / 20)) : 0;
+  meEl.style.setProperty('--gc', [40 + (20 - 40) * t, 150 + (184 - 150) * t, 255 + (90 - 255) * t].map(Math.round).join(',')) }
 map.on('zoom', updateGlow);
 function heading(){ return (me && me.speed > 2 && me.course != null) ? me.course : compass }
 function startGPS(){
