@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Artemis">
-<meta name="theme-color" content="#12A150">
+<meta name="theme-color" content="#14B85A">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -15,7 +15,7 @@
 <title>Artemis</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
-:root{--g:#12A150;--gd:#0b6b36;--ink:#16211b;--mut:#5d6b63;--bg:#fff;--line:#e3e8e5;--warn:#fff4cc;--warnb:#e0b400;
+:root{--g:#14B85A;--gd:#0b6b36;--ink:#16211b;--mut:#5d6b63;--bg:#fff;--line:#e3e8e5;--warn:#fff4cc;--warnb:#e0b400;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;color:var(--ink);background:#f3f5f4}
@@ -45,7 +45,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .btn{flex:1 1 30%;min-height:48px;border-radius:14px;background:#eef3f0;font-weight:600;padding:8px 10px}
 .btn.p{background:var(--g);color:#fff}
 .hide{display:none!important}
-#navTop{position:fixed;left:10px;right:10px;top:calc(var(--st) + 10px);z-index:7;background:#c2006b;color:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 4px 18px rgba(0,0,0,.2);display:flex;gap:14px;align-items:center}
+#navTop{position:fixed;left:10px;right:10px;top:calc(var(--st) + 10px);z-index:7;background:#E8137F;color:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 4px 18px rgba(0,0,0,.2);display:flex;gap:14px;align-items:center}
 #navArrow{width:54px;height:54px;flex:none}
 #navDist{font-size:30px;font-weight:800;line-height:1}
 #navText{font-size:19px;font-weight:600;line-height:1.2;margin-top:4px}
@@ -73,54 +73,115 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .drow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .drow b{font-size:19px}
 .door{display:flex;flex-direction:column;align-items:center;pointer-events:none}
-.door .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#12A150;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.door .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#14B85A;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
 .door .ic svg{width:26px;height:26px}
-.door.guess .ic{background:#fff;border:3px dashed #12A150}
-.door b{margin-top:4px;background:#12A150;color:#fff;font-size:13px;padding:3px 9px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)}
-.door.guess b{background:#fff;color:#0b6b36;border:2px solid #12A150}
+.door.guess .ic{background:#fff;border:3px dashed #14B85A}
+.door b{margin-top:4px;background:#14B85A;color:#fff;font-size:13px;padding:3px 9px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.door.guess b{background:#fff;color:#0b6b36;border:2px solid #14B85A}
 .door{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 #cDoor{margin-top:10px;font-size:15px;font-weight:600;color:#0b6b36}
 .ropt{display:block;width:100%;text-align:left;border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;background:#fff}
-.ropt.on{border-color:#e6007e;background:#fff5fa}
+.ropt.on{border-color:#FF1A8C;background:#fff5fa}
 .ropt .tg{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-right:4px;background:#eef3f0;color:#0b6b36}
-.ropt .tg.f{background:#e6007e;color:#fff}.ropt .tg.h{background:#12A150;color:#fff}
+.ropt .tg.f{background:#FF1A8C;color:#fff}.ropt .tg.h{background:#14B85A;color:#fff}
 .ropt b{font-size:18px}.ropt small{display:block;color:var(--mut);font-size:14px}
 .ropt svg{display:block;width:100%;height:34px;margin-top:6px}
+
+/* ===== Playful restyle (Dec 2026) ===== */
+:root{--k:#1f2430;--soft:#f1f4f2;--pk:#FF1A8C;--or:#ff8a1f}
+html,body{font-family:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+.fab{width:50px;height:50px;border-radius:17px;background:#fff;box-shadow:0 2px 0 rgba(31,36,48,.10),0 6px 16px rgba(31,36,48,.16)}
+.fab svg{width:28px;height:28px}
+.fab.on{box-shadow:inset 0 0 0 3px var(--g),0 6px 16px rgba(31,36,48,.16);background:#fff;color:inherit}
+.fab:active,.qb:active,.nb:active,.rc:active{transform:scale(.94)}
+.fabs{bottom:calc(var(--ph,0px) + 14px);right:12px}
+#tl{position:fixed;left:12px;top:calc(var(--st) + 12px);z-index:5;display:flex;flex-direction:column;gap:12px}
+#compBtn{border-radius:50%}#compBtn svg{width:34px;height:34px}body:has(#top.typing) #tl{display:none}#compNeedle{transition:transform .15s linear}
+body:has(#navTop:not(.hide)) #tl{top:calc(var(--st) + 118px)}
+.panel{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-radius:26px 26px 0 0;box-shadow:0 -6px 24px rgba(31,36,48,.14);padding:4px 14px calc(var(--sb) + 12px)}
+#pHandle{display:grid;place-items:center;width:100%;height:20px;margin-bottom:4px}
+#pHandle span{width:44px;height:5px;border-radius:3px;background:#d5dbd8}
+.panel .bar{background:var(--soft);box-shadow:none;border-radius:18px;padding:2px 8px 2px 14px;align-items:center}
+.panel .bar>svg{width:22px;height:22px;flex:none}
+.panel .bar input{font-size:18px;font-weight:600;padding:12px 4px}
+.panel .bar input::placeholder{color:#7d8781}
+.panel #sug{box-shadow:none;border:1.5px solid var(--line);max-height:50vh;overflow:auto}
+.qrow{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none}.qrow::-webkit-scrollbar{display:none}
+.qb{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;padding:9px 4px;border-radius:16px;border:2px solid #e3e8e5;font-weight:800;font-size:14.5px;white-space:nowrap;background:#fff;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.qb svg{width:22px;height:22px;flex:none}
+#recent{display:none;margin-top:12px;max-height:40vh;overflow:auto}
+#top.open #recent{display:block}
+#recent .rh{font-size:14px;font-weight:700;color:var(--mut);margin:0 0 2px 2px}
+.rc{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:10px 2px;border-top:1px solid var(--line)}
+.rc:first-of-type{border-top:0}
+.rc svg{width:26px;height:26px;flex:none}.rc div{min-width:0}.rc b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rc small{display:block;color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top.typing{top:calc(var(--st) + 8px);bottom:auto;left:8px;right:8px;border-radius:22px;padding:10px 12px;box-shadow:0 8px 28px rgba(31,36,48,.22)}
+#top.typing #pHandle,#top.typing .qrow,#top.typing #recent{display:none}
+body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#shapeCard:not(.hide)) #top{display:none}
+.sheet,.mbox{border-radius:26px 26px 0 0}
+.btn{border-radius:16px;font-weight:800;background:var(--soft)}
+.chip{font-weight:700;background:var(--soft)}
+.ib{font-weight:700}
+#card .x,#shapeCard .x{background:var(--soft);border-radius:50%;width:40px;min-width:40px;height:40px;padding:0}
+#navTop{border-radius:22px;box-shadow:0 6px 20px rgba(232,19,127,.35)}
+#navBot{display:block;border-radius:26px 26px 0 0;padding:12px 14px calc(var(--sb) + 12px)}
+.nrow{display:flex;align-items:center;gap:10px}.nrow+.nrow{margin-top:10px;gap:8px}
+#endBtn{height:46px;padding:0 20px;border-radius:16px;background:#ff3b5c;color:#fff;font-weight:900;font-size:17px;box-shadow:0 3px 0 #c81e3d}
+.nb{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:44px;border-radius:14px;background:var(--soft);font-weight:800;font-size:15px}
+.nb svg{width:24px;height:24px}#navMore{flex:0 0 56px}
+#spd{border-width:3px;box-shadow:0 2px 0 rgba(31,36,48,.12)}
+#pill{position:fixed;left:12px;right:12px;bottom:calc(var(--ph,0px) + 14px);z-index:9;background:#fff;color:var(--k);border:3px solid var(--k);border-radius:999px;padding:8px 18px 8px 8px;display:flex;align-items:center;gap:12px;font-weight:800;font-size:20px;line-height:1.15;box-shadow:0 8px 24px rgba(31,36,48,.28);transform:translateY(24px) scale(.96);opacity:0;transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s;pointer-events:none}
+#pill.show{transform:none;opacity:1}
+#pill .pi{width:50px;height:50px;flex:none;border-radius:50%;background:var(--soft);display:grid;place-items:center}#pill .pi svg{width:36px;height:36px}
+#toast{bottom:calc(var(--ph,0px) + 16px);border-radius:16px;font-weight:600}
+.me{width:42px;height:42px}
+.me svg.mk{position:absolute;inset:0;width:42px;height:42px;filter:drop-shadow(0 2px 3px rgba(31,36,48,.35))}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
+.tool{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:16px;background:var(--soft);font-weight:800;font-size:13px}
+.tool svg{width:30px;height:30px}.tool.on{box-shadow:inset 0 0 0 3px var(--g)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div id="map"></div>
 
-<div class="top" id="top">
+<div id="tl">
+  <button class="fab" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" stroke="#1f2430" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg></button>
+  <button class="fab" id="compBtn" aria-label="Turn map to face my direction"><svg id="compNeedle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 16.2 12H7.8z" fill="#ff3b5c" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 21.5 7.8 12h8.4z" fill="#fff" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.6" fill="#1f2430"/></svg></button>
+</div>
+<div class="panel" id="top">
+  <button id="pHandle" aria-label="Show recent places"><span></span></button>
   <div class="bar">
-    <input id="q" type="search" placeholder="Address, postcode or paste from Uber" autocomplete="off" enterkeyhint="search">
-    <button class="ib" id="scanBtn" aria-label="Scan a screenshot">Scan</button>
-    <button class="ib" id="pasteBtn" aria-label="Paste address">Paste</button>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="#6b7570" stroke-width="2.4"/><path d="m15 15 5 5" stroke="#6b7570" stroke-width="2.6" stroke-linecap="round"/></svg>
+    <input id="q" type="search" placeholder="Where to?" autocomplete="off" enterkeyhint="search">
     <input type="file" id="scanFile" accept="image/*" class="hide">
-    <button class="ib" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </div>
   <div id="sug" class="hide"></div>
+  <div class="qrow">
+    <button class="qb" id="qkHome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11v9h14v-9" fill="#ffe3c4" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M2.5 12 12 3.5l9.5 8.5" fill="#ff6b4a" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M10 20v-5.5h4V20" fill="#c26a2e" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg>Home</button>
+    <button class="qb" id="qkWork"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7.5" width="18" height="12.5" rx="2.5" fill="#e0893a" stroke="#1f2430" stroke-width="1.8"/><path d="M9 7.5V5.5h6v2" fill="none" stroke="#1f2430" stroke-width="1.8"/><path d="M3 12.5h18" stroke="#1f2430" stroke-width="1.5"/><rect x="10.3" y="11" width="3.4" height="3.2" rx="1" fill="#ffd23f" stroke="#1f2430" stroke-width="1.5"/></svg>Work</button>
+    <button class="qb" id="scanBtn" aria-label="Scan a screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="6.5" width="10" height="11" rx="2" fill="#4cc3ff" stroke="#1f2430" stroke-width="1.7"/><path d="M9.5 10h5M9.5 13h3.5" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" fill="none" stroke="#1f2430" stroke-width="2" stroke-linecap="round"/></svg>Scan</button>
+    <button class="qb" id="pasteBtn" aria-label="Paste address"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="17" rx="2.5" fill="#d9a066" stroke="#1f2430" stroke-width="1.8"/><rect x="7" y="7.5" width="10" height="11.5" rx="1" fill="#fff" stroke="#1f2430" stroke-width="1.4"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.5" fill="#b8c2c9" stroke="#1f2430" stroke-width="1.6"/><path d="M9 11.5h6M9 14.5h4" stroke="#1f2430" stroke-width="1.4" stroke-linecap="round"/></svg>Paste</button>
+  </div>
+  <div id="recent"></div>
 </div>
 
-<div id="toolsL" style="position:fixed;left:10px;bottom:calc(var(--sb) + 24px);z-index:4;display:flex;flex-direction:column;gap:10px;transition:bottom .2s">
+<div id="toolsL" class="hide" style="position:fixed;left:10px;bottom:calc(var(--sb) + 24px);z-index:4;display:flex;flex-direction:column;gap:10px;transition:bottom .2s">
   <button class="fab" id="offerBtn" aria-label="Offer checker" style="font-weight:800;font-size:20px">£</button>
   <button class="fab" id="shiftBtn" aria-label="Shift mode" style="font-weight:800;font-size:13px">Shift</button>
 </div>
-<button id="shiftChip" class="hide" style="position:fixed;left:10px;bottom:calc(var(--sb) + 150px);z-index:5;background:#16211b;color:#fff;border-radius:18px;padding:8px 14px;text-align:left;font-weight:700;font-size:15px;box-shadow:0 3px 12px rgba(0,0,0,.25)"></button>
+<button id="shiftChip" class="hide" style="position:fixed;left:10px;bottom:calc(var(--ph,0px) + 14px);z-index:5;background:#16211b;color:#fff;border-radius:18px;padding:8px 14px;text-align:left;font-weight:700;font-size:15px;box-shadow:0 3px 12px rgba(0,0,0,.25)"></button>
 <div id="waitBar" class="hide" style="position:fixed;left:10px;right:10px;top:calc(var(--st) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:12px 14px;display:flex;align-items:center;gap:10px">
   <div style="flex:1;min-width:0"><b id="waitTime" style="font-size:26px">0:00</b><div id="waitTxt" class="sub" style="font-size:14px"></div></div>
   <button class="ib" id="waitGot" style="background:var(--g);color:#fff">Got it</button>
   <button class="ib" id="waitX" style="background:#eef3f0">✕</button>
 </div>
 <div class="fabs" id="fabs">
- <button class="fab" id="layBtn" aria-label="Map layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
- <button class="fab" id="doorBtn" aria-label="Look around at the door" style="font-weight:800;font-size:14px">Door</button>
- <button class="fab" id="nearBtn" aria-label="Find nearby bays" style="font-weight:800;font-size:15px">Bays</button>
-  <button class="fab" id="d3Btn" aria-label="Switch 3D view" style="font-weight:800;font-size:16px">3D</button>
-  <button class="fab" id="pinBtn" aria-label="Pin a favourite spot here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11z"/><path d="M12 7v6M9 10h6"/></svg></button>
-  <button class="fab" id="compBtn" aria-label="Turn map to face my direction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 5l3 7h-6z" fill="currentColor"/></svg></button>
-  <button class="fab" id="locBtn" aria-label="Follow my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l18-8-8 18-2-8z" stroke-linejoin="round"/></svg></button>
+  <button class="fab" id="layBtn" aria-label="Map layers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5l9 4.5 9-4.5-9-4.5z" fill="#4cc3ff" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 12.3l9 4.5 9-4.5-9-4.5z" fill="#3ddc84" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 8l9 4.5L21 8l-9-4.5z" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+  <button class="fab" id="locBtn" aria-label="Follow my location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 20 4l-7 16-2-7z" fill="#ff8a1f" stroke="#1f2430" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</div>
+<div class="hide" aria-hidden="true">
+  <button id="nearBtn">Bays</button><button id="d3Btn">3D</button><button id="pinBtn">Pin</button>
 </div>
 
 <div class="sheet hide" id="card">
@@ -130,10 +191,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div class="sub" id="cSub"></div>
  <div id="cZone" class="hide" style="margin-top:10px;font-size:15px;font-weight:700;color:#b3261e">⚠ Outside your zone</div>
   <div id="cPick" class="hide" style="margin-top:10px;font-size:15px"></div>
-  <div id="cHist" class="hide" style="margin-top:10px;font-size:15px;font-weight:600;color:#c2006b"></div>
+  <div id="cHist" class="hide" style="margin-top:10px;font-size:15px;font-weight:600;color:#E8137F"></div>
   <div id="cDoor" class="hide"></div>
   <div id="autoBar" class="hide" style="margin-top:12px;background:#fde7f2;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-    <b id="autoTxt" style="flex:1;color:#c2006b;min-width:150px"></b>
+    <b id="autoTxt" style="flex:1;color:#E8137F;min-width:150px"></b>
     <button class="ib" id="autoSwap" style="background:#fff">Walk instead</button>
     <button class="ib" id="autoCancel" style="background:#fff">Cancel</button>
   </div>
@@ -162,7 +223,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="tagBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:8;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How was this drop?</b><button class="ib" id="tagX" aria-label="Skip">✕</button></div>
   <div class="chips" id="tagChips"></div>
-  <button class="chip" id="hereDoor" style="margin-top:8px;width:100%;background:#12A150;color:#fff;font-weight:700;border:0">📍 I'm at the door now — save it</button>
+  <button class="chip" id="hereDoor" style="margin-top:8px;width:100%;background:#14B85A;color:#fff;font-weight:700;border:0">📍 I'm at the door now — save it</button>
 </div>
 <div id="dcBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
   <b>Is the pink dot on the door?</b>
@@ -172,16 +233,23 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How do you get in? (optional)</b><button class="ib" id="tipX" aria-label="Skip">✕</button></div>
   <input id="tipIn" maxlength="90" placeholder="e.g. small gate left of the garages, up the stairs" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1.5px solid #ccc;border-radius:12px">
   <div class="chips" id="tipQuick" style="margin-top:8px"></div>
-  <button class="chip" id="tipSave" style="margin-top:8px;width:100%;background:#12A150;color:#fff;font-weight:700;border:0">Save tip</button>
+  <button class="chip" id="tipSave" style="margin-top:8px;width:100%;background:#14B85A;color:#fff;font-weight:700;border:0">Save tip</button>
 </div>
 <div id="navBot" class="hide">
-  <div id="spd" class="hide" aria-label="Speed"><b id="spdN">0</b><small>mph</small></div>
-  <div id="navSum"></div>
-  <button class="ib" id="muteBtn" style="background:#eef3f0">Voice on</button>
- <button class="ib" id="navAdd" style="background:#eef3f0">+ Stop</button>
-  <button class="ib hide" id="nextBtn" style="background:var(--g);color:#fff">Next stop</button>
-  <button class="ib" id="endBtn" style="background:#ffe3e0;color:#b3261e">End</button>
+  <div class="nrow">
+    <div id="spd" class="hide" aria-label="Speed"><b id="spdN">0</b><small>mph</small></div>
+    <div id="navSum"></div>
+    <button id="endBtn">End</button>
+  </div>
+  <div class="nrow">
+    <button class="nb" id="navAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s-6.5-6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 15.5 12 21.5 12 21.5z" fill="#ff3d9a" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6.8v6.4M8.8 10h6.4" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>Stop</button>
+    <button class="nb" id="doorFab" aria-label="Look around at the door"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2.5" width="13" height="19" rx="2" fill="#3ddc84" stroke="#1f2430" stroke-width="1.8"/><rect x="8" y="5" width="8" height="6" rx="1" fill="#bff3d6" stroke="#1f2430" stroke-width="1.4"/><circle cx="15" cy="14" r="1.4" fill="#ffd23f" stroke="#1f2430" stroke-width="1.2"/></svg>Door</button>
+    <button class="nb hide" id="nextBtn" style="background:var(--g);color:#fff">Next stop</button>
+    <button class="nb" id="navMore" aria-label="More options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.2" fill="#1f2430"/><circle cx="12" cy="12" r="2.2" fill="#1f2430"/><circle cx="18.5" cy="12" r="2.2" fill="#1f2430"/></svg></button>
+    <button class="hide" id="muteBtn">Voice on</button>
+  </div>
 </div>
+<div id="pill" class="hide" role="status"></div>
 
 <div class="sheet hide" id="drawBar">
   <div class="drow"><b id="dTitle">Draw a route</b><div class="chips" id="dModes"><button class="chip" data-m="bike">Bike</button><button class="chip" data-m="walk">Walk</button></div></div>
@@ -208,13 +276,13 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="look" class="hide" style="position:fixed;inset:0;z-index:11;background:#000;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none">
   <div id="mlyView" style="position:absolute;inset:0"></div>
   <div id="gsvPano" class="hide" style="position:absolute;inset:0"></div>
-  <div id="lkAim" class="hide" style="position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;z-index:2;pointer-events:none"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke-linecap="round"><g stroke="#fff" stroke-width="6"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><g stroke="#e6007e" stroke-width="3"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><circle cx="24" cy="24" r="2.5" fill="#e6007e"/></svg></div>
-  <button class="ib hide" id="lkMark" style="position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 68px);z-index:2;background:#12A150;color:#fff;border-radius:999px;font-weight:800;padding:10px 18px;box-shadow:0 3px 12px rgba(0,0,0,.35)">🚪 Mark door here</button>
+  <div id="lkAim" class="hide" style="position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;z-index:2;pointer-events:none"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke-linecap="round"><g stroke="#fff" stroke-width="6"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><g stroke="#FF1A8C" stroke-width="3"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><circle cx="24" cy="24" r="2.5" fill="#FF1A8C"/></svg></div>
+  <button class="ib hide" id="lkMark" style="position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 68px);z-index:2;background:#14B85A;color:#fff;border-radius:999px;font-weight:800;padding:10px 18px;box-shadow:0 3px 12px rgba(0,0,0,.35)">🚪 Mark door here</button>
   <iframe id="gsvView" class="hide" style="position:absolute;inset:0;width:100%;height:100%;border:0" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="Google Street View"></iframe>
   <div style="position:absolute;left:10px;right:10px;bottom:calc(var(--sb) + 14px);display:flex;gap:8px;justify-content:center;z-index:2">
     <button class="ib" id="lkG" style="background:#fff;border-radius:999px">Google</button>
     <button class="ib" id="lkM" style="background:#fff;border-radius:999px">Mapillary</button>
-    <button class="ib hide" id="lkGo" style="background:#e6007e;color:#fff;border-radius:999px;font-weight:700">Go here</button>
+    <button class="ib hide" id="lkGo" style="background:#FF1A8C;color:#fff;border-radius:999px;font-weight:700">Go here</button>
     <a class="ib" id="lkOpen" style="background:#fff;border-radius:999px;text-decoration:none;color:inherit" href="#" target="_blank" rel="noopener">Open in Google Maps</a>
   </div>
   <div style="position:absolute;left:10px;right:10px;top:calc(var(--st) + 10px);display:flex;gap:8px;align-items:center;z-index:2">
@@ -226,7 +294,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div class="sheet hide" id="routeSheet" style="z-index:8">
   <div class="drow"><b>Choose a route</b><span class="sub" id="rsMode"></span></div>
   <div id="rsList"></div>
-  <div class="row"><button class="btn" id="rsCancel">Cancel</button><button class="btn p" id="rsGo" style="background:#e6007e">Go</button></div>
+  <div class="row"><button class="btn" id="rsCancel">Cancel</button><button class="btn p" id="rsGo" style="background:#FF1A8C">Go</button></div>
 </div>
 
 <div class="modal hide" id="modal"><div class="mbox" id="mbox"></div></div>
@@ -237,7 +305,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612080346';
+const VERSION = '202612080356';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -306,6 +374,7 @@ map.on('load', async () => {
   const F = ['Noto Sans Regular'], FB = ['Noto Sans Bold'];
   const halo = {'text-halo-color':'#fff','text-halo-width':1.6};
   try{ restyle(src, F, FB) }catch(e){ console.warn('restyle', e) }
+  try{ addShields(src, FB) }catch(e){ console.warn('shields', e) }
 
   // paths, cycleways and steps from the base tiles
   map.addLayer({id:'a-path', type:'line', source:src, 'source-layer':'transportation', minzoom:13.5,
@@ -326,7 +395,7 @@ map.on('load', async () => {
   map.addLayer({id:'route-case', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'},
     paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],12,6,18,14]}}, firstSym);
   map.addLayer({id:'route-line', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#e6007e','line-width':['interpolate',['linear'],['zoom'],12,3.5,18,9]}}, firstSym);
+    paint:{'line-color':'#FF1A8C','line-width':['interpolate',['linear'],['zoom'],12,3.5,18,9]}}, firstSym);
   map.addSource('doorpath', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
   map.addLayer({id:'doorpath-case', type:'line', source:'doorpath', minzoom:14, layout:{'line-cap':'round','line-join':'round'},
     paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],14,6,17,10,19,13]}}, firstSym);
@@ -404,8 +473,8 @@ const TXT = (t, sz, col='#fff') => `<text x="12" y="${12 + sz*0.36}" text-anchor
 const ICONS = {
   'i-gate': badge('#e02424', '<path d="M4 4v16M20 4v16M4 8h16M4 16h16M9 8v8M15 8v8"/>', 'square'),
   'i-bollard': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect x="17" y="8" width="14" height="32" rx="7" fill="#2f3532" stroke="#fff" stroke-width="3"/><rect x="17" y="15" width="14" height="4" fill="#f2c200"/></svg>`,
-  'i-door-guess': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="10" fill="#fff" stroke="#12A150" stroke-width="3.5" stroke-dasharray="6 4"/><g transform="translate(12 12)" fill="none" stroke="#12A150" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.5" cy="12.5" r="1.3" fill="#12A150" stroke="none"/></g></svg>`,
-  'i-door': badge('#12A150', '<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.5" cy="12.5" r="1.3" fill="#fff" stroke="none"/>', 'square'),
+  'i-door-guess': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="10" fill="#fff" stroke="#14B85A" stroke-width="3.5" stroke-dasharray="6 4"/><g transform="translate(12 12)" fill="none" stroke="#14B85A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.5" cy="12.5" r="1.3" fill="#14B85A" stroke="none"/></g></svg>`,
+  'i-door': badge('#14B85A', '<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.5" cy="12.5" r="1.3" fill="#fff" stroke="none"/>', 'square'),
   'i-bikepark': badge('#2f6fde', TXT('P', 13) + '<g transform="translate(5 13) scale(.58)">' + BIKE + '</g>', 'square'),
   'i-hire': badge('#1e3a8a', BIKE),
   'i-moto': badge('#ffd400', TXT('M', 17, '#1d2a23'), 'circle', '#1d2a23'),
@@ -415,7 +484,7 @@ const ICONS = {
   'i-pitch': badge('#65a30d', '<circle cx="12" cy="12" r="8"/><path d="M12 8.5l3 2.2-1.1 3.6h-3.8L9 10.7z" fill="#fff"/>'),
   'i-tube': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><circle cx="24" cy="24" r="13" fill="#fff" stroke="#dc241f" stroke-width="7"/><rect x="4" y="20" width="40" height="8" fill="#10316b" stroke="#fff" stroke-width="1.5"/></svg>`,
   'i-over': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><circle cx="24" cy="24" r="13" fill="#fff" stroke="#ee7c0e" stroke-width="7"/><rect x="4" y="20" width="40" height="8" fill="#10316b" stroke="#fff" stroke-width="1.5"/></svg>`,
-  'i-star': badge('#12A150', '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="#fff"/>'),
+  'i-star': badge('#14B85A', '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="#fff"/>'),
   'i-note': badge('#e0b400', '<path d="M5 4h14v12l-4 4H5z"/><path d="M8 9h8M8 13h5"/>', 'square')
 };
 async function loadIcons(){
@@ -857,8 +926,8 @@ function showPlace(p, fly){
   const fav = favs.find(f => dist(f, p) < 8);
   $('saveBtn').textContent = fav ? 'Edit saved spot' : 'Save spot';
   $('goApple').href = `https://maps.apple.com/?daddr=${p.lat},${p.lon}&q=${encodeURIComponent(p.title)}`;
-  $('card').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 250px)';
-  if(!destMarker){ const el = document.createElement('div'); el.innerHTML = '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 43s15-14 15-26A15 15 0 0 0 2 17c0 12 15 26 15 26z" fill="#12A150" stroke="#fff" stroke-width="3"/><circle cx="17" cy="17" r="5.5" fill="#fff"/></svg>'; destMarker = new maplibregl.Marker({element:el, anchor:'bottom'}) }
+  $('card').classList.remove('hide'); $('fabs').style.bottom = '';
+  if(!destMarker){ const el = document.createElement('div'); el.innerHTML = '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 43s15-14 15-26A15 15 0 0 0 2 17c0 12 15 26 15 26z" fill="#14B85A" stroke="#fff" stroke-width="3"/><circle cx="17" cy="17" r="5.5" fill="#fff"/></svg>'; destMarker = new maplibregl.Marker({element:el, anchor:'bottom'}) }
   destMarker.setLngLat([p.lon, p.lat]).addTo(map);
   p.door = null; $('cDoor').classList.add('hide'); doorMarker?.remove(); showHist(p);
   try{ $('cZone').classList.toggle('hide', inZone(p)); showPickupLine(p) }catch(e){}
@@ -870,7 +939,7 @@ function showPlace(p, fly){
 
 /* ---------- delivery history ---------- */
 let drops = S.get('drops', []);
-const TAGS = [['easy','Easy','#12A150'], ['hard','Hard to find','#b45309'], ['rude','Rude or unsafe','#b3261e'], ['tip','Great tipper','#b38f00'], ['stairs','Stairs / no lift','#475569']];
+const TAGS = [['easy','Easy','#14B85A'], ['hard','Hard to find','#b45309'], ['rude','Rude or unsafe','#b3261e'], ['tip','Great tipper','#b38f00'], ['stairs','Stairs / no lift','#475569']];
 const tagName = k => (TAGS.find(t => t[0] === k) || [, ''])[1];
 function dropsFor(p){
   const k = noteKey(p.pc, p.num), a = normAddr(p.title || '');
@@ -984,7 +1053,7 @@ function updateDoor(p){
   if(!door){ $('cDoor').classList.add('hide'); return }
   const label = door.kind === 'mine' ? 'Your entrance' : door.kind === 'hist' ? 'Your last door' : door.kind === 'mapped' ? (door.t && door.t !== 'Entrance' ? door.t : 'Entrance') : 'Likely entrance';
   const el = document.createElement('div'); el.className = 'door' + (door.kind === 'guess' ? ' guess' : '');
-  const ink = door.kind === 'guess' ? '#12A150' : '#fff';
+  const ink = door.kind === 'guess' ? '#14B85A' : '#fff';
   el.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="14.5" cy="12.5" r="1.2" fill="${ink}" stroke="none"/></svg></div><b></b>`;
   el.querySelector('b').textContent = label;
   el.style.cursor = 'pointer'; el.addEventListener('click', ev => { ev.stopPropagation(); lookAround(p) }); // tap your destination's door to see it
@@ -1132,7 +1201,7 @@ $('menuBtn').onclick = () => {
   const favList = favs.length ? favs.slice().sort((a,b) => CATS.indexOf(a.cat)-CATS.indexOf(b.cat)).map(f => `<div class="li"><span class="dot"></span><div>${esc(f.name)}<small>${esc(f.cat)}</small></div><button class="ib" data-go="${f.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No saved spots yet. Press and hold the map, or tap the pin button, to save one.</p>';
   const noteList = notes.length ? notes.map(n => `<div class="li"><span class="dot" style="background:#e0b400"></span><div>${esc(n.label)}<small>${esc(n.text.slice(0,60))}</small></div><button class="ib" data-go="${n.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No notes yet.</p>';
   const shapeList = kind => { const L = shapes.filter(x => x.kind === kind); return L.length ? L.map(x => `<div class="li"><span class="dot" style="background:${x.mode==='walk'?'#8b5cf6':'#ff4fa3'}"></span><div>${esc(x.name)}<small>${x.mode==='walk'?'Walk':'Bike'} · ${esc(fmtDist(x.dist))}${kind==='route' ? ' · '+mins(x)+' min' : ' around'}</small></div><button class="ib" data-shape="${x.id}">Open</button></div>`).join('') : `<p style="color:var(--mut)">None yet.</p>` };
-  modal(`${trip.stops.length ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="tripM">Your trip · ${trip.stops.length} stop${trip.stops.length === 1 ? '' : 's'}</button></div>` : ''}<div class="row" style="margin-top:0"><button class="btn${keepAwake ? ' p' : ''}" id="awakeBtn">Keep screen on: ${keepAwake ? 'On' : 'Off'}</button></div>
+  modal(`<div class="tools">${TOOLS.map(([id, ic, name]) => `<button class="tool${(id === 'd3Btn' && is3d) || (id === 'shiftBtn' && shift) ? ' on' : ''}" data-tool="${id}">${ic}${name}</button>`).join('')}</div>${trip.stops.length ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="tripM">Your trip · ${trip.stops.length} stop${trip.stops.length === 1 ? '' : 's'}</button></div>` : ''}<div class="row" style="margin-top:0"><button class="btn${keepAwake ? ' p' : ''}" id="awakeBtn">Keep screen on: ${keepAwake ? 'On' : 'Off'}</button></div>
     <div class="row" style="margin-top:8px"><button class="btn p" id="dRoute">Draw a route</button><button class="btn p" id="dArea">Draw an area</button></div>
     <h3 style="margin-top:20px">My routes</h3>${shapeList('route')}<h3 style="margin-top:20px">My areas</h3>${shapeList('area')}
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
@@ -1142,10 +1211,11 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn${S.get('gkey','') ? '' : ' p'}" id="gkBtn">${S.get('gkey','') ? 'Google Street View: On' : 'Add Google Street View'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
-    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#12A150">green door</b> entrances · <b style="color:#12A150">dashed door</b> likely entrance (our best guess) (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#12A150">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#e6007e">hot pink</b> directions · <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#14B85A">green door</b> entrances · <b style="color:#14B85A">dashed door</b> likely entrance (our best guess) (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#14B85A">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#FF1A8C">hot pink</b> directions · <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
     <p style="color:var(--mut);font-size:12px;margin-top:10px">Artemis version ${VERSION}</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal;
+  $('mbox').querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { closeModal(); $(b.dataset.tool).click() });
   if($('tripM')) $('tripM').onclick = openTrip;
   $('dRoute').onclick = () => pickMode('route');
   $('mlyBtn').onclick = () => mlySetup();
@@ -1177,7 +1247,8 @@ $('menuBtn').onclick = () => {
 /* ---------- location, compass, follow ---------- */
 let me = null, follow = false, headingUp = false, compass = null, meMarker = null;
 const meEl = document.createElement('div'); meEl.className = 'me';
-meEl.innerHTML = '<span class="glow"></span><svg viewBox="0 0 34 34"><path d="M17 3 L28 29 L17 23 L6 29 Z" fill="#ff7a00" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>';
+const MK_BIKE = '<svg viewBox="0 0 40 40" class="mk"><rect x="17" y="27" width="6" height="11" rx="3" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><rect x="17" y="2" width="6" height="11" rx="3" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><rect x="18.3" y="9" width="3.4" height="20" rx="1.5" fill="#ff8a1f" stroke="#1f2430" stroke-width="1.3"/><path d="M14 22 10.5 11.5M26 22l3.5-10.5" stroke="#1f2430" stroke-width="4" stroke-linecap="round"/><path d="M14 22 10.5 11.5M26 22l3.5-10.5" stroke="#ff8a1f" stroke-width="2" stroke-linecap="round"/><path d="M8.5 11.5h23" stroke="#1f2430" stroke-width="3" stroke-linecap="round"/><ellipse cx="20" cy="23" rx="7.5" ry="6" fill="#ff8a1f" stroke="#1f2430" stroke-width="2"/><circle cx="20" cy="18" r="5" fill="#3ddc84" stroke="#1f2430" stroke-width="2"/><path d="M20 13.2v9.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>', MK_WALK = '<svg viewBox="0 0 40 40" class="mk"><ellipse cx="14.5" cy="11" rx="3" ry="4.5" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><ellipse cx="25.5" cy="27" rx="3" ry="4.5" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><ellipse cx="20" cy="21" rx="10" ry="6.5" fill="#ff8a1f" stroke="#1f2430" stroke-width="2"/><circle cx="20" cy="20" r="5.5" fill="#7a4a2a" stroke="#1f2430" stroke-width="2"/><path d="M20 6.5 24.5 12.5h-9z" fill="#ff8a1f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+meEl.innerHTML = '<span class="glow"></span>' + MK_BIKE;
 function updateGlow(){ if(!me) return; const mpp = 156543.03392*Math.cos(me.lat*Math.PI/180)/Math.pow(2, map.getZoom()); const r = Math.max(34, Math.min(320, 2*(me.acc||10)/mpp)); meEl.style.setProperty('--r', r.toFixed(0)+'px') }
 map.on('zoom', updateGlow);
 function heading(){ return (me && me.speed > 2 && me.course != null) ? me.course : compass }
@@ -1347,7 +1418,7 @@ function profileSvg(prof){
   if(!prof || prof.length < 2) return '';
   const W = 300, H = 34, d0 = prof[prof.length-1].d || 1, lo = Math.min(...prof.map(p => p.e)), hi = Math.max(...prof.map(p => p.e)), span = Math.max(8, hi - lo);
   const P = prof.map(p => [(p.d / d0 * W).toFixed(1), (H - 3 - (p.e - lo) / span * (H - 8)).toFixed(1)]);
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="M0 ${H} L${P.map(p => p.join(' ')).join(' L')} L${W} ${H}Z" fill="#fde7f2"/><path d="M${P.map(p => p.join(' ')).join(' L')}" fill="none" stroke="#e6007e" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="M0 ${H} L${P.map(p => p.join(' ')).join(' L')} L${W} ${H}Z" fill="#fde7f2"/><path d="M${P.map(p => p.join(' ')).join(' L')}" fill="none" stroke="#FF1A8C" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 /* ---------- route choice: fastest, flattest and alternatives ---------- */
@@ -1372,7 +1443,7 @@ function showChoices(routes, mode){
       map.getSource('route')?.setData({type:'Feature', geometry:routes[sel].geometry, properties:{}});
     };
     $('rsMode').textContent = mode === 'walk' ? 'Walking' : 'Cycling';
-    paint(); $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 330px)';
+    paint(); $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = '';
     const fit = routes.flatMap(r => r.geometry.coordinates); fitCoords(fit);
     const done = r => { choosing = null; map.getSource('alts')?.setData(EMPTY); $('routeSheet').classList.add('hide'); resolve(r) };
     $('rsGo').onclick = () => { const r = routes[sel]; r.pref = r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast'; speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
@@ -1417,10 +1488,11 @@ async function startNav(mode, via, fromHere=true, direct=false){
     nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance};
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
     prepHazards();
+    if(!via) try{ addRecent(dest) }catch(e){}
     if(!via && dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) } else clearDoorPath();
   }catch(e){ return toast('Route service is busy. Try again, or use Apple Maps.') }
   $('card').classList.add('hide'); $('top').classList.add('hide'); $('shapeCard').classList.add('hide');
-  $('navTop').classList.remove('hide'); $('navBot').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 90px)';
+  $('navTop').classList.remove('hide'); $('navBot').classList.remove('hide'); $('fabs').style.bottom = '';
   $('muteBtn').textContent = voiceOn ? 'Voice on' : 'Voice off';
   follow = true; headingUp = true; $('locBtn').classList.add('on'); $('compBtn').classList.add('on');
   try{ wake = await navigator.wakeLock?.request('screen') }catch(e){}
@@ -1552,7 +1624,7 @@ function openTrip(){
   const G = groups();
   const body = trip.stops.length ? G.map((g, gi) => `<h3 style="margin:16px 0 4px">Trip ${gi+1}</h3>` + trip.stops.filter(x => x.g === g).map((x, i) => {
       const idx = trip.stops.indexOf(x);
-      return `<div class="li"><span class="dot" style="background:${i === 0 ? '#0b6b36' : '#12A150'}"></span><div>${i+1}. ${esc(x.title)}<small>${esc(x.sub || '')}</small></div>
+      return `<div class="li"><span class="dot" style="background:${i === 0 ? '#0b6b36' : '#14B85A'}"></span><div>${i+1}. ${esc(x.title)}<small>${esc(x.sub || '')}</small></div>
         <button class="ib" data-up="${idx}" aria-label="Move up">↑</button><button class="ib" data-dn="${idx}" aria-label="Move down">↓</button><button class="ib" data-rm="${idx}" aria-label="Remove" style="color:#b3261e">✕</button></div>` }).join('')).join('')
     : '<p style="color:var(--mut)">No stops yet. Open an address and tap Add stop, or New trip to queue a separate trip.</p>';
   modal(`<h3>Your trip</h3>${body}
@@ -1824,7 +1896,7 @@ async function holdDoor(x, y){
   if(place !== dest && !place.pc){ const r = p.r || await reverse(p.lat, p.lon).catch(() => null); if(r) place = {...r, lat:p.lat, lon:p.lon} }
   saveDoor(place, pt.lat, pt.lon);
   dcMk?.remove(); const mk = document.createElement('div');
-  mk.innerHTML = '<div style="width:22px;height:22px;border-radius:50%;background:#e6007e;border:4px solid #fff;box-shadow:0 0 0 2px #e6007e,0 2px 8px rgba(0,0,0,.4)"></div>';
+  mk.innerHTML = '<div style="width:22px;height:22px;border-radius:50%;background:#FF1A8C;border:4px solid #fff;box-shadow:0 0 0 2px #FF1A8C,0 2px 8px rgba(0,0,0,.4)"></div>';
   dcMk = new maplibregl.Marker({element:mk}).setLngLat([pt.lon, pt.lat]).addTo(map); setTimeout(() => { dcMk?.remove(); dcMk = null }, 5000);
   routeToDoor(place);
 }
@@ -1854,7 +1926,7 @@ $('lkMark').onclick = () => {
 function confirmDoor(p, pt){
   map.flyTo({center:[pt.lon, pt.lat], zoom:Math.max(map.getZoom(), 19), speed:1.8});
   dcMk?.remove(); const el = document.createElement('div');
-  el.innerHTML = '<div style="width:22px;height:22px;border-radius:50%;background:#e6007e;border:4px solid #fff;box-shadow:0 0 0 2px #e6007e,0 2px 8px rgba(0,0,0,.4)"></div>';
+  el.innerHTML = '<div style="width:22px;height:22px;border-radius:50%;background:#FF1A8C;border:4px solid #fff;box-shadow:0 0 0 2px #FF1A8C,0 2px 8px rgba(0,0,0,.4)"></div>';
   dcMk = new maplibregl.Marker({element:el}).setLngLat([pt.lon, pt.lat]).addTo(map);
   $('dcBar').classList.remove('hide');
   const done = () => { $('dcBar').classList.add('hide'); dcMk?.remove(); dcMk = null };
@@ -1868,7 +1940,7 @@ function confirmDoor(p, pt){
   $('dcAgain').onclick = () => { done(); lookAround(p) };
   $('dcNo').onclick = done;
 }
-function lookTabs(w){ $('lkG').style.background = w === 'g' ? '#e6007e' : '#fff'; $('lkG').style.color = w === 'g' ? '#fff' : ''; $('lkM').style.background = w === 'm' ? '#e6007e' : '#fff'; $('lkM').style.color = w === 'm' ? '#fff' : '' }
+function lookTabs(w){ $('lkG').style.background = w === 'g' ? '#FF1A8C' : '#fff'; $('lkG').style.color = w === 'g' ? '#fff' : ''; $('lkM').style.background = w === 'm' ? '#FF1A8C' : '#fff'; $('lkM').style.color = w === 'm' ? '#fff' : '' }
 async function lookAround(p){
   lookP = p; if(!p.tapped) $('lkGo').classList.add('hide');
   const v = lookSpot(p); $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
@@ -1927,7 +1999,7 @@ async function lookMly(p){
     mlyViewer = new mapillary.Viewer({accessToken:token, container:'mlyView', imageId:String(best.id), component:{cover:false, marker:true}});
     if(p.door){
       try{
-        const mk = new mapillary.SimpleMarker('door', {lat:t.lat, lng:t.lon}, {ballColor:'#ffffff', ballOpacity:1, color: p.door.kind === 'guess' ? '#ffffff' : '#12A150', opacity:0.95, radius:0.7});
+        const mk = new mapillary.SimpleMarker('door', {lat:t.lat, lng:t.lon}, {ballColor:'#ffffff', ballOpacity:1, color: p.door.kind === 'guess' ? '#ffffff' : '#14B85A', opacity:0.95, radius:0.7});
         mlyViewer.getComponent('marker').add([mk]);
       }catch(e){}
       // turn a 360° photo to face the entrance
@@ -1938,7 +2010,7 @@ async function lookMly(p){
   }catch(e){ $('look').classList.add('hide'); toast("Couldn't open street photos") }
 }
 $('lookBtn').onclick = () => dest && lookAround(dest);
-$('doorBtn').onclick = () => dest ? lookAround(dest) : toast('Pick an address first'); // Street View facing the door
+$('doorFab').onclick = () => dest ? lookAround(dest) : toast('Pick an address first'); // Street View facing the door
 $('lookX').onclick = () => { panoSeq++; panoHide(); try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = ''; $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('look').classList.add('hide') };
 
 /* ---------- Nearby: motorbike bays and cycle hire ---------- */
@@ -2004,7 +2076,7 @@ Object.assign(ICONS, {
   'i-zebra': badge('#111827', '<path d="M3 5h18M3 9.7h18M3 14.3h18M3 19h18" stroke-width="2.6"/>', 'square'),
   'i-toucan': badge('#15803d', '<g transform="translate(0 1)">' + BIKE + '</g>', 'square'),
   'i-arrow': `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="24" viewBox="0 0 36 24"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h24M21 5l8 7-8 7" stroke="#fff" stroke-width="7"/><path d="M5 12h24M21 5l8 7-8 7" stroke="#55655b" stroke-width="3.2"/></g></svg>`,
-  'i-twoway': `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28" viewBox="0 0 40 28"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9h26M26 4l6 5-6 5M34 19H8M14 14l-6 5 6 5" stroke="#fff" stroke-width="6.5"/><path d="M6 9h26M26 4l6 5-6 5M34 19H8M14 14l-6 5 6 5" stroke="#12A150" stroke-width="3"/></g></svg>`,
+  'i-twoway': `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28" viewBox="0 0 40 28"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9h26M26 4l6 5-6 5M34 19H8M14 14l-6 5 6 5" stroke="#fff" stroke-width="6.5"/><path d="M6 9h26M26 4l6 5-6 5M34 19H8M14 14l-6 5 6 5" stroke="#14B85A" stroke-width="3"/></g></svg>`,
   'i-santander': badge('#ec0000', BIKE),
   'i-lime': badge('#2fbf3a', TXT('L', 16)),
   'i-forest': badge('#0f766e', TXT('F', 16)),
@@ -2313,10 +2385,10 @@ function laneTick(){
     if(!r.started){ const ahead = r.at - prog; if(onOne) break;
       if(ahead < -15){ r.started = true; continue }
       if(ahead <= 100){ if(busy() && ahead > 15) continue; r.started = true;
-        toast('🚲 ' + name + (ahead > 10 ? ' in ' + fmtDist(ahead) : ' starts here'), 4000); speak(LANE_NAME[r.k] + ' ahead' + (cw ? ', ' + cw : '')) }
+        pill('lane', name + (ahead > 10 ? ' in ' + fmtDist(ahead) : ' starts here'), 4000); speak(LANE_NAME[r.k] + ' ahead' + (cw ? ', ' + cw : '')) }
     } else if(!r.ended && !r.quietEnd){ const left = r.end - prog; if(left > -30) onOne = true;
       if(left < -30){ r.ended = true; continue }
-      if(left <= 25){ if(busy() && left > 0) continue; r.ended = true; onOne = false; toast('🚲 ' + LANE_NAME[r.k] + ' ends' + (left > 8 ? ' in ' + fmtDist(left) : ''), 3500); speak(LANE_NAME[r.k] + ' ends') }
+      if(left <= 25){ if(busy() && left > 0) continue; r.ended = true; onOne = false; pill('laneEnd', LANE_NAME[r.k] + ' ends' + (left > 8 ? ' in ' + fmtDist(left) : ''), 3500); speak(LANE_NAME[r.k] + ' ends') }
     }
   }
 }
@@ -2333,7 +2405,7 @@ function hazardTick(){
     if(ahead <= look){ h.done = true;
       if(h.k === 'unlit' && !isDark()) continue;
       const what = h.k === 'cobble' ? 'Cobbles' : h.k === 'rough' ? 'Rough surface' : 'Unlit path';
-      toast('⚠ ' + what + (ahead > 10 ? ' in ' + fmtDist(ahead) : ' here'), 3500);
+      pill(h.k, what + (ahead > 10 ? ' in ' + fmtDist(ahead) : ' here'), 3500);
       if(!window.speechSynthesis?.speaking) speak(what + ' ahead');
     }
   }
@@ -2427,7 +2499,7 @@ function startDraw(kind, mode, existing){
   draw = {kind, mode, pts: existing ? existing.pts.map(p => ({...p})) : [], end:null, coords: existing ? existing.coords.slice() : [], dist: existing ? existing.dist : 0, id: existing ? existing.id : null, name: existing ? existing.name : ''};
   $('dSearchRow').classList.toggle('hide', kind !== 'route'); $('dDest').value = ''; $('dSug').classList.add('hide');
   if(kind === 'route' && !existing){ startGPS(); if(me) draw.pts.push({lat:me.lat, lon:me.lon, me:true}) }
-  $('top').classList.add('hide'); $('drawBar').classList.remove('hide'); $('fabs').style.bottom = kind === 'route' ? 'calc(var(--sb) + 300px)' : 'calc(var(--sb) + 230px)';
+  $('top').classList.add('hide'); $('drawBar').classList.remove('hide'); $('fabs').style.bottom = '';
   $('dTitle').textContent = (existing ? 'Edit ' : 'Draw ') + (kind === 'area' ? 'area' : 'route');
   renderDraw(); if(existing) fitCoords(draw.coords); else toast('Tap the map to add points');
 }
@@ -2542,7 +2614,7 @@ function openShape(id){
   $('sSub').textContent = x.kind === 'area' ? `Area · ${x.mode === 'walk' ? 'walking' : 'bike'} paths · ${fmtDist(x.dist)} around`
     : `${x.mode === 'walk' ? 'Walking' : 'Bike'} route · ${fmtDist(x.dist)} · about ${mins(x)} min · arrive ${arrive(x)} if you leave now`;
   $('sRouteRow').classList.toggle('hide', x.kind !== 'route');
-  $('shapeCard').classList.remove('hide'); $('fabs').style.bottom = 'calc(var(--sb) + 230px)';
+  $('shapeCard').classList.remove('hide'); $('fabs').style.bottom = '';
   fitCoords(x.coords);
 }
 function hideShape(){ shown = null; map.getSource('shape')?.setData(EMPTY); $('shapeCard').classList.add('hide'); if(!draw) $('fabs').style.bottom = '' }
@@ -2714,7 +2786,7 @@ function inZone(p){ return inRing([p.lon, p.lat], ZONE) }
 function drawZone(){
   if(!map.getSource('zone')) map.addSource('zone', {type:'geojson', data:{type:'Feature', geometry:{type:'LineString', coordinates:ZONE}, properties:{}}});
   if(!map.getLayer('zone-line')) map.addLayer({id:'zone-line', type:'line', source:'zone', layout:{'line-join':'round', visibility: S.get('zoneOn', true) ? 'visible' : 'none'},
-    paint:{'line-color':'#12A150','line-width':['interpolate',['linear'],['zoom'],11,1.5,16,3],'line-opacity':0.75,'line-dasharray':[3,2]}});
+    paint:{'line-color':'#14B85A','line-width':['interpolate',['linear'],['zoom'],11,1.5,16,3],'line-opacity':0.75,'line-dasharray':[3,2]}});
   // everything outside your zone gets a light orange shade; inside stays clear
   const area = r => r.reduce((a, c, i) => { const n = r[(i + 1) % r.length]; return a + (n[0] - c[0]) * (n[1] + c[1]) }, 0); // >0 = clockwise
   const outer = [[-1.2,50.9],[1.0,50.9],[1.0,52.2],[-1.2,52.2],[-1.2,50.9]]; // anticlockwise, covers all of London
@@ -2767,7 +2839,7 @@ function pickupStats(name){
     if(avgWait != null && avgWait > 360) score = score === 'green' ? 'amber' : 'red' }
   return {jobs:J.length, avgPay, perMile, avgWait, waitsN:W.length, score};
 }
-const SCORE_COL = {green:'#12A150', amber:'#e8a200', red:'#d32f2f', grey:'#8c9a92'};
+const SCORE_COL = {green:'#14B85A', amber:'#e8a200', red:'#d32f2f', grey:'#8c9a92'};
 const SCORE_TXT = {green:'Good', amber:'OK', red:'Poor', grey:'No data yet'};
 const fmtWait = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
@@ -2875,10 +2947,10 @@ function openOffer(){
   const run = () => { const pay = +$('ofPay').value, min = +$('ofMin').value, r = $('ofRes');
     if(!(pay > 0)){ r.style.background = '#eef3f0'; r.style.color = ''; r.innerHTML = 'Type the pay'; return }
     if(min > 0){ const v = offerVerdict(min, pay, zoneOk);
-      r.style.background = v.ok ? '#12A150' : '#d32f2f'; r.style.color = '#fff';
+      r.style.background = v.ok ? '#14B85A' : '#d32f2f'; r.style.color = '#fff';
       r.innerHTML = `${v.ok ? '✓ Take it' : '✕ Skip it'}<div style="font-size:15px;font-weight:600;margin-top:4px">£${v.perHour.toFixed(2)}/hour · ${esc(v.why)}</div>`; return }
     const mx = maxMinFor(pay, zoneOk);
-    r.style.background = mx ? '#12A150' : '#d32f2f'; r.style.color = '#fff';
+    r.style.background = mx ? '#14B85A' : '#d32f2f'; r.style.color = '#fff';
     r.innerHTML = mx ? `Take it if ≤ ${mx} min<div style="font-size:15px;font-weight:600;margin-top:4px">${mx > 35 ? 'Long job OK: drop is in your zone' : pay >= 9 && !zoneOk ? 'Over 35 min only if the drop is in your zone' : 'Any longer and it pays under £12/h'}</div>`
       : `✕ Skip it<div style="font-size:15px;font-weight:600;margin-top:4px">Under £3 is never worth it</div>` };
   /* auto decimal: typing 5 4 0 shows 5.40 */
@@ -2963,6 +3035,117 @@ function openShift(){
 }
 $('shiftBtn').onclick = openShift; $('shiftChip').onclick = openOffer;
 if(shift){ shiftI = setInterval(paintShift, 1000); paintShift() }
+
+
+/* ===== Playful restyle: panel, quick buttons, recents, pill alerts, marker, shields ===== */
+const ICO = {menu:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" stroke="#1f2430" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>', comp:'<svg id="compNeedle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 16.2 12H7.8z" fill="#ff3b5c" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 21.5 7.8 12h8.4z" fill="#fff" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.6" fill="#1f2430"/></svg>', loc:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 20 4l-7 16-2-7z" fill="#ff8a1f" stroke="#1f2430" stroke-width="2" stroke-linejoin="round"/></svg>', lay:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5l9 4.5 9-4.5-9-4.5z" fill="#4cc3ff" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 12.3l9 4.5 9-4.5-9-4.5z" fill="#3ddc84" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 8l9 4.5L21 8l-9-4.5z" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg>', home:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11v9h14v-9" fill="#ffe3c4" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M2.5 12 12 3.5l9.5 8.5" fill="#ff6b4a" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M10 20v-5.5h4V20" fill="#c26a2e" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg>', work:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7.5" width="18" height="12.5" rx="2.5" fill="#e0893a" stroke="#1f2430" stroke-width="1.8"/><path d="M9 7.5V5.5h6v2" fill="none" stroke="#1f2430" stroke-width="1.8"/><path d="M3 12.5h18" stroke="#1f2430" stroke-width="1.5"/><rect x="10.3" y="11" width="3.4" height="3.2" rx="1" fill="#ffd23f" stroke="#1f2430" stroke-width="1.5"/></svg>', scan:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="6.5" width="10" height="11" rx="2" fill="#4cc3ff" stroke="#1f2430" stroke-width="1.7"/><path d="M9.5 10h5M9.5 13h3.5" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" fill="none" stroke="#1f2430" stroke-width="2" stroke-linecap="round"/></svg>', paste:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="17" rx="2.5" fill="#d9a066" stroke="#1f2430" stroke-width="1.8"/><rect x="7" y="7.5" width="10" height="11.5" rx="1" fill="#fff" stroke="#1f2430" stroke-width="1.4"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.5" fill="#b8c2c9" stroke="#1f2430" stroke-width="1.6"/><path d="M9 11.5h6M9 14.5h4" stroke="#1f2430" stroke-width="1.4" stroke-linecap="round"/></svg>', search:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="#6b7570" stroke-width="2.4"/><path d="m15 15 5 5" stroke="#6b7570" stroke-width="2.6" stroke-linecap="round"/></svg>', clock:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="#fff" stroke="#1f2430" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="#1f2430" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>', door:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2.5" width="13" height="19" rx="2" fill="#3ddc84" stroke="#1f2430" stroke-width="1.8"/><rect x="8" y="5" width="8" height="6" rx="1" fill="#bff3d6" stroke="#1f2430" stroke-width="1.4"/><circle cx="15" cy="14" r="1.4" fill="#ffd23f" stroke="#1f2430" stroke-width="1.2"/></svg>', stop:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s-6.5-6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 15.5 12 21.5 12 21.5z" fill="#ff3d9a" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6.8v6.4M8.8 10h6.4" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>', more:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.2" fill="#1f2430"/><circle cx="12" cy="12" r="2.2" fill="#1f2430"/><circle cx="18.5" cy="12" r="2.2" fill="#1f2430"/></svg>', pin:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s-6.5-6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 15.5 12 21.5 12 21.5z" fill="#3ddc84" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="m12 6.3 1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="#ffd23f" stroke="#1f2430" stroke-width="1" stroke-linejoin="round"/></svg>', coin:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8"/><circle cx="12" cy="12" r="6.3" fill="none" stroke="#e0a800" stroke-width="1.4"/><text x="12" y="16.2" text-anchor="middle" font-size="11" font-weight="900" font-family="system-ui" fill="#1f2430">£</text></svg>', timer:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="#fff" stroke="#1f2430" stroke-width="1.8"/><path d="M12 13.5 15 10" stroke="#ff3d9a" stroke-width="2.2" stroke-linecap="round"/><rect x="9.5" y="2.5" width="5" height="3" rx="1" fill="#ff8a1f" stroke="#1f2430" stroke-width="1.5"/></svg>', bike:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="15.5" r="4" fill="#fff" stroke="#1f2430" stroke-width="1.9"/><circle cx="18" cy="15.5" r="4" fill="#fff" stroke="#1f2430" stroke-width="1.9"/><path d="M6 15.5 9.5 9h6l2.5 6.5M9.5 9 12 15.5h-6M15.5 9l-1-2.5h-2" fill="none" stroke="#14b85a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>', cube:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 20 7v10l-8 4.2L4 17V7z" fill="#b69cff" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 7l8 4.2L20 7M12 11.2v10" fill="none" stroke="#1f2430" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 2.8 20 7l-8 4.2L4 7z" fill="#d8ccff" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg>', speaker:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#4cc3ff" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="#1f2430" stroke-width="1.9" stroke-linecap="round"/></svg>'};
+const PILL_IC = {lane:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6" fill="#3ddc84" stroke="#1f2430" stroke-width="1.8"/><circle cx="7.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><circle cx="16.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><path d="M7.5 15 10 10h4.5l2 5M10 10l2 5H7.5" fill="none" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>', laneEnd:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6" fill="#fff" stroke="#1f2430" stroke-width="1.8"/><circle cx="7.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><circle cx="16.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><path d="M7.5 15 10 10h4.5l2 5M10 10l2 5H7.5" fill="none" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 20 20 4" stroke="#ff3b5c" stroke-width="2.6" stroke-linecap="round"/></svg>', cobble:'<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="7.5" cy="8" rx="4.5" ry="3.5" fill="#b9a58c" stroke="#1f2430" stroke-width="1.7"/><ellipse cx="16.5" cy="9" rx="4.5" ry="3.5" fill="#cbb89c" stroke="#1f2430" stroke-width="1.7"/><ellipse cx="11" cy="16" rx="5" ry="3.8" fill="#a8927a" stroke="#1f2430" stroke-width="1.7"/></svg>', rough:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19c2-5 4-5 6 0 2-6 5-6 7 0 2-4 4-4 7 0z" fill="#c98a4b" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7" cy="9" r="1.6" fill="#c98a4b" stroke="#1f2430" stroke-width="1.3"/><circle cx="15" cy="7" r="1.6" fill="#c98a4b" stroke="#1f2430" stroke-width="1.3"/></svg>', unlit:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3.5a8.5 8.5 0 1 0 5.5 14.6A7 7 0 0 1 15 3.5z" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><circle cx="19" cy="6" r="1" fill="#1f2430"/></svg>', warn:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2z" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v5" stroke="#1f2430" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.3" fill="#1f2430"/></svg>'};
+const TOOLS = [['offerBtn', ICO.coin, 'Offer checker'], ['shiftBtn', ICO.timer, 'Shift'], ['pinBtn', ICO.pin, 'Pin a spot'], ['nearBtn', ICO.bike, 'Bike bays'], ['d3Btn', ICO.cube, '3D view'], ['doorFab', ICO.door, 'Door view']];
+// bottom UI height, so buttons, toasts and alerts sit just above whatever is open at the bottom
+const BOT = ['top', 'navBot', 'card', 'routeSheet', 'drawBar', 'shapeCard'];
+function setPH(){ let h = 0; for(const id of BOT){ const el = $(id); if(el && el.getClientRects().length && !(id === 'top' && el.classList.contains('typing'))) h = Math.max(h, el.offsetHeight) } document.documentElement.style.setProperty('--ph', h + 'px') }
+try{ const ro = new ResizeObserver(setPH); BOT.forEach(id => $(id) && ro.observe($(id))) }catch(e){}
+setPH();
+// pull-up panel
+const panel = $('top');
+$('pHandle').onclick = () => { panel.classList.toggle('open'); drawRecent() };
+{ let y0 = null;
+  panel.addEventListener('touchstart', e => { y0 = e.target.closest('input,#sug,#recent') ? null : e.touches[0].clientY }, {passive:true});
+  panel.addEventListener('touchend', e => { if(y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null;
+    if(dy < -30){ panel.classList.add('open'); drawRecent() } else if(dy > 30) panel.classList.remove('open') }, {passive:true}); }
+$('q').addEventListener('focus', () => { clearTimeout(panel.bt); panel.classList.remove('open'); panel.classList.add('typing'); setPH() });
+$('q').addEventListener('blur', () => { panel.bt = setTimeout(() => { panel.classList.remove('typing'); setPH() }, 300) });
+map.on('dragstart', () => panel.classList.remove('open'));
+map.on('click', () => panel.classList.remove('open'));
+// compass needle follows the map
+map.on('rotate', () => { const n = $('compNeedle'); if(n) n.style.transform = `rotate(${-map.getBearing()}deg)` });
+// recents
+let recent = S.get('recent', []);
+const rKey = r => (String(r.title) + '|' + (r.pc || '')).toLowerCase();
+function addRecent(p){ if(!p || p.food || !p.title) return; const r = {title:p.title, sub:p.sub || '', lat:p.lat, lon:p.lon, pc:p.pc || '', num:p.num || '', street:p.street || ''};
+  recent = [r, ...recent.filter(x => rKey(x) !== rKey(r))].slice(0, 8); S.set('recent', recent); drawRecent() }
+function recentList(){
+  if(recent.length) return recent;
+  const seen = new Set(), out = []; // nothing yet: start with your latest drops
+  for(let i = drops.length - 1; i >= 0 && out.length < 6; i--){ const d = drops[i]; if(!d || !d.title) continue; const k = rKey(d); if(seen.has(k)) continue; seen.add(k); out.push({title:d.title, sub:d.pc || '', lat:d.lat, lon:d.lon, pc:d.pc || '', num:d.num || ''}) }
+  return out;
+}
+function drawRecent(){
+  const L = recentList();
+  $('recent').innerHTML = L.length ? '<div class="rh">Recent</div>' + L.map((r, i) => `<button class="rc" data-i="${i}">${ICO.clock}<div><b>${esc(r.title)}</b><small>${esc(r.sub || r.pc || '')}</small></div></button>`).join('') : '<p class="sub" style="margin:4px 2px">Places you go will show up here.</p>';
+  $('recent').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { panel.classList.remove('open'); showPlace({...L[+b.dataset.i]}, true) });
+}
+drawRecent();
+// Home and Work quick buttons (press and hold to change)
+const QK = {home:{cat:'Home', label:'Home', q:'Beacon Hill, London N7 9LY'}, work:{cat:'Work', label:'Work', q:'The Builders Depot, New Southgate, London'}};
+async function quickGo(k){
+  const set = S.get('qk_' + k, null); if(set) return showPlace({...set}, true);
+  const fav = S.get('qkq_' + k, '') ? null : favs.find(f => f.cat === QK[k].cat);
+  if(fav) return showPlace({title:fav.name, sub:QK[k].label, lat:fav.lat, lon:fav.lon, pc:fav.pc || '', num:fav.num || ''}, true);
+  if(await smartSearch(S.get('qkq_' + k, '') || QK[k].q) && dest){
+    S.set('qk_' + k, {title:dest.title, sub:QK[k].label, lat:dest.lat, lon:dest.lon, pc:dest.pc || '', num:dest.num || '', street:dest.street || ''}) }
+  else toast(`Press and hold ${QK[k].label} to set the address`, 3500);
+}
+function quickSet(k){
+  const cur = S.get('qk_' + k, null);
+  modal(`<h3>Set ${QK[k].label}</h3><label for="qkIn">Address or postcode</label><input id="qkIn" autocomplete="off">
+    <div class="row">${dest ? `<button class="btn" id="qkHere">Use ${esc(dest.title)}</button>` : ''}<button class="btn p" id="qkOk">Save</button><button class="btn" id="qkC">Cancel</button></div>`);
+  $('qkIn').value = cur ? cur.title : (S.get('qkq_' + k, '') || QK[k].q);
+  $('qkC').onclick = closeModal;
+  if($('qkHere')) $('qkHere').onclick = () => { S.set('qkq_' + k, dest.title); S.set('qk_' + k, {title:dest.title, sub:QK[k].label, lat:dest.lat, lon:dest.lon, pc:dest.pc || '', num:dest.num || '', street:dest.street || ''}); closeModal(); toast(QK[k].label + ' saved') };
+  $('qkOk').onclick = () => { const v = $('qkIn').value.trim(); if(!v) return; S.set('qkq_' + k, v); S.set('qk_' + k, null); closeModal(); quickGo(k) };
+}
+function onHold(el, hold, tap){
+  let t = null, fired = false;
+  el.addEventListener('touchstart', () => { fired = false; t = setTimeout(() => { fired = true; navigator.vibrate?.(20); hold() }, 550) }, {passive:true});
+  ['touchend', 'touchmove', 'touchcancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(t), {passive:true}));
+  el.addEventListener('contextmenu', e => { e.preventDefault(); fired = true; hold() });
+  el.onclick = () => { if(fired){ fired = false; return } tap() };
+}
+onHold($('qkHome'), () => quickSet('home'), () => quickGo('home'));
+onHold($('qkWork'), () => quickSet('work'), () => quickGo('work'));
+// navigation "…" menu
+$('navMore').onclick = () => {
+  modal(`<div class="tools"><button class="tool${voiceOn ? ' on' : ''}" id="nmVoice">${ICO.speaker}Voice ${voiceOn ? 'on' : 'off'}</button><button class="tool" data-tool="layBtn">${ICO.lay}Layers</button><button class="tool${is3d ? ' on' : ''}" data-tool="d3Btn">${ICO.cube}3D view</button><button class="tool" data-tool="pinBtn">${ICO.pin}Pin a spot</button><button class="tool" data-tool="offerBtn">${ICO.coin}Offer checker</button><button class="tool" data-tool="menuBtn">${ICO.menu}Full menu</button></div><div class="row"><button class="btn" id="nmC">Close</button></div>`);
+  $('nmVoice').onclick = () => { $('muteBtn').click(); closeModal() };
+  $('nmC').onclick = closeModal;
+  $('mbox').querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { closeModal(); $(b.dataset.tool).click() });
+};
+// big pill alerts
+function pill(kind, text, ms = 4000){
+  const el = $('pill'); el.innerHTML = `<span class="pi">${PILL_IC[kind] || PILL_IC.warn}</span><span>${esc(text)}</span>`;
+  el.classList.remove('hide'); clearTimeout(pill.t); clearTimeout(pill.h);
+  setTimeout(() => el.classList.add('show'), 20);
+  pill.t = setTimeout(() => { el.classList.remove('show'); pill.h = setTimeout(() => el.classList.add('hide'), 300) }, ms);
+}
+// your marker: cartoon bike, or a walking figure on foot
+let mkMode = 'bike', mkT = 0;
+function updMarker(){
+  const sp = me && Date.now() - me.t < 5000 ? me.speed || 0 : 0;
+  const want = nav ? (nav.mode === 'walk' ? 'walk' : 'bike') : sp >= 3 ? 'bike' : sp > 0.4 && sp < 2.3 ? 'walk' : mkMode;
+  if(want === mkMode){ mkT = 0; return }
+  if(!nav){ if(!mkT){ mkT = Date.now(); return } if(Date.now() - mkT < 6000) return }
+  mkMode = want; mkT = 0; const old = meEl.querySelector('svg.mk'); if(old) old.outerHTML = want === 'walk' ? MK_WALK : MK_BIKE;
+}
+setInterval(updMarker, 1000);
+// UK road number shields: green primary routes, white A roads, blue motorways
+function shieldImg(fill, edge){
+  const w = 40, h = 32, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  const r = 8, a = 2, b = 2, W = w - 4, H = h - 4;
+  x.beginPath(); x.moveTo(a + r, b); x.lineTo(a + W - r, b); x.quadraticCurveTo(a + W, b, a + W, b + r); x.lineTo(a + W, b + H - r); x.quadraticCurveTo(a + W, b + H, a + W - r, b + H); x.lineTo(a + r, b + H); x.quadraticCurveTo(a, b + H, a, b + H - r); x.lineTo(a, b + r); x.quadraticCurveTo(a, b, a + r, b); x.closePath();
+  x.fillStyle = fill; x.fill(); x.lineWidth = 3; x.strokeStyle = edge; x.stroke();
+  return x.getImageData(0, 0, w, h);
+}
+function addShields(src, FB){
+  for(const l of map.getStyle().layers) if(/shield/i.test(l.id)) try{ map.setLayoutProperty(l.id, 'visibility', 'none') }catch(e){}
+  const opt = {pixelRatio:2, stretchX:[[10, 30]], stretchY:[[10, 22]], content:[8, 5, 32, 27]};
+  [['sh-g', '#0f8a43'], ['sh-w', '#ffffff'], ['sh-b', '#1c5fd1']].forEach(([n, f]) => { if(!map.hasImage(n)) map.addImage(n, shieldImg(f, '#1f2430'), opt) });
+  map.addLayer({id:'road-shield', type:'symbol', source:src, 'source-layer':'transportation_name', minzoom:11.5,
+    filter:['all', ['has', 'ref'], ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], true, false], ['<=', ['length', ['to-string', ['get', 'ref']]], 6]],
+    layout:{'symbol-placement':'line', 'symbol-spacing':380, 'text-field':['get', 'ref'], 'text-font':FB, 'text-size':12, 'text-rotation-alignment':'viewport', 'icon-rotation-alignment':'viewport',
+      'icon-image':['match', ['get', 'class'], 'motorway', 'sh-b', 'trunk', 'sh-g', 'sh-w'], 'icon-text-fit':'both', 'icon-text-fit-padding':[2, 5, 2, 5], 'text-padding':6, 'symbol-avoid-edges':true},
+    paint:{'text-color':['match', ['get', 'class'], 'trunk', '#ffd23f', 'motorway', '#ffffff', '#1f2430']}});
+}
 
 /* start: find the rider straight away if permission was given before */
 if(navigator.permissions?.query){ navigator.permissions.query({name:'geolocation'}).then(p => { if(p.state === 'granted'){ startGPS(); follow = true; $('locBtn').classList.add('on') } }).catch(() => {}) }
