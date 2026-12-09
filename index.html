@@ -138,6 +138,10 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
 .tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
 .tool{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:16px;background:var(--soft);font-weight:800;font-size:13px}
 .tool svg{width:30px;height:30px}.tool.on{box-shadow:inset 0 0 0 3px var(--g)}
+#toolsL{position:fixed;left:12px;bottom:calc(var(--ph,0px) + 14px);z-index:4;display:flex;flex-direction:column;gap:12px;align-items:center;transition:bottom .2s}
+body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 84px)}body:has(#top.typing) #toolsL{display:none}
+#dlBtn{width:62px;height:62px;border-radius:50%;color:#fff;font-weight:800;font-size:14px;line-height:1.05;text-align:center;border:3px solid #1f2430;box-shadow:0 2px 0 rgba(31,36,48,.18),0 6px 16px rgba(31,36,48,.22)}
+#dlBtn:active{transform:scale(.94)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -165,9 +169,10 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
   <div id="recent"></div>
 </div>
 
-<div id="toolsL" class="hide" style="position:fixed;left:10px;bottom:calc(var(--sb) + 24px);z-index:4;display:flex;flex-direction:column;gap:10px;transition:bottom .2s">
+<div id="toolsL">
+  <button class="fab" id="dlBtn" aria-label="Picked up: log the pickup here"></button>
   <button class="fab" id="offerBtn" aria-label="Offer checker" style="font-weight:800;font-size:20px">£</button>
-  <button class="fab" id="shiftBtn" aria-label="Shift mode" style="font-weight:800;font-size:13px">Shift</button>
+  <button class="fab hide" id="shiftBtn" aria-label="Shift mode" style="font-weight:800;font-size:13px">Shift</button>
 </div>
 <button id="shiftChip" class="hide" style="position:fixed;left:10px;bottom:calc(var(--ph,0px) + 14px);z-index:5;background:#16211b;color:#fff;border-radius:18px;padding:8px 14px;text-align:left;font-weight:700;font-size:15px;box-shadow:0 3px 12px rgba(0,0,0,.25)"></button>
 <div id="waitBar" class="hide" style="position:fixed;left:10px;right:10px;top:calc(var(--st) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:12px 14px;display:flex;align-items:center;gap:10px">
@@ -180,7 +185,7 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
   <button class="fab" id="locBtn" aria-label="Follow my location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 20 4l-7 16-2-7z" fill="#ff8a1f" stroke="#1f2430" stroke-width="2" stroke-linejoin="round"/></svg></button>
 </div>
 <div class="hide" aria-hidden="true">
-  <button id="nearBtn">Bays</button><button id="d3Btn">3D</button><button id="pinBtn">Pin</button>
+  <button id="dlHist">Drops</button><button id="nearBtn">Bays</button><button id="d3Btn">3D</button><button id="pinBtn">Pin</button>
 </div>
 
 <div class="sheet hide" id="card">
@@ -304,7 +309,7 @@ body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612081215';
+const VERSION = '202612090730';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2999,35 +3004,40 @@ function maxMinFor(pay, zoneOk){
   if(m <= 35) return m;
   return pay >= 9 && zoneOk ? m : 35;
 }
+function offerFloor(min, zoneOk){
+  const floor = min < 15 ? 3 : Math.max(3, min / 5);
+  if(min > 35) return zoneOk ? {pay:Math.max(9, floor), ok:true, why:'Long job: only because the drop is in your zone'} : {pay:null, ok:false, why:'Over 35 min and the drop is outside your zone'};
+  return {pay:floor, ok:true, why: min < 15 ? 'Short job: never under £3' : `${Math.round(min)} min ÷ 5`};
+}
 function openOffer(){
   const autoZone = dest ? inZone(dest) : null;
   modal(`<h3>Offer checker</h3>
-    <label for="ofPay">Pay £</label><input id="ofPay" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0.00" style="font-size:26px;font-weight:800">
-    <div id="ofRes" style="margin-top:12px;border-radius:16px;padding:16px;text-align:center;background:#eef3f0;font-weight:800;font-size:22px">Type the pay</div>
-    <label for="ofMin">Minutes (optional, for a full verdict)</label><input id="ofMin" type="number" inputmode="decimal" placeholder="e.g. 22">
+    <label for="ofMin">Minutes</label><input id="ofMin" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 22" style="font-size:26px;font-weight:800">
+    <div id="ofRes" style="margin-top:12px;border-radius:16px;padding:16px;text-align:center;background:#eef3f0;font-weight:800;font-size:22px">Type the minutes</div>
     <label>Drop in your zone?</label><div class="chips" id="ofZone"><button class="chip${autoZone !== false ? ' on' : ''}" data-z="1">In zone</button><button class="chip${autoZone === false ? ' on' : ''}" data-z="0">Outside</button></div>
     ${autoZone != null ? `<p style="color:var(--mut);font-size:13px;margin:6px 0 0">Set from the address on screen: ${autoZone ? 'inside' : 'outside'} your zone.</p>` : ''}
+    <label for="ofPay">Pay £ (optional, to check it and log it)</label><input id="ofPay" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0.00">
     <div class="row"><button class="btn p" id="ofTook">✓ Took it</button><button class="btn" id="ofSkip">✕ Skipped</button></div>
     <p style="color:var(--mut);font-size:13px">Your rule: minutes ÷ 5 = lowest £ (about £12/h). Under 15 min: £3+. Over 35 min: only £9+ and in your zone.</p>
     <div class="row"><button class="btn" id="ofC">Close</button></div>`);
-  $('ofPay').focus();
+  $('ofMin').focus();
   let zoneOk = autoZone !== false;
-  const run = () => { const pay = +$('ofPay').value, min = +$('ofMin').value, r = $('ofRes');
-    if(!(pay > 0)){ r.style.background = '#eef3f0'; r.style.color = ''; r.innerHTML = 'Type the pay'; return }
-    if(min > 0){ const v = offerVerdict(min, pay, zoneOk);
+  const run = () => { const min = +$('ofMin').value, pay = +$('ofPay').value, r = $('ofRes');
+    if(!(min > 0)){ r.style.background = '#eef3f0'; r.style.color = ''; r.innerHTML = 'Type the minutes'; return }
+    const f = offerFloor(min, zoneOk);
+    if(pay > 0){ const v = offerVerdict(min, pay, zoneOk);
       r.style.background = v.ok ? '#14B85A' : '#d32f2f'; r.style.color = '#fff';
-      r.innerHTML = `${v.ok ? '✓ Take it' : '✕ Skip it'}<div style="font-size:15px;font-weight:600;margin-top:4px">£${v.perHour.toFixed(2)}/hour · ${esc(v.why)}</div>`; return }
-    const mx = maxMinFor(pay, zoneOk);
-    r.style.background = mx ? '#14B85A' : '#d32f2f'; r.style.color = '#fff';
-    r.innerHTML = mx ? `Take it if ≤ ${mx} min<div style="font-size:15px;font-weight:600;margin-top:4px">${mx > 35 ? 'Long job OK: drop is in your zone' : pay >= 9 && !zoneOk ? 'Over 35 min only if the drop is in your zone' : 'Any longer and it pays under £12/h'}</div>`
-      : `✕ Skip it<div style="font-size:15px;font-weight:600;margin-top:4px">Under £3 is never worth it</div>` };
+      r.innerHTML = `${v.ok ? '✓ Take it' : '✕ Skip it'}<div style="font-size:15px;font-weight:600;margin-top:4px">${f.pay ? 'Accept from £' + f.pay.toFixed(2) + ' · ' : ''}£${v.perHour.toFixed(2)}/hour</div>`; return }
+    r.style.background = f.ok ? '#14B85A' : '#d32f2f'; r.style.color = '#fff';
+    r.innerHTML = f.ok ? `Accept £${f.pay.toFixed(2)} or more<div style="font-size:15px;font-weight:600;margin-top:4px">${esc(f.why)}</div>`
+      : `✕ Skip it<div style="font-size:15px;font-weight:600;margin-top:4px">${esc(f.why)}</div>` };
+  $('ofMin').oninput = () => { const el = $('ofMin'); el.value = el.value.replace(/\D/g, '').slice(0, 3); run() };
   /* auto decimal: typing 5 4 0 shows 5.40 */
   $('ofPay').oninput = () => { const el = $('ofPay'), d = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 5);
     el.value = d ? (d / 100).toFixed(2) : ''; run() };
-  $('ofMin').oninput = run;
   $('ofZone').onclick = e => { const b = e.target.closest('[data-z]'); if(!b) return; zoneOk = b.dataset.z === '1'; $('ofZone').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); run() };
   const logOffer = took => {
-    const pay = +$('ofPay').value; if(!(pay > 0)) return toast('Enter the pay first');
+    const pay = +$('ofPay').value; if(!(pay > 0)) return toast('Enter the pay to log it');
     const min = +$('ofMin').value || null, pickup = waitS ? waitS.name : dest && (dest.food || dest.pickup) ? (dest.pickup || dest.title) : '';
     const save = () => {
       if(took){ addShiftJob({t:Date.now(), pay, min, miles:null, pickup}); toast(`Took it · £${pay.toFixed(2)} logged`) }
@@ -3214,6 +3224,204 @@ function addShields(src, FB){
       'icon-image':['match', ['get', 'class'], 'motorway', 'sh-b', 'trunk', 'sh-g', 'sh-w'], 'icon-text-fit':'both', 'icon-text-fit-padding':[2, 5, 2, 5], 'text-padding':6, 'symbol-avoid-edges':true},
     paint:{'text-color':['match', ['get', 'class'], 'trunk', '#ffd23f', 'motorway', '#ffffff', '#1f2430']}});
 }
+
+
+/* =====================================================================
+   DROP LOGGER: one tap at pickup, one tap at the door; everything else is logged from GPS
+   and saved to your Supabase database (kept on the phone first, uploaded when there's signal)
+   ===================================================================== */
+const SB_URL = 'https://sztyavvfpilmhemvbdhk.supabase.co', SB_KEY = 'sb_publishable_xiA7ELTiQt30WLhUPVMMIg_98mUOq6f';
+let dlJob = S.get('dlJob', null), dlLog = S.get('dlLog', []), dlQueue = S.get('dlQueue', []), dlSess = S.get('dlSb', null);
+const dlSave = () => { S.set('dlJob', dlJob); S.set('dlLog', dlLog); S.set('dlQueue', dlQueue) };
+const r5 = v => Math.round(v * 1e5) / 1e5, r1 = v => v == null || !isFinite(v) ? null : Math.round(v * 10) / 10;
+const iso = t => t ? new Date(t).toISOString() : null;
+
+/* --- stop detection: watches your speed so it knows where you parked the bike and when --- */
+let dlBuf = [], dlRiding = false, dlSlow = 0, dlStop = null;
+function dlTick(){
+  if(!me || Date.now() - me.t > 6000 || (me.acc || 99) > 50) return;
+  const now = Date.now(); dlBuf.push({lat:me.lat, lon:me.lon, t:now}); dlBuf = dlBuf.filter(p => now - p.t < 12000);
+  const old = dlBuf.find(p => now - p.t >= 5000);
+  const est = old ? dist(old, me) / ((now - old.t) / 1000) : 0, sp = Math.max(me.speed || 0, est);
+  if(sp >= 2.5){ dlRiding = true; dlSlow = 0 }
+  else if(dlRiding && sp < 1.0){ if(++dlSlow >= 2){ dlRiding = false; dlSlow = 0; const p = old || me; dlStop = {lat:p.lat, lon:p.lon, t:old ? old.t : now} } }
+  else dlSlow = 0;
+}
+/* the bike spot for a tap: your last stop, if it was close by and recent */
+function dlStopFor(since){ return dlStop && me && dist(dlStop, me) < 300 && dlStop.t >= since && Date.now() - dlStop.t < 40 * 60000 ? dlStop : null }
+
+/* --- ride trace every 5 s, only during a job --- */
+function dlTrace(){
+  if(!dlJob || !me || Date.now() - me.t > 6000 || (me.acc || 99) > 40) return;
+  const tr = dlJob.trace, s = Math.round((Date.now() - dlJob.pickedUp) / 1000), last = tr[tr.length - 1];
+  if(last && dist({lon:last[0], lat:last[1]}, me) < 3) return;
+  tr.push([r5(me.lon), r5(me.lat), s]); if(tr.length > 2500) tr.splice(0, tr.length - 2500);
+  S.set('dlJob', dlJob);
+}
+function dlMiles(tr){ let m = 0; for(let i = 1; i < tr.length; i++){ const d = dist({lon:tr[i-1][0], lat:tr[i-1][1]}, {lon:tr[i][0], lat:tr[i][1]}); if(d < 200) m += d } return m / 1609.34 }
+/* the ETA Artemis gave when you started navigating to the drop */
+function dlEta(){
+  if(!dlJob || dlJob.eta || !nav || nav.via || !dest || dest.food || dest.pickup) return;
+  dlJob.eta = {min: nav.plan / 60, at: nav.t0 + nav.plan * 1000}; S.set('dlJob', dlJob);
+}
+setInterval(() => { try{ dlTick(); dlEta() }catch(e){} }, 2000);
+setInterval(() => { try{ dlTrace() }catch(e){} }, 5000);
+
+/* --- the button --- */
+function dlPaint(){
+  const b = $('dlBtn'); if(!b) return;
+  b.innerHTML = dlJob ? 'Drop' : 'Pick<br>up';
+  b.style.background = dlJob ? '#E8137F' : '#14B85A';
+  b.setAttribute('aria-label', dlJob ? 'Delivered: log the drop here' : 'Picked up: log the pickup here');
+}
+function dlNeedGps(){ startGPS(); if(!me || Date.now() - me.t > 15000){ toast('Waiting for GPS… tap again in a moment'); return true } return false }
+function dlPickup(){
+  if(dlNeedGps()) return;
+  const now = Date.now(), stop = dlStopFor(now - 40 * 60000);
+  const name = (waitS && waitS.name) || (dest && (dest.pickup || (dest.food ? dest.title : null))) || nearPickup(me) || '';
+  const arrived = waitS ? Math.min(waitS.t0, stop ? stop.t : waitS.t0) : stop ? stop.t : null;
+  if(waitS) stopWait(true);
+  dlJob = {id:uid(), restaurant:name, pickedUp:now, pkArrived:arrived, pkBike: stop ? {lat:stop.lat, lon:stop.lon} : null,
+    pkDoor:{lat:me.lat, lon:me.lon}, trace:[[r5(me.lon), r5(me.lat), 0]], eta:null};
+  dlSave(); dlPaint(); navigator.vibrate?.(30);
+  toast(`Picked up${name ? ' at ' + name : ''} ✓` + (arrived ? ` · waited ${Math.max(0, Math.round((now - arrived) / 60000))} min` : ''), 3000);
+}
+function dlDeliver(){
+  if(dlNeedGps()) return;
+  const j = dlJob, now = Date.now(), stop = dlStopFor(j.pickedUp), arrived = stop ? stop.t : null;
+  dlTrace();
+  const trUntil = arrived ? j.trace.filter(p => p[2] * 1000 + j.pickedUp <= arrived + 2000) : j.trace;
+  const miles = dlMiles(trUntil), rideH = ((arrived || now) - j.pickedUp) / 3600000;
+  const to = dest && !dest.food && !dest.pickup && dist(me, dest) < 400 ? dest : null;
+  const pc = to ? (to.pc || postcodeOf(to.title) || '') : '';
+  const row = {
+    client_id:j.id, restaurant:j.restaurant || null,
+    pickup_bike_lat:j.pkBike?.lat ?? null, pickup_bike_lon:j.pkBike?.lon ?? null,
+    pickup_door_lat:j.pkDoor.lat, pickup_door_lon:j.pkDoor.lon,
+    pickup_arrived_at:iso(j.pkArrived), picked_up_at:iso(j.pickedUp), wait_min: j.pkArrived ? r1((j.pickedUp - j.pkArrived) / 60000) : null,
+    drop_address: to ? to.title : null, drop_area: pc ? pc.split(' ')[0] + (to.street ? ' · ' + to.street : '') : (to && to.street) || null,
+    drop_bike_lat:stop?.lat ?? null, drop_bike_lon:stop?.lon ?? null, drop_door_lat:me.lat, drop_door_lon:me.lon,
+    drop_arrived_at:iso(arrived), delivered_at:iso(now),
+    bike_to_door_min: arrived ? r1((now - arrived) / 60000) : null, job_min: r1((now - j.pickedUp) / 60000),
+    eta_min: j.eta ? r1(j.eta.min) : null, minutes_saved: j.eta ? r1((j.eta.at - (arrived || now)) / 60000) : null,
+    miles: Math.round(miles * 100) / 100, avg_mph: rideH > 0.01 && miles > 0.05 ? r1(miles / rideH) : null,
+    trace: j.trace
+  };
+  // your own door for this address, if there isn't one yet
+  try{ if(to && dist(me, to) < 150 && !findDoorMark(to) && (me.acc || 99) < 30) saveDoor(to, me.lat, me.lon) }catch(e){}
+  dlLog.unshift({...row, synced:false}); if(dlLog.length > 1000) dlLog.length = 1000;
+  dlQueue.push(row); dlJob = null; dlSave(); dlPaint(); navigator.vibrate?.([30, 60, 30]);
+  toast(`Delivered ✓ · ${Math.round(row.job_min)} min` + (row.minutes_saved != null ? ` · ${row.minutes_saved >= 0 ? row.minutes_saved + ' min ahead of' : -row.minutes_saved + ' min behind'} the ETA` : ''), 3500);
+  dlSync();
+}
+function dlCancel(){
+  if(!dlJob) return toast('No job running');
+  modal(`<h3>Cancel this job?</h3><p>Picked up${dlJob.restaurant ? ' at ' + esc(dlJob.restaurant) : ''} at ${new Date(dlJob.pickedUp).toTimeString().slice(0, 5)}. Nothing will be saved.</p>
+    <div class="row"><button class="btn" id="dlCy" style="color:#b3261e">Cancel job</button><button class="btn p" id="dlCn">Keep it</button></div>`);
+  $('dlCy').onclick = () => { dlJob = null; dlSave(); dlPaint(); closeModal(); toast('Job cancelled') };
+  $('dlCn').onclick = closeModal;
+}
+
+/* --- Supabase: sign in, upload the queue, read your history back --- */
+async function sbFetch(path, opt = {}, token){
+  const h = {apikey:SB_KEY, 'Content-Type':'application/json', ...(opt.headers || {})};
+  if(token) h.Authorization = 'Bearer ' + token;
+  return fetch(SB_URL + path, {...opt, headers:h});
+}
+function sbKeep(j){ if(!j || !j.access_token) return false; dlSess = {access_token:j.access_token, refresh_token:j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: j.user?.email || dlSess?.email || ''}; S.set('dlSb', dlSess); return true }
+async function sbToken(){
+  if(!dlSess) return null;
+  if(dlSess.expires_at * 1000 - Date.now() > 60000) return dlSess.access_token;
+  try{ const r = await sbFetch('/auth/v1/token?grant_type=refresh_token', {method:'POST', body:JSON.stringify({refresh_token:dlSess.refresh_token})});
+    if(r.ok){ sbKeep(await r.json()); return dlSess.access_token }
+    if(r.status === 400 || r.status === 401){ dlSess = null; S.set('dlSb', null) } }catch(e){}
+  return null;
+}
+let dlSyncing = false;
+async function dlSync(){
+  if(dlSyncing || !dlQueue.length || !navigator.onLine) return;
+  dlSyncing = true;
+  try{
+    const tok = await sbToken(); if(!tok) return;
+    const batch = dlQueue.slice(0, 50);
+    const r = await sbFetch('/rest/v1/jobs?on_conflict=client_id', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(batch)}, tok);
+    if(r.ok){ const ids = new Set(batch.map(b => b.client_id)); dlQueue = dlQueue.filter(b => !ids.has(b.client_id)); dlLog.forEach(l => { if(ids.has(l.client_id)) l.synced = true }); dlSave();
+      if(dlQueue.length) setTimeout(dlSync, 500) }
+  }catch(e){} finally{ dlSyncing = false }
+}
+async function dlPull(){
+  const tok = await sbToken(); if(!tok) return 0;
+  try{ const r = await sbFetch('/rest/v1/jobs?select=*&order=delivered_at.desc&limit=500', {}, tok); if(!r.ok) return 0;
+    const rows = await r.json(), have = new Set(dlLog.map(l => l.client_id)); let n = 0;
+    for(const x of rows) if(!have.has(x.client_id)){ dlLog.push({...x, synced:true}); n++ }
+    dlLog.sort((a, b) => Date.parse(b.delivered_at || 0) - Date.parse(a.delivered_at || 0)); dlSave(); return n }catch(e){ return 0 }
+}
+window.addEventListener('online', dlSync);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') dlSync() });
+setInterval(dlSync, 60000);
+// coming back from the email confirmation link: pick up the sign-in it carries
+try{ if(/access_token=/.test(location.hash)){ const h = new URLSearchParams(location.hash.slice(1));
+  if(sbKeep({access_token:h.get('access_token'), refresh_token:h.get('refresh_token'), expires_in:+h.get('expires_in') || 3600})) toast('Signed in: your drops will upload now', 3500);
+  history.replaceState(null, '', location.pathname + location.search); } }catch(e){}
+setTimeout(dlSync, 3000);
+
+function dlAccount(){
+  modal(`<h3>Cloud backup for your drops</h3>
+    <p style="color:var(--mut);font-size:14px;margin-top:0">Sign up once with an email and password. Only you can see your drops.</p>
+    <label for="dlEm">Email</label><input id="dlEm" type="email" autocomplete="username" value="${esc(dlSess?.email || '')}">
+    <label for="dlPw">Password (8+ characters)</label><input id="dlPw" type="password" autocomplete="current-password">
+    <div id="dlMsg" style="margin-top:10px;font-weight:600"></div>
+    <div class="row"><button class="btn p" id="dlIn">Sign in</button><button class="btn" id="dlUp">Create account</button><button class="btn" id="dlAx">Close</button></div>`);
+  const msg = (t, bad) => { $('dlMsg').textContent = t; $('dlMsg').style.color = bad ? '#b3261e' : '#14B85A' };
+  const creds = () => ({email:$('dlEm').value.trim(), password:$('dlPw').value});
+  $('dlAx').onclick = closeModal;
+  $('dlIn').onclick = async () => { const c = creds(); if(!c.email || !c.password) return msg('Enter your email and password', true); msg('Signing in…');
+    try{ const r = await sbFetch('/auth/v1/token?grant_type=password', {method:'POST', body:JSON.stringify(c)}), j = await r.json();
+      if(r.ok && sbKeep(j)){ msg('Signed in ✓'); dlSync(); const n = await dlPull(); toast('Signed in' + (n ? ` · ${n} drops loaded from the cloud` : ''), 3000); setTimeout(openDropHist, 600) }
+      else msg(/confirm/i.test(j.msg || j.error_description || '') ? 'Confirm your email first: tap the link Supabase sent you, then sign in' : (j.error_description || j.msg || 'Wrong email or password'), true) }catch(e){ msg('No signal. Try again in a moment', true) } };
+  $('dlUp').onclick = async () => { const c = creds(); if(!c.email || c.password.length < 8) return msg('Enter your email and a password of 8+ characters', true); msg('Creating your account…');
+    try{ const r = await sbFetch('/auth/v1/signup', {method:'POST', body:JSON.stringify(c)}), j = await r.json();
+      if(!r.ok) return msg(j.msg || j.error_description || 'Could not create the account', true);
+      if(sbKeep(j)){ msg('Account made and signed in ✓'); dlSync(); setTimeout(openDropHist, 600) }
+      else msg('Check your email and tap the confirm link, then come back and tap Sign in') }catch(e){ msg('No signal. Try again in a moment', true) } };
+}
+
+/* --- drop history --- */
+function dlMini(tr, row){
+  const pts = (tr || []).map(p => [p[0], p[1]]);
+  if(row.drop_door_lon != null) pts.push([row.drop_door_lon, row.drop_door_lat]);
+  if(pts.length < 2) return '';
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), k = Math.cos(ys[0] * Math.PI / 180);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const span = Math.max((x1 - x0) * k, y1 - y0, 0.0004), s = 52 / span;
+  const P = p => [(6 + ((p[0] - x0) * k + (span - (x1 - x0) * k) / 2) * s).toFixed(1), (58 - ((p[1] - y0) + (span - (y1 - y0)) / 2) * s).toFixed(1)];
+  const line = pts.map(P).map(q => q.join(',')).join(' '), a = P(pts[0]), b = P(pts[pts.length - 1]);
+  return `<svg viewBox="0 0 64 64" width="64" height="64" style="flex:none;background:#eef3f0;border-radius:12px"><polyline points="${line}" fill="none" stroke="#ff4fa3" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${a[0]}" cy="${a[1]}" r="3.5" fill="#14B85A" stroke="#fff" stroke-width="1.2"/><circle cx="${b[0]}" cy="${b[1]}" r="3.5" fill="#E8137F" stroke="#fff" stroke-width="1.2"/></svg>`;
+}
+function openDropHist(){
+  const L = dlLog.slice(0, 150), waiting = dlQueue.length;
+  const fmtT = s => { const d = new Date(s); return d.toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}) + ' ' + d.toTimeString().slice(0, 5) };
+  const item = (x, i) => {
+    const bits = [x.restaurant ? 'from ' + esc(x.restaurant) : '', x.wait_min != null ? `waited ${Math.round(x.wait_min)} min` : '', x.job_min != null ? `${Math.round(x.job_min)} min job` : '', x.miles ? `${x.miles} mi` : '', x.avg_mph ? `${x.avg_mph} mph` : ''].filter(Boolean).join(' · ');
+    const bits2 = [x.bike_to_door_min != null ? `bike to door ${x.bike_to_door_min} min` : '', x.minutes_saved != null ? `<b style="color:${x.minutes_saved >= 0 ? '#14B85A' : '#b3261e'}">${x.minutes_saved >= 0 ? x.minutes_saved + ' min ahead of ETA' : -x.minutes_saved + ' min behind ETA'}</b>` : ''].filter(Boolean).join(' · ');
+    return `<div class="li" style="align-items:flex-start;gap:10px">${dlMini(x.trace, x)}<div style="flex:1;min-width:0"><b>${esc(x.drop_address || 'Drop')}</b><small>${fmtT(x.delivered_at)}${x.drop_area ? ' · ' + esc(x.drop_area) : ''}</small><small>${bits}</small>${bits2 ? `<small>${bits2}</small>` : ''}<small style="color:${x.synced ? '#14B85A' : '#b45309'}">${x.synced ? '☁ saved to cloud' : '⏳ on phone, uploads when signed in with signal'}</small></div>${x.drop_door_lat != null ? `<button class="ib" data-dl="${i}">Show</button>` : ''}</div>`;
+  };
+  modal(`<h3>Drop history</h3>
+    <div class="row" style="margin-top:0;margin-bottom:8px;align-items:center">${dlSess ? `<span style="flex:1;color:var(--mut);font-size:14px">☁ ${esc(dlSess.email || 'Signed in')}${waiting ? ` · ${waiting} waiting to upload` : ''}</span><button class="btn" id="dlOut">Sign out</button>` : `<span style="flex:1;color:#b45309;font-size:14px;font-weight:600">Not backed up yet${waiting ? ` · ${waiting} on phone` : ''}</span><button class="btn p" id="dlAcc">Sign in</button>`}</div>
+    ${dlJob ? `<p style="background:#fde7f2;border-radius:12px;padding:10px;margin:0 0 8px;font-weight:600;color:#E8137F">Job running: picked up${dlJob.restaurant ? ' at ' + esc(dlJob.restaurant) : ''} at ${new Date(dlJob.pickedUp).toTimeString().slice(0, 5)} · <button class="ib" id="dlCx" style="background:#fff">Cancel job</button></p>` : ''}
+    ${L.length ? L.map(item).join('') : '<p style="color:var(--mut)">No drops logged yet. Tap the green <b>Pick up</b> button at the restaurant, then the pink <b>Drop</b> button at the door.</p>'}
+    <div class="row"><button class="btn" id="dlHc">Close</button></div>`);
+  $('dlHc').onclick = closeModal;
+  if($('dlAcc')) $('dlAcc').onclick = dlAccount;
+  if($('dlCx')) $('dlCx').onclick = dlCancel;
+  if($('dlOut')) $('dlOut').onclick = () => { dlSess = null; S.set('dlSb', null); openDropHist(); toast('Signed out. Drops stay on this phone') };
+  $('mbox').querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const x = L[+b.dataset.dl]; closeModal();
+    showPlace({title:x.drop_address || 'Logged drop', sub:'Logged ' + fmtT(x.delivered_at), lat:x.drop_door_lat, lon:x.drop_door_lon, pc:'', num:''}, true) });
+}
+TOOLS.splice(2, 0, ['dlHist', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="3" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8"/><path d="M8 9h8M8 13h8M8 17h5" stroke="#1f2430" stroke-width="1.8" stroke-linecap="round"/></svg>', 'Drop history']);
+$('dlHist').onclick = openDropHist;
+onHold($('dlBtn'), () => dlJob ? dlCancel() : openDropHist(), () => dlJob ? dlDeliver() : dlPickup());
+dlPaint();
 
 /* start: find the rider straight away if permission was given before */
 if(navigator.permissions?.query){ navigator.permissions.query({name:'geolocation'}).then(p => { if(p.state === 'granted'){ startGPS(); follow = true; $('locBtn').classList.add('on') } }).catch(() => {}) }
