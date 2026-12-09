@@ -309,7 +309,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 84px)}body:h
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612090730';
+const VERSION = '202612090745';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2829,10 +2829,20 @@ function rlog(kind, data){
   }catch(e){}
 }
 const areaOf = text => { const pc = postcodeOf(text || ''); return pc ? pc.split(' ')[0] : 'no postcode' };
-function rideReport(){
-  const ks = Object.keys(RL.days).sort().slice(-7), L = ['ARTEMIS RIDE REPORT (version ' + VERSION + ')'];
+function dropsOn(k){ try{ return dlLog.filter(x => x.delivered_at && new Date(x.delivered_at).toLocaleDateString('en-CA') === k).slice().reverse() }catch(e){ return [] } }
+function dropLines(k){
+  const D = dropsOn(k); if(!D.length) return [];
+  const avg = a => a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : '?';
+  const btd = D.map(x => x.bike_to_door_min).filter(v => v != null), sv = D.map(x => x.minutes_saved).filter(v => v != null), wt = D.map(x => x.wait_min).filter(v => v != null);
+  const L = [`Drops (${D.length}): avg bike-to-door ${avg(btd)} min · avg vs ETA ${avg(sv)} min (+ = early) · avg pickup wait ${avg(wt)} min`];
+  D.forEach(x => { const f = [x.pickup_bike_lat == null ? 'no pickup bike spot' : '', x.drop_bike_lat == null ? 'no drop bike spot' : '', !x.drop_address ? 'no address' : '', x.eta_min == null ? 'no ETA' : '', !x.restaurant ? 'no restaurant' : ''].filter(Boolean);
+    L.push(`  ${new Date(x.delivered_at).toTimeString().slice(0,5)} ${x.restaurant || '?'} → ${x.drop_address || '?'}${x.drop_area ? ' (' + x.drop_area + ')' : ''} · wait ${x.wait_min ?? '?'} · bike-to-door ${x.bike_to_door_min ?? '?'} · job ${x.job_min ?? '?'} min · ETA ${x.eta_min ?? '?'} · vs ETA ${x.minutes_saved ?? '?'} · ${x.miles ?? '?'} mi${x.avg_mph ? ' · ' + x.avg_mph + ' mph' : ''} · door ${x.drop_door_lat != null ? (+x.drop_door_lat).toFixed(5) + ',' + (+x.drop_door_lon).toFixed(5) : '?'}${f.length ? ' · FLAGS: ' + f.join(', ') : ''}`) });
+  return L;
+}
+function rideReport(only){
+  const ks = only || Object.keys(RL.days).sort().slice(-7), L = ['ARTEMIS RIDE REPORT (version ' + VERSION + ')'];
   for(const k of ks){
-    const d = RL.days[k]; if(!d.fixes && !d.trips.length && !d.misses.length) continue;
+    const d = RL.days[k] || rday(); if(!d.fixes && !d.trips.length && !d.misses.length && !dropsOn(k).length) continue;
     const pct = i => d.fixes ? Math.round(d.acc[i] / d.fixes * 100) : 0;
     L.push('', '== ' + k + ' ==');
     L.push(`GPS: ${d.fixes} fixes · accuracy <10m ${pct(0)}% · 10-20m ${pct(1)}% · 20-40m ${pct(2)}% · 40m+ ${pct(3)}% · bad readings filtered ${d.rejected} · gaps over 10s ${d.gaps}`);
@@ -2842,6 +2852,7 @@ function rideReport(){
     if(d.arrivals.length){ L.push(`Arrivals (${d.arrivals.length}):`); d.arrivals.forEach(a => L.push(`  ${new Date(a.t).toTimeString().slice(0,5)} door: ${a.door || 'none'} · ${a.walk != null ? a.walk + ' m from door on arrival' : ''}${a.toDoor != null ? ' · reached door in ' + a.toDoor + 's' : ''}${a.side ? ' · side ' + a.side : ''}`)) }
     if(d.misses.length){ L.push(`Search problems (${d.misses.length}):`); d.misses.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} ${m.kind} · area ${m.area}`)) }
     const er = Object.entries(d.errors); if(er.length) L.push('Server errors: ' + er.map(([h, n]) => `${h} ×${n}`).join(', '));
+    L.push(...dropLines(k));
   }
   if(L.length === 1) L.push('', 'Nothing recorded yet. Ride with directions on and try again.');
   return L.join('\n');
@@ -3310,7 +3321,7 @@ function dlDeliver(){
   // your own door for this address, if there isn't one yet
   try{ if(to && dist(me, to) < 150 && !findDoorMark(to) && (me.acc || 99) < 30) saveDoor(to, me.lat, me.lon) }catch(e){}
   dlLog.unshift({...row, synced:false}); if(dlLog.length > 1000) dlLog.length = 1000;
-  dlQueue.push(row); dlJob = null; dlSave(); dlPaint(); navigator.vibrate?.([30, 60, 30]);
+  dlQueue.push(row); dlJob = null; dlSave(); dlPaint(); navigator.vibrate?.([30, 60, 30]); setTimeout(dlReportUp, 1500);
   toast(`Delivered ✓ · ${Math.round(row.job_min)} min` + (row.minutes_saved != null ? ` · ${row.minutes_saved >= 0 ? row.minutes_saved + ' min ahead of' : -row.minutes_saved + ' min behind'} the ETA` : ''), 3500);
   dlSync();
 }
@@ -3349,6 +3360,14 @@ async function dlSync(){
       if(dlQueue.length) setTimeout(dlSync, 500) }
   }catch(e){} finally{ dlSyncing = false }
 }
+/* today's ride report goes to Supabase after every drop, so Claude can check it and improve Artemis */
+async function dlReportUp(){
+  try{ const tok = await sbToken(); if(!tok || !navigator.onLine) return;
+    const k = new Date().toLocaleDateString('en-CA'), day = RL.days[k] || rday();
+    const drops = dropsOn(k).map(({trace, ...x}) => x);
+    await sbFetch('/rest/v1/ride_reports?on_conflict=user_id,day', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
+      body:JSON.stringify({day:k, version:VERSION, report_text:rideReport([k]), raw:{ride:day, drops}, updated_at:new Date().toISOString()})}, tok) }catch(e){}
+}
 async function dlPull(){
   const tok = await sbToken(); if(!tok) return 0;
   try{ const r = await sbFetch('/rest/v1/jobs?select=*&order=delivered_at.desc&limit=500', {}, tok); if(!r.ok) return 0;
@@ -3377,7 +3396,7 @@ function dlAccount(){
   $('dlAx').onclick = closeModal;
   $('dlIn').onclick = async () => { const c = creds(); if(!c.email || !c.password) return msg('Enter your email and password', true); msg('Signing in…');
     try{ const r = await sbFetch('/auth/v1/token?grant_type=password', {method:'POST', body:JSON.stringify(c)}), j = await r.json();
-      if(r.ok && sbKeep(j)){ msg('Signed in ✓'); dlSync(); const n = await dlPull(); toast('Signed in' + (n ? ` · ${n} drops loaded from the cloud` : ''), 3000); setTimeout(openDropHist, 600) }
+      if(r.ok && sbKeep(j)){ msg('Signed in ✓'); dlSync(); setTimeout(dlReportUp, 2000); const n = await dlPull(); toast('Signed in' + (n ? ` · ${n} drops loaded from the cloud` : ''), 3000); setTimeout(openDropHist, 600) }
       else msg(/confirm/i.test(j.msg || j.error_description || '') ? 'Confirm your email first: tap the link Supabase sent you, then sign in' : (j.error_description || j.msg || 'Wrong email or password'), true) }catch(e){ msg('No signal. Try again in a moment', true) } };
   $('dlUp').onclick = async () => { const c = creds(); if(!c.email || c.password.length < 8) return msg('Enter your email and a password of 8+ characters', true); msg('Creating your account…');
     try{ const r = await sbFetch('/auth/v1/signup', {method:'POST', body:JSON.stringify(c)}), j = await r.json();
