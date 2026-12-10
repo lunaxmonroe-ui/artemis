@@ -31,8 +31,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #sug button,#dSug button{display:block;width:100%;text-align:left;padding:12px 14px;border-top:1px solid var(--line)}
 #sug button:first-child,#dSug button:first-child{border-top:0}
 #sug small,#dSug small{display:block;color:var(--mut)}
-#sug button.hasIco{position:relative;padding-left:62px}
-#sug .sIco{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:38px;height:38px;display:grid;place-items:center;font-size:21px;background:#fffdf6;border:2px solid #1f2430;border-radius:52% 48% 50% 46% / 47% 53% 46% 54%}
+#sug button.hasIco,#dSug button.hasIco{position:relative;padding-left:62px}
+#sug .sIco,#dSug .sIco{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:38px;height:38px;display:grid;place-items:center;font-size:21px;background:#fffdf6;border:2px solid #1f2430;border-radius:52% 48% 50% 46% / 47% 53% 46% 54%}
 .dend{width:30px;height:38px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));touch-action:none}
 .fabs{position:fixed;right:10px;bottom:calc(var(--sb) + 24px);z-index:4;display:flex;flex-direction:column;gap:10px;transition:bottom .2s}
 .fab{width:52px;height:52px;border-radius:50%;background:var(--bg);box-shadow:0 3px 12px rgba(0,0,0,.18);display:grid;place-items:center}
@@ -350,7 +350,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101830';
+const VERSION = '202612101845';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -906,14 +906,14 @@ async function suggest(v){
     const all = [...mine, ...list];
     const box = $('sug');
     if(!all.length){ box.classList.add('hide'); return }
-    box.innerHTML = all.map((r,i) => `<button data-i="${i}"${r.ico ? ' class="hasIco"' : ''}>${r.ico ? `<span class="sIco" aria-hidden="true">${r.ico}</span>` : ''}${esc(r.title)}<small>${esc(r.sub)}</small></button>`).join('');
+    box.innerHTML = all.map(sugBtn).join('');
     box.querySelectorAll('button').forEach(b => b.onclick = () => { const r = all[+b.dataset.i]; box.classList.add('hide'); $('q').blur(); showPlace(r, true) });
     box.classList.remove('hide');
   };
   const jobs = [];
   if(!/\d/.test(v) && nameKey(v).length >= 3)
     jobs.push(Promise.race([nameSearch(v), new Promise(r => setTimeout(() => r(null), 7000))]).then(r => { nm = (r && r.length) ? r : dlLearnedPickups(v); render() }).catch(() => {}));
-  jobs.push(photon(v).then(fs => { ph = fs.map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }); render() }).catch(() => {}));
+  jobs.push(photon(v).then(fs => { ph = fs.map(f => { const L = photonLabel(f.properties); return {...L, ico:photonIco(f.properties), lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }); render() }).catch(() => {}));
   jobs.push(flatMatch(v).then(r => { if(r){ fx = r; render() } }).catch(() => {}));
   jobs.push(mapbox(v).then(r => { if(r && r.length){ mb = r; render() } }).catch(() => {}));
   if(mine.length) render();
@@ -2820,13 +2820,13 @@ async function drawSuggest(v){
   const seq = ++dSugSeq;
   const mine = favs.filter(f => f.name.toLowerCase().includes(v.toLowerCase())).slice(0,3).map(f => ({title:f.name, sub:'Saved · '+f.cat, lat:f.lat, lon:f.lon}));
   let list = [];
-  try{ list = (await photon(v)).map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0]} }) }catch(e){}
+  try{ list = (await photon(v)).map(f => { const L = photonLabel(f.properties); return {...L, ico:photonIco(f.properties), lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0]} }) }catch(e){}
   if(!list.length && postcodeOf(v)){ try{ const d = await getJSON('https://api.postcodes.io/postcodes/'+encodeURIComponent(postcodeOf(v).replace(/\s/g,''))); list = [{title:postcodeOf(v), sub:'Postcode', lat:d.result.latitude, lon:d.result.longitude}] }catch(e){} }
   if(seq !== dSugSeq) return [];
   dSugList = [...mine, ...list];
   const box = $('dSug');
   if(!dSugList.length){ box.classList.add('hide'); return dSugList }
-  box.innerHTML = dSugList.map((r,i) => `<button data-i="${i}">${esc(r.title)}<small>${esc(r.sub)}</small></button>`).join('');
+  box.innerHTML = dSugList.map(sugBtn).join('');
   box.querySelectorAll('button').forEach(b => b.onclick = () => setDrawEnd(dSugList[+b.dataset.i]));
   box.classList.remove('hide'); return dSugList;
 }
@@ -3995,6 +3995,28 @@ function placeIco(name, cat, cuisine){
     /supermarket|convenience|grocery|greengrocer|butcher/.test(t) ? '🛒' : /pharmacy|chemist/.test(t) ? '💊' : /alcohol|wine|off_licen/.test(t) ? '🍾' :
     /fast_food|restaurant|food_court/.test(t) ? '🍽️' : /florist/.test(t) ? '💐' : /hardware|doityourself|trade/.test(t) ? '🔨' : '📍';
 }
+function photonIco(p){
+  const k = p.osm_key || '', v = p.osm_value || '', t = p.type || '';
+  if(k === 'amenity' || k === 'shop' || k === 'craft') return placeIco(p.name, v, '');
+  if(k === 'railway' || k === 'public_transport' || /station|halt/.test(v)) return '🚉';
+  if(k === 'leisure' || k === 'natural' || /park|garden|wood|nature/.test(v)) return '🌳';
+  if(k === 'tourism') return /hotel|hostel|guest/.test(v) ? '🏨' : '🏛️';
+  if(k === 'building' || p.housenumber) return '🏠';
+  if(k === 'highway' || t === 'street') return '🛣️';
+  if(t === 'city' || t === 'district' || t === 'locality' || k === 'place') return '🏘️';
+  return '📍';
+}
+function resultIco(r){
+  if(r.ico) return r.ico;
+  if(/^Saved/.test(r.sub || '')) return '⭐';
+  if(r.food || r.learned || r.pickup) return placeIco(r.title, 'restaurant', '');
+  if(/postcode/i.test(r.sub || '') || /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(r.title || '')) return '📮';
+  if(/flat|apartment|block|house|court|building/i.test(r.title + ' ' + (r.sub || '')) && r.num) return '🏢';
+  if(r.num || /^\d/.test(r.title || '')) return '🏠';
+  if(r.street) return '🛣️';
+  return '📍';
+}
+const sugBtn = (r, i) => `<button data-i="${i}" class="hasIco"><span class="sIco" aria-hidden="true">${resultIco(r)}</span>${esc(r.title)}<small>${esc(r.sub)}</small></button>`;
 async function nameSearch(v){
   const q = String(v || '').trim(); if(q.length < 3 || /\d/.test(q)) return [];
   const key = nameKey(q); if(key.length < 3) return [];
@@ -4020,7 +4042,7 @@ async function nameSearch(v){
   // open map data misses some newer places (e.g. Zambrero Kentish Town): if nothing turned up close by, ask Mapbox's places list too
   if(!L.length || L[0].d > 2500){
     if(mbxKey()){ try{ L = [...(await mbxPoi(q)).map(p => row(p.name, p.lat, p.lon, '', p.addr, p.pc, p.cat, p.cat)), ...L].sort((a, b) => a.d - b.d) }catch(e){} }
-    else if(!nameSearch.hinted){ nameSearch.hinted = true; setTimeout(() => toast('Not finding a closer one? Add a free Mapbox key in ☰ › Better address search to find more places', 5000), 600) }
+    else if(L.length && !nameSearch.hinted){ nameSearch.hinted = true; setTimeout(() => toast('Not finding a closer one? Add a free Mapbox key in ☰ › Better address search to find more places', 5000), 600) }
   }
   for(const x of L){ const k = nameKey(x.title) + x.lat.toFixed(3); if(have.has(k)) continue; have.add(k); out.push(x); if(out.length >= 8) break }
   if(out.length) nameCache.set(key, out); return out;
