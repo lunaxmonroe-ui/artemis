@@ -156,6 +156,13 @@ body:has(#navTop:not(.hide)) #dlName{top:calc(var(--st) + 180px)}
 .fabs{bottom:calc(var(--ph,0px) + 50px)}
 #toolsL{bottom:calc(var(--ph,0px) + 50px)}
 body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
+/* sketch look: main buttons become paper discs with hand-drawn ink edges (no glow) */
+.fab{width:54px;height:54px;background:#fffdf6!important;border:2.5px solid #1f2430;border-radius:52% 48% 50% 46% / 47% 53% 46% 54%!important;box-shadow:2px 3px 0 rgba(31,36,48,.18)!important}
+.fab svg{width:32px;height:32px;filter:none!important}
+.fab.on{background:#dff6e7!important}.fab.on svg{filter:none!important}
+#compBtn svg{width:34px;height:34px}
+.qb{border:2px solid #1f2430;border-radius:18px 14px 17px 13px / 14px 18px 13px 17px;background:#fffdf6}
+.nb{border:2px solid #1f2430;border-radius:16px 12px 15px 11px / 12px 16px 11px 15px}
 /* sketch look: hand-drawn pill edge */
 #pill{border-radius:40px 34px 44px 30px / 34px 44px 30px 40px}
 </style>
@@ -274,6 +281,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <div id="pill" class="hide" role="status"></div>
 <svg id="skDefs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <filter id="sk24" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".16" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.1" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="sk24b" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".2" numOctaves="2" seed="11"/><feDisplacementMap in="SourceGraphic" scale="1.4" xChannelSelector="R" yChannelSelector="G"/></filter>
   <filter id="sk36" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".11" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.6" xChannelSelector="R" yChannelSelector="G"/></filter>
   <filter id="sk48" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".08" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.8" xChannelSelector="R" yChannelSelector="G"/></filter>
 </defs></svg>
@@ -332,7 +340,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101530';
+const VERSION = '202612101545';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -610,6 +618,12 @@ function sketchEl(el){
   el.dataset.sk = '1';
   const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('filter', `url(#${skId(w)})`);
   [...el.childNodes].forEach(n => { if(n.nodeName !== 'defs') g.appendChild(n) }); el.appendChild(g);
+  if(w > 28) return;
+  // pen-drawn look: thinner ink, plus a second faint pass of the lines slightly off, like a quick sketch
+  g.querySelectorAll('[stroke-width]').forEach(n => n.setAttribute('stroke-width', (+n.getAttribute('stroke-width') * .8).toFixed(2)));
+  const g2 = g.cloneNode(true); g2.setAttribute('filter', 'url(#sk24b)'); g2.setAttribute('opacity', '.5'); g2.setAttribute('transform', 'translate(.45 -.35)');
+  g2.querySelectorAll('*').forEach(n => { if(n.hasAttribute('stroke-width')) n.setAttribute('stroke-width', (+n.getAttribute('stroke-width') * .55).toFixed(2)); n.setAttribute('fill', 'none'); n.removeAttribute('id') });
+  el.appendChild(g2);
 }
 function sketchAll(root){ if(root.nodeType !== 1) return; if(root.tagName === 'svg') sketchEl(root); root.querySelectorAll?.('svg').forEach(sketchEl) }
 sketchAll(document.body);
