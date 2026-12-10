@@ -165,6 +165,11 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 #compBtn svg{width:34px;height:34px}
 .qb{border:2px solid #1f2430;border-radius:18px 14px 17px 13px / 14px 18px 13px 17px;background:#fffdf6}
 .nb{border:2px solid #1f2430;border-radius:16px 12px 15px 11px / 12px 16px 11px 15px}
+/* see-through bottom buttons: no white sheet behind them (the sheet comes back when recents are pulled up or while typing) */
+#top:not(.open):not(.typing){background:transparent;box-shadow:none;pointer-events:none}
+#top:not(.open):not(.typing) > *{pointer-events:auto}
+#top:not(.open):not(.typing) #pHandle span{box-shadow:0 0 0 2px rgba(255,255,255,.8)}
+#top:not(.open):not(.typing) .qb{background:rgba(255,253,246,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 /* sketch look: hand-drawn pill edge */
 #pill{border-radius:40px 34px 44px 30px / 34px 44px 30px 40px}
 </style>
@@ -343,7 +348,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101730';
+const VERSION = '202612101745';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
