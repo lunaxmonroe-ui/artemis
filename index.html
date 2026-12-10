@@ -340,7 +340,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101600';
+const VERSION = '202612101630';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1279,6 +1279,11 @@ map.on('click', async e => {
     const f = dh.sort((a, b) => px(a) - px(b))[0], c = f.geometry.coordinates, mapped = f.layer.id === 'd-ent', t = mapped ? String(f.properties.t || 'Entrance') : '';
     return lookAround({title: mapped ? (t === 'Entrance' ? 'Mapped door' : t) : 'Best guess', lat:c[1], lon:c[0], door:{lat:c[1], lon:c[0], kind: mapped ? 'mapped' : 'guess', t}});
   }
+  const lv = map.getLayer('l-limev') ? map.queryRenderedFeatures(e.point, {layers:['l-limev']})[0] : null;
+  if(lv){ const pr = lv.properties, c = lv.geometry.coordinates, at = {lat:c[1], lon:c[0]};
+    const kind = pr.form === 'scooter' ? 'Lime scooter' : 'Lime e-bike', km = pr.km != null && pr.km !== '' ? ` · about ${(+pr.km * 0.621).toFixed(1)} mi of range` : '';
+    let seen = null; for(const x of limeLog){ const p2 = {lat:x.bay_lat ?? x.lat, lon:x.bay_lon ?? x.lon}; if(dist(at, p2) < 80){ const t = Date.parse(x.seen_at); if(!seen || t > seen) seen = t } }
+    return showPlace({title:kind, sub:`Live from Lime${km}${seen ? ` · you last logged fresh Limes here ${ago(seen)}` : ''}`, lat:at.lat, lon:at.lon, pc:'', num:''}, false) }
   const hit = map.queryRenderedFeatures(e.point, {layers:['m-fav','m-note','d-moto','l-food','l-dock','l-bay'].filter(l => map.getLayer(l))})[0];
   if(hit && hit.layer.id === 'l-food'){ const pr = hit.properties; return showPlace({title:pr.name, sub:[pr.type, [pr.num, pr.street].filter(Boolean).join(' '), pr.pc].filter(Boolean).join(' · '), lat:+pr.lat, lon:+pr.lon, pc:pr.pc||'', num:pr.num||'', street:pr.street||'', food:true}, false) }
   if(hit && hit.layer.id === 'l-dock'){ const pr = hit.properties, c = hit.geometry.coordinates; return showPlace({title:pr.name, sub:'Santander · ' + pr.lbl + ' (live)', lat:c[1], lon:c[0], pc:'', num:''}, false) }
@@ -2274,6 +2279,8 @@ Object.assign(ICONS, {
   'i-twoway': `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28" viewBox="0 0 40 28"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9h26M26 4l6 5-6 5M34 19H8M14 14l-6 5 6 5" stroke="#fff" stroke-width="6.5"/><path d="M6 9h26M26 4l6 5-6 5M34 19H8M14 14l-6 5 6 5" stroke="#14B85A" stroke-width="3"/></g></svg>`,
   'i-santander': badge('#ec0000', BIKE),
   'i-lime': badge('#2fbf3a', TXT('L', 16)),
+  'i-lime-bike': badge('#2fbf3a', BIKE),
+  'i-lime-scoot': badge('#2fbf3a', '<path d="M5 18.5a2.3 2.3 0 1 0 .1 0M18.5 18.5a2.3 2.3 0 1 0 .1 0M5 18.5h13.5M15.5 18.5 13 4.5h-3"/>'),
   'i-forest': badge('#0f766e', TXT('F', 16)),
   'i-f-burger': fbadge('<path d="M4 11a8 6 0 0 1 16 0zM4 14.5h16M5 17.5h14v.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18z"/>'),
   'i-f-pizza': fbadge('<path d="M3.5 6q8.5-4 17 0L12 21z"/><circle cx="10" cy="9.5" r="1.3" fill="#fff" stroke="none"/><circle cx="14" cy="10.5" r="1.3" fill="#fff" stroke="none"/><circle cx="12" cy="14" r="1.3" fill="#fff" stroke="none"/>'),
@@ -2313,7 +2320,7 @@ function isDark(){ // rough London sunrise/sunset by month (clock time)
 const LGROUPS = {
   roads:['l-bus','l-contra','l-oneway','l-oneway-r','l-cross'],
   food:['l-food','l-food-l'],
-  hire:['l-dock','l-dock-l','l-bay','l-bay-l'],
+  hire:['l-dock','l-dock-l','l-bay','l-bay-l','l-limev'],
   surface:['l-rough','l-cobble','l-unlit']
 };
 let poiFilter = null, bikeFilter = null;
@@ -2356,6 +2363,9 @@ function initLayers(){
   add({id:'l-bay-l', type:'symbol', source:'detail', minzoom:16, filter:['all',['==',['get','k'],'hire'],['!',['in','santander',['coalesce',['get','net'],'']]]],
     layout:{'text-field':['case',['in','lime',['coalesce',['get','net'],'']],'Lime bay',['in','forest',['coalesce',['get','net'],'']],'Forest bay','Bike hire'],'text-font':FB,'text-size':11.5,'text-offset':[0,1.4],'text-anchor':'top','text-optional':true},
     paint:{'text-color':['case',['in','lime',['coalesce',['get','net'],'']],'#1f8a29',['in','forest',['coalesce',['get','net'],'']],'#0f766e','#1e3a8a'],...halo}});
+  map.addSource('limev', {type:'geojson', data:EMPTY, attribution:'Lime bikes © Lime'});
+  add({id:'l-limev', type:'symbol', source:'limev', minzoom:15,
+    layout:{'icon-image':['case',['==',['get','form'],'scooter'],'i-lime-scoot','i-lime-bike'],'icon-size':['interpolate',['linear'],['zoom'],15,0.5,17,0.7,19,0.95],'icon-allow-overlap':['step',['zoom'],false,16.5,true]}});
   add({id:'l-dock', type:'symbol', source:'docks', minzoom:13,
     layout:{'icon-image':'i-santander','icon-size':['interpolate',['linear'],['zoom'],13,0.4,16,0.6,19,0.9],'icon-allow-overlap':['step',['zoom'],false,15.5,true]},
     paint:{'icon-opacity':['case',['>',['get','nb'],0],1,0.45]}});
@@ -2398,6 +2408,7 @@ function applyLayers(){
   try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark() ? 0.75 : 0.35) }catch(e){}
   applySat();
   if(L.hire) startDocks(); else stopDocks();
+  limeV.check();
   loadLayers();
 }
 setInterval(() => { try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark() ? 0.75 : 0.35) }catch(e){} }, 300000);
@@ -2471,6 +2482,30 @@ async function fetchDocks(){
 function startDocks(){ if(docksT) return; fetchDocks(); docksT = setInterval(fetchDocks, 60000) }
 function stopDocks(){ clearInterval(docksT); docksT = null; map.getSource('docks')?.setData(EMPTY) }
 document.addEventListener('visibilitychange', () => { if(docksT && document.visibilityState === 'visible' && Date.now() - docksAt > 50000) fetchDocks() });
+
+/* LIVE LIME BIKES: from Lime's public London feed (through Artemis's own Supabase relay).
+   Only runs with Hire bikes on in Layers and the map zoomed in; refreshes every minute while showing. */
+const limeV = { t:null, at:0, box:null, busy:false,
+  on(){ return L.hire && map.getZoom() >= 15 && document.visibilityState === 'visible' },
+  check(){ if(this.on()){ if(!this.t){ this.t = setInterval(() => this.fetch(), 60000) } const b = map.getBounds(); if(!this.box || !this.inside(b) || Date.now() - this.at > 60000) this.fetch() }
+    else { clearInterval(this.t); this.t = null; if(!L.hire) map.getSource('limev')?.setData(EMPTY) } },
+  inside(b){ const x = this.box; return b.getWest() >= x[0] && b.getSouth() >= x[1] && b.getEast() <= x[2] && b.getNorth() <= x[3] },
+  async fetch(){
+    if(this.busy || !this.on()) return; this.busy = true;
+    try{ const b = map.getBounds(), padX = (b.getEast() - b.getWest()) * .5, padY = (b.getNorth() - b.getSouth()) * .5;
+      const box = [b.getWest() - padX, b.getSouth() - padY, b.getEast() + padX, b.getNorth() + padY];
+      if(box[2] - box[0] > 0.12) { const m = (box[0] + box[2]) / 2; box[0] = m - .06; box[2] = m + .06 }
+      if(box[3] - box[1] > 0.08) { const m = (box[1] + box[3]) / 2; box[1] = m - .04; box[3] = m + .04 }
+      const r = await fetch(`${SB_URL}/functions/v1/lime-bikes?bbox=${box.map(v => v.toFixed(4)).join(',')}`, {headers:{apikey:SB_KEY}});
+      const d = await r.json(); if(!r.ok || !Array.isArray(d.bikes)) throw new Error(d.error || r.status);
+      this.box = box; this.at = Date.now();
+      map.getSource('limev')?.setData({type:'FeatureCollection', features:d.bikes.map(x => ({type:'Feature', geometry:{type:'Point', coordinates:[x.lon, x.lat]}, properties:{form:x.form, km:x.km ?? ''}}))});
+    }catch(e){ if(!this.warned){ this.warned = true; toast("Live Lime bikes aren't available right now", 3000) } }
+    finally{ this.busy = false }
+  }
+};
+map.on('moveend', () => { try{ limeV.check() }catch(e){} });
+document.addEventListener('visibilitychange', () => { try{ limeV.check() }catch(e){} });
 
 /* nearest hire bike: walking directions to the closest Santander dock with bikes, or Lime / Forest bay */
 async function nearestBike(){
