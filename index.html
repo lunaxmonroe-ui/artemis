@@ -325,7 +325,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612100445';
+const VERSION = '202612100900';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -380,6 +380,63 @@ async function overpassNet(q, waitMs){
       try{ rlog('error', new URL(OVERPASS[i]).host + ' (' + (code === '429' ? 'too many requests' : e && e.name === 'AbortError' ? 'timed out' : 'busy') + ')') }catch(x){} }
   }
   throw lastErr;
+}
+/* ---------- zone pack: all map details for your zone + commute, built weekly by GitHub into pack/ on your own site.
+   Inside the pack area nothing waits on the busy public servers; outside it, Artemis asks them live as before ---------- */
+const PACK = {idx:null, idxAt:0, cells:new Map()};
+async function packIndex(){
+  if(PACK.idx && Date.now() - PACK.idxAt < 6 * 3600000) return PACK.idx;
+  if(PACK.idx === false && Date.now() - PACK.idxAt < 60000) return null;
+  try{ const r = await fetch('pack/index.json?t=' + Math.floor(Date.now() / 3600000), {cache:'no-cache'}); if(!r.ok) throw 0;
+    const j = await r.json(); j.set = new Set(j.cells); PACK.idx = j; PACK.idxAt = Date.now(); return j }
+  catch(e){ if(!PACK.idx){ PACK.idx = false; PACK.idxAt = Date.now() } return PACK.idx || null }
+}
+function packCell(id, idx){
+  if(PACK.cells.has(id)) return PACK.cells.get(id);
+  const k = 'pack:' + id + ':' + idx.built;
+  const pr = (async () => {
+    const hit = await OVC.get(k).catch(() => null); if(hit) return hit;
+    const r = await fetch(`pack/c_${id}.json?v=${encodeURIComponent(idx.built)}`); if(!r.ok) throw new Error(r.status);
+    const d = await r.json(); OVC.put(k, d); return d;
+  })();
+  pr.catch(() => PACK.cells.delete(id)); PACK.cells.set(id, pr);
+  if(PACK.cells.size > 30) PACK.cells.delete(PACK.cells.keys().next().value);
+  return pr;
+}
+/* elements for some loaders ('detail', 'hire', 'roads', 'food', 'surface', 'main', 'lanes') inside a box [w, s, e, n],
+   in the same shape the public servers send; null when the box isn't fully inside the pack */
+async function packGet(kinds, box){
+  kinds = [].concat(kinds); const [w, s, e, n] = box;
+  const idx = await packIndex(); if(!idx) return null; const mc = idx.mc || 0.02, ids = [];
+  for(let x = Math.floor(w / mc); x <= Math.floor(e / mc); x++) for(let y = Math.floor(s / mc); y <= Math.floor(n / mc); y++){ const id = x + '_' + y; if(!idx.set.has(id)) return null; ids.push(id) }
+  if(ids.length > 16) return null;
+  let cells; try{ cells = await Promise.all(ids.map(id => packCell(id, idx))) }catch(err){ return null }
+  const inBox = (la, lo) => la >= s && la <= n && lo >= w && lo <= e, want = g => g.some(k => kinds.includes(k));
+  const out = [], seen = new Set();
+  for(const c of cells){
+    for(const el of c.p){ if(!want(el.g) || !inBox(el.lat, el.lon)) continue; const id = el.type + el.id; if(seen.has(id)) continue; seen.add(id);
+      out.push(el.type === 'node' ? {type:'node', id:el.id, lat:el.lat, lon:el.lon, tags:el.tags} : {type:el.type, id:el.id, center:{lat:el.lat, lon:el.lon}, tags:el.tags}) }
+    for(const el of c.l){ if(!want(el.g)) continue; const id = 'w' + el.id; if(seen.has(id)) continue;
+      let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180; for(const [la, lo] of el.geo){ if(la < la0) la0 = la; if(la > la1) la1 = la; if(lo < lo0) lo0 = lo; if(lo > lo1) lo1 = lo }
+      if(la1 < s || la0 > n || lo1 < w || lo0 > e) continue; seen.add(id);
+      out.push({type:'way', id:el.id, tags:el.tags, geometry:el.geo.map(([lat, lon]) => ({lat, lon}))}) }
+    if(kinds.includes('lanes')) for(const rl of c.r || []) out.push({type:'relation', id:rl.id, tags:rl.tags, members:rl.m.map(g => ({type:'way', geometry:g.map(([lat, lon]) => ({lat, lon}))}))});
+  }
+  return {elements:out, pack:true};
+}
+/* the pack when it covers the box, otherwise the live servers */
+async function packOr(kinds, box, q, waitMs){ const d = await packGet(kinds, box).catch(() => null); return d || overpass(q, waitMs) }
+const boxAround = (p, m) => { const dy = m / 110540, dx = m / (Math.cos(p.lat * Math.PI / 180) * 111320); return [p.lon - dx, p.lat - dy, p.lon + dx, p.lat + dy] };
+/* restaurant and shop names in the pack cells around you (no server needed) */
+async function packNames(rx, c){
+  const idx = await packIndex(); if(!idx) return []; const mc = idx.mc || 0.02, re = new RegExp(rx, 'i'), out = [];
+  const cx = Math.floor(c.lon / mc), cy = Math.floor(c.lat / mc), ids = [];
+  for(let x = cx - 2; x <= cx + 2; x++) for(let y = cy - 2; y <= cy + 2; y++) if(idx.set.has(x + '_' + y)) ids.push(x + '_' + y);
+  const cells = await Promise.all(ids.map(id => packCell(id, idx).catch(() => null)));
+  const seen = new Set();
+  for(const cl of cells) if(cl) for(const el of cl.p){ const t = el.tags; if(!(t.amenity || t.shop) || !(re.test(t.name || '') || re.test(t.brand || ''))) continue;
+    const id = el.type + el.id; if(seen.has(id)) continue; seen.add(id); out.push({type:el.type, id:el.id, lat:el.lat, lon:el.lon, tags:t}) }
+  return out;
 }
 /* the area to load map details for: the view plus a margin, but never more than ~1.4 km across
    (a tilted map's view reaches to the horizon, which made the requests far too big for the servers) */
@@ -648,7 +705,7 @@ nwr["amenity"="bicycle_rental"](${bb});
 );out center tags;`;
   detailBusy = true;
   try{
-    const d = await overpass(q, 20000);
+    const d = await packOr('detail', box, q, 20000);
     for(const el of d.elements || []){
       const t = el.tags || {}; const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) continue;
       let k, label = '';
@@ -2120,7 +2177,7 @@ async function openNearby(retry){
   renderNearby(at, {at, items:local, partial:true, loading:true});
   const q = `[out:json][timeout:20];(nwr["amenity"="motorcycle_parking"](around:2000,${at.lat},${at.lon});nwr["amenity"="bicycle_rental"](around:2000,${at.lat},${at.lon}););out center tags;`;
   try{
-    const d = await overpass(q, 15000);
+    const d = await packOr('hire', boxAround(at, 2000), q, 15000);
     const items = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
       const moto = t.amenity === 'motorcycle_parking';
       return {kind: moto ? 'moto' : 'hire', lat, lon, d: dist(at, {lat, lon}),
@@ -2309,7 +2366,7 @@ async function loadLayers(){
   const q = `[out:json][timeout:25];${pts.length ? '(' + pts.join('') + ');out center tags;' : ''}${lines.length ? '(' + lines.join('') + ');out geom;' : ''}`;
   lBusy = true;
   try{
-    const d = await overpass(q, 22000);
+    const d = await packOr(need.flatMap(g => g === 'roads' ? ['roads'] : [g]), box, q, 22000);
     for(const el of d.elements || []){
       const t = el.tags || {}, id = el.type + el.id;
       if(el.geometry && el.type === 'way'){
@@ -2373,7 +2430,7 @@ async function nearestBike(){
     c.push({title: lime ? 'Lime bay' : 'Forest bay', sub: (name && !/^(lime|forest)$/i.test(name) ? name + ' · ' : '') + 'Bay only, check the app for bikes', lat, lon}) };
   for(const f of detailFeats.values()) if(f.properties.k === 'hire') addBay(f.properties.lat, f.properties.lon, f.properties.net || '', String(f.properties.t).split('|')[0]);
   if(!c.some(x => dist(me, x) < 600)){
-    try{ const d = await overpass(`[out:json][timeout:15];nwr["amenity"="bicycle_rental"](around:1500,${me.lat},${me.lon});out center tags;`, 12000);
+    try{ const d = await packOr('hire', boxAround(me, 1500), `[out:json][timeout:15];nwr["amenity"="bicycle_rental"](around:1500,${me.lat},${me.lon});out center tags;`, 12000);
       for(const el of d.elements || []){ const t = el.tags || {}; addBay(el.lat ?? el.center?.lat, el.lon ?? el.center?.lon, String(t.network || t.operator || t.brand || t.name || '').toLowerCase(), t.name) } }catch(e){}
   }
   c.forEach(x => x.d = dist(me, x)); c.sort((a, b) => a.d - b.d);
@@ -2425,7 +2482,7 @@ async function prepLanes(){
   if(!els){
     const L = '^(lane|opposite_lane|track|opposite_track|share_busway|opposite_share_busway)$';
     const q = `[out:json][timeout:20];(way["highway"="cycleway"](${bb});way["bicycle"="designated"]["highway"~"^(path|footway)$"](${bb});way["cycleway"~"${L}"](${bb});way["cycleway:left"~"${L}"](${bb});way["cycleway:right"~"${L}"](${bb});way["cycleway:both"~"${L}"](${bb});way["busway"~"lane"](${bb});way["busway:left"~"lane"](${bb});way["busway:right"~"lane"](${bb});way["busway:both"~"lane"](${bb});way["lanes:bus"](${bb});way["bus:lanes"~"designated"](${bb}););out geom;relation["route"="bicycle"]["ref"~"^(CS|C|Q) ?[0-9]+"](${bb});out geom(${bb});`;
-    els = (await overpass(q, 20000)).elements || []; laneCache.set(key, els);
+    els = (await packOr('lanes', [w - 0.002, s - 0.0015, e + 0.002, n + 0.0015], q, 20000)).elements || []; laneCache.set(key, els);
   }
   if(nav !== n0) return;
   const o = nav.o, kx = Math.cos(o.lat*Math.PI/180)*111320, ky = 110540, XY = g => [(g.lon-o.lon)*kx, (g.lat-o.lat)*ky];
@@ -2815,7 +2872,8 @@ async function mainSegs(coords){
   if(miss.length){
     const pad = 0.002, boxes = miss.map(k => { const [x, y] = k.split(':').map(Number); return [y*MC - pad, x*MC - pad, (y+1)*MC + pad, (x+1)*MC + pad] });
     const q = `[out:json][timeout:25];(${boxes.map(b => `way["highway"~"^(trunk|primary|secondary)(_link)?$"](${b.map(v => v.toFixed(4)).join(',')});`).join('')});out geom;`;
-    const d = await overpass(q, 15000);
+    const ub = [Math.min(...boxes.map(b => b[1])), Math.min(...boxes.map(b => b[0])), Math.max(...boxes.map(b => b[3])), Math.max(...boxes.map(b => b[2]))];
+    const d = await packOr('main', ub, q, 15000);
     const ways = (d.elements || []).filter(x => x.geometry).map(x => x.geometry.map(g => [+g.lon.toFixed(5), +g.lat.toFixed(5)]));
     const now = Date.now();
     miss.forEach((k, i) => { const b = boxes[i]; mainStore[k] = {t:now, w:ways.filter(l => { let a0 = 90, a1 = -90, o0 = 180, o1 = -180; for(const [lo, la] of l){ if(la < a0) a0 = la; if(la > a1) a1 = la; if(lo < o0) o0 = lo; if(lo > o1) o1 = lo } return a0 <= b[2] && a1 >= b[0] && o0 <= b[3] && o1 >= b[1] })} });
@@ -3506,7 +3564,7 @@ async function limeHere(){
   if(!me) return toast("Can't find your location yet. Try again outside.");
   const p = {lat:me.lat, lon:me.lon};
   let bay = limeBayNear(p, 60);
-  if(!bay){ try{ const d = await overpass(`[out:json][timeout:10];nwr["amenity"="bicycle_rental"](around:80,${p.lat},${p.lon});out center tags;`, 8000);
+  if(!bay){ try{ const d = await packOr('hire', boxAround(p, 80), `[out:json][timeout:10];nwr["amenity"="bicycle_rental"](around:80,${p.lat},${p.lon});out center tags;`, 8000);
     for(const el of d.elements || []){ const t = el.tags || {}, net = String(t.network || t.operator || t.brand || t.name || '').toLowerCase(); if(!/lime/.test(net)) continue;
       const b = {lat:el.lat ?? el.center?.lat, lon:el.lon ?? el.center?.lon, name: t.name && !/^lime$/i.test(t.name) ? t.name : ''}; if(b.lat == null) continue;
       if(!bay || dist(p, b) < dist(p, bay)) bay = b } }catch(e){} }
@@ -3776,7 +3834,8 @@ async function nameSearch(v){
   const out = [...dlLearnedPickups(q)];
   const rx = q.replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\$&');
   const bb = `${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon}`;
-  try{ const d = await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb}););out center tags 15;`, 12000);
+  const c0 = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}, local = await packNames(rx, c0).catch(() => []);
+  try{ const d = local.length ? {elements:local} : await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb}););out center tags 15;`, 12000);
     const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
     const L = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
       const street = t['addr:street'] || '', num = t['addr:housenumber'] || '';
