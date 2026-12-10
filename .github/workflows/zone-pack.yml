@@ -16,6 +16,7 @@ jobs:
         with:
           node-version: 20
       - run: node tools/build-pack.mjs
+      - run: node tools/names.mjs
       - name: Save the pack
         run: |
           git config user.name "Artemis zone pack"

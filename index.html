@@ -325,7 +325,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612100900';
+const VERSION = '202612101500';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -820,6 +820,10 @@ async function suggest(v){
   try{ if(!/\d/.test(v) && v.length >= 4){ const nm = await Promise.race([nameSearch(v), new Promise(r => setTimeout(() => r(null), 7000))]) || dlLearnedPickups(v);
     if(nm.length){ const key = x => (x.title + x.lat.toFixed(3)).toLowerCase(); const seen = new Set(nm.map(key)); list = [...nm, ...list.filter(x => !seen.has(key(x)))] } } }catch(e){}
   try{ const mb = await mapbox(v); if(mb.length){ const key = x => (x.title + x.pc).toLowerCase().replace(/\W/g, ''); const seen = new Set(mb.map(key)); list = [...mb, ...list.filter(x => !seen.has(key(x)))] } }catch(e){}
+  { // restaurant/shop name matches first (nearest first), then everything else nearest first
+    const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}, dd = x => x.d ?? dist(c, {lat:x.lat, lon:x.lon});
+    const named = list.filter(x => x.food || x.learned), rest = list.filter(x => !(x.food || x.learned));
+    list = [...named, ...rest.sort((a, b) => dd(a) - dd(b))] }
   if(seq !== sugSeq) return;
   const all = [...mine, ...list];
   const box = $('sug');
@@ -3374,9 +3378,9 @@ function dlNearbyFood(p, r, n){
 }
 /* your past pickups, for search: "pasta" finds the Pasta Evangelists you collected from */
 function dlLearnedPickups(v){
-  const q = String(v || '').toLowerCase().trim(); if(q.length < 3) return [];
+  const q = nameKey(v); if(q.length < 3) return [];
   const seen = new Set(), out = [];
-  for(const x of dlLog){ if(!x.restaurant || x.pickup_door_lat == null || !x.restaurant.toLowerCase().includes(q)) continue;
+  for(const x of dlLog){ if(!x.restaurant || x.pickup_door_lat == null || !nameKey(x.restaurant).includes(q)) continue;
     const k = x.restaurant.toLowerCase() + Math.round(x.pickup_door_lat * 1000) + Math.round(x.pickup_door_lon * 1000); if(seen.has(k)) continue; seen.add(k);
     out.push({title:x.restaurant, sub:'Your pickup · door saved', lat:x.pickup_door_lat, lon:x.pickup_door_lon, pc:'', num:'', food:true, pickup:x.restaurant}) }
   return out.slice(0, 3);
@@ -3828,20 +3832,40 @@ setInterval(() => { try{ mrTick() }catch(e){} }, 1000);
    SEARCH BY NAME: restaurants and shops ("pasta evangelist"), your past pickups first
    ===================================================================== */
 const nameCache = new Map();
+/* apostrophes and punctuation don't matter: "McDonald’s", "mcdonalds" and "McDonald's" all match */
+const nameKey = v => String(v || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
+let NAMES = null;
+async function packNameList(){
+  if(NAMES) return NAMES;
+  const idx = await packIndex(); if(!idx) return null;
+  const k = 'pack:names:' + idx.built;
+  NAMES = (async () => { let d = await OVC.get(k).catch(() => null);
+    if(!d){ const r = await fetch('pack/names.json?v=' + encodeURIComponent(idx.built)); if(!r.ok) throw new Error(r.status); d = await r.json(); OVC.put(k, d) }
+    return d.map(x => ({x, k:nameKey(x[0]), kb:nameKey(x[1])})) })();
+  NAMES.catch(() => { NAMES = null });
+  return NAMES;
+}
 async function nameSearch(v){
-  const q = String(v || '').trim(); if(q.length < 4 || /\d/.test(q)) return [];
-  const key = q.toLowerCase(); if(nameCache.has(key)) return nameCache.get(key);
-  const out = [...dlLearnedPickups(q)];
-  const rx = q.replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\$&');
-  const bb = `${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon}`;
-  const c0 = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}, local = await packNames(rx, c0).catch(() => []);
-  try{ const d = local.length ? {elements:local} : await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb}););out center tags 15;`, 12000);
-    const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
-    const L = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
-      const street = t['addr:street'] || '', num = t['addr:housenumber'] || '';
-      return {title:t.name || t.brand, sub:[num && street ? num + ' ' + street : street, t['addr:postcode'] || '', '~' + fmtDist(dist(c, {lat, lon}))].filter(Boolean).join(', '), lat, lon, pc:t['addr:postcode'] || '', num:'', street, food:true, pickup:t.name || t.brand, d:dist(c, {lat, lon})} }).filter(Boolean).sort((a, b) => a.d - b.d);
-    out.push(...L.slice(0, 6)) }catch(e){}
-  nameCache.set(key, out); return out;
+  const q = String(v || '').trim(); if(q.length < 3 || /\d/.test(q)) return [];
+  const key = nameKey(q); if(key.length < 3) return [];
+  if(nameCache.has(key)) return nameCache.get(key);
+  const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
+  const out = [...dlLearnedPickups(q)], have = new Set(out.map(x => nameKey(x.title) + x.lat.toFixed(3)));
+  const row = (name, lat, lon, num, street, pc) => { const d = dist(c, {lat, lon});
+    return {title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d)].filter(Boolean).join(', '), lat, lon, pc, num:'', street, food:true, pickup:name, d} };
+  let L = [];
+  const list = await (packNameList() || Promise.resolve(null)).catch(() => null);
+  if(list) L = list.filter(n => n.k.includes(key) || (n.kb && n.kb.includes(key))).map(n => row(n.x[0], n.x[2], n.x[3], n.x[4], n.x[5], n.x[6]));
+  if(!L.length){ // nothing in your zone: ask the live servers across London
+    const rx = q.replace(/[’‘`']/g, '').replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\$&').split('').join("['’]?");
+    const bb = `${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon}`;
+    try{ const d = await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb}););out center tags 15;`, 12000);
+      L = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
+        return row(t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '') }).filter(Boolean) }catch(e){}
+  }
+  L.sort((a, b) => a.d - b.d);
+  for(const x of L){ const k = nameKey(x.title) + x.lat.toFixed(3); if(have.has(k)) continue; have.add(k); out.push(x); if(out.length >= 8) break }
+  if(out.length) nameCache.set(key, out); return out;
 }
 
 /* start: find the rider straight away if permission was given before */
