@@ -17,6 +17,7 @@ jobs:
           node-version: 20
       - run: node tools/build-pack.mjs
       - run: node tools/names.mjs
+      - run: node tools/greenways.mjs || echo 'greenways failed, keeping last week'
       - name: Save the pack
         run: |
           git config user.name "Artemis zone pack"

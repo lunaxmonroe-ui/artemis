@@ -117,6 +117,7 @@ body:has(#navTop:not(.hide)) #tl{top:calc(var(--st) + 118px)}
 .rc svg{width:26px;height:26px;flex:none}.rc div{min-width:0}.rc b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rc small{display:block;color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top.typing{top:calc(var(--st) + 8px);bottom:auto;left:8px;right:8px;border-radius:22px;padding:10px 12px;box-shadow:0 8px 28px rgba(31,36,48,.22)}
 #top.typing #pHandle,#top.typing .qrow,#top.typing #recent{display:none}
+#top:not(.typing) .bar{display:none}
 body:has(#card:not(.hide)) #top,body:has(#routeSheet:not(.hide)) #top,body:has(#shapeCard:not(.hide)) #top{display:none}
 .sheet,.mbox{border-radius:26px 26px 0 0}
 .btn{border-radius:16px;font-weight:800;background:var(--soft)}
@@ -181,10 +182,11 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
   <button id="pHandle" aria-label="Show recent places"><span></span></button>
   <div class="bar">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="#6b7570" stroke-width="2.4"/><path d="m15 15 5 5" stroke="#6b7570" stroke-width="2.6" stroke-linecap="round"/></svg>
-    <input id="q" type="search" placeholder="Where to?" autocomplete="off" enterkeyhint="search">
+    <input id="q" type="search" placeholder="Search a place, address or restaurant" autocomplete="off" enterkeyhint="search">
     <input type="file" id="scanFile" accept="image/*" class="hide">
   </div>
   <div id="sug" class="hide"></div>
+  <button id="searchOpen" class="hide" aria-label="Search"></button>
   <div class="qrow">
     <button class="qb" id="qkHome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11v9h14v-9" fill="#ffe3c4" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M2.5 12 12 3.5l9.5 8.5" fill="#ff6b4a" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M10 20v-5.5h4V20" fill="#c26a2e" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg>Home</button>
     <button class="qb" id="qkWork"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7.5" width="18" height="12.5" rx="2.5" fill="#e0893a" stroke="#1f2430" stroke-width="1.8"/><path d="M9 7.5V5.5h6v2" fill="none" stroke="#1f2430" stroke-width="1.8"/><path d="M3 12.5h18" stroke="#1f2430" stroke-width="1.5"/><rect x="10.3" y="11" width="3.4" height="3.2" rx="1" fill="#ffd23f" stroke="#1f2430" stroke-width="1.5"/></svg>Work</button>
@@ -341,7 +343,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101700';
+const VERSION = '202612101730';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -676,6 +678,26 @@ function restyle(src, F, FB){
     if(sl === 'poi' && l.type === 'symbol') lay(id, 'visibility', 'none'); // replaced by our own, cleaner POI layers
   }
   const under = firstBuilding || firstRoad;
+  // green spaces, bold: parks, grass, woods, pitches, nature reserves, wetland banks (not cemeteries or allotments, often locked)
+  try{
+    const GREEN = '#9bd68a', EDGE = '#5fb64c';
+    map.addLayer({id:'g-cover', type:'fill', source:src, 'source-layer':'landcover', filter:['all',['match',['get','class'],['grass','wood','wetland'],true,false],['!',['match',['get','subclass'],['allotments','cemetery','grave_yard'],true,false]]],
+      paint:{'fill-color':GREEN,'fill-opacity':0.75,'fill-outline-color':EDGE}}, under);
+    map.addLayer({id:'g-use', type:'fill', source:src, 'source-layer':'landuse', filter:['match',['get','class'],['pitch','playground','park','recreation_ground','village_green','garden'],true,false],
+      paint:{'fill-color':GREEN,'fill-opacity':0.75,'fill-outline-color':EDGE}}, under);
+    map.addLayer({id:'g-park', type:'fill', source:src, 'source-layer':'park', filter:['!',['match',['get','class'],['cemetery','grave_yard','allotments'],true,false]],
+      paint:{'fill-color':GREEN,'fill-opacity':0.8,'fill-outline-color':EDGE}}, under);
+  }catch(e){}
+  // traffic-free routes (towpaths, Parkland Walk, park paths you can cycle), bold and visible from zoomed out
+  try{
+    map.addSource('greenways', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+    const firstLabel = layers.find(l => l.type === 'symbol')?.id;
+    map.addLayer({id:'gw-case', type:'line', source:'greenways', layout:{'line-cap':'round','line-join':'round'},
+      paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],10,2.6,13,4.5,16,7.5,19,11]}}, firstLabel);
+    map.addLayer({id:'gw-line', type:'line', source:'greenways', layout:{'line-cap':'round','line-join':'round'},
+      paint:{'line-color':['match',['get','k'],'tow','#0f9d8a','#139447'],'line-width':['interpolate',['linear'],['zoom'],10,1.4,13,2.6,16,4.5,19,7]}}, firstLabel);
+    fetch('pack/greenways.json?w=' + Math.floor(Date.now() / 6048e5)).then(r => r.ok ? r.json() : null).then(d => { if(d && d.features) map.getSource('greenways')?.setData(d) }).catch(() => {});
+  }catch(e){}
   // hill shading (medium)
   map.addSource('dem', {type:'raster-dem', tiles:[DEM], encoding:'terrarium', tileSize:256, maxzoom:15});
   map.addLayer({id:'hills', type:'hillshade', source:'dem',
@@ -3312,7 +3334,7 @@ Object.keys(DRAWN).forEach(k => { if(k !== 'comp' && k !== 'hole') ICO[k] = DRAW
   const old = document.getElementById(id)?.querySelector('svg'); if(old) old.outerHTML = DRAWN[k] });
 { const sv = document.querySelector('#top .bar > svg'); if(sv) sv.outerHTML = DRAWN.search }
 const PILL_IC = {own:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#4cc3ff" stroke="#1f2430" stroke-width="1.8"/><path d="M7 15.5 16.5 7l-2.2 10-2.6-4.1z" fill="#ff8a1f" stroke="#1f2430" stroke-width="1.6" stroke-linejoin="round"/></svg>', lane:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6" fill="#3ddc84" stroke="#1f2430" stroke-width="1.8"/><circle cx="7.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><circle cx="16.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><path d="M7.5 15 10 10h4.5l2 5M10 10l2 5H7.5" fill="none" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>', laneEnd:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6" fill="#fff" stroke="#1f2430" stroke-width="1.8"/><circle cx="7.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><circle cx="16.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><path d="M7.5 15 10 10h4.5l2 5M10 10l2 5H7.5" fill="none" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 20 20 4" stroke="#ff3b5c" stroke-width="2.6" stroke-linecap="round"/></svg>', cobble:'<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="7.5" cy="8" rx="4.5" ry="3.5" fill="#b9a58c" stroke="#1f2430" stroke-width="1.7"/><ellipse cx="16.5" cy="9" rx="4.5" ry="3.5" fill="#cbb89c" stroke="#1f2430" stroke-width="1.7"/><ellipse cx="11" cy="16" rx="5" ry="3.8" fill="#a8927a" stroke="#1f2430" stroke-width="1.7"/></svg>', rough:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19c2-5 4-5 6 0 2-6 5-6 7 0 2-4 4-4 7 0z" fill="#c98a4b" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7" cy="9" r="1.6" fill="#c98a4b" stroke="#1f2430" stroke-width="1.3"/><circle cx="15" cy="7" r="1.6" fill="#c98a4b" stroke="#1f2430" stroke-width="1.3"/></svg>', unlit:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3.5a8.5 8.5 0 1 0 5.5 14.6A7 7 0 0 1 15 3.5z" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><circle cx="19" cy="6" r="1" fill="#1f2430"/></svg>', warn:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2z" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v5" stroke="#1f2430" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.3" fill="#1f2430"/></svg>'};
-const TOOLS = [['offerBtn', ICO.coin, 'Offer checker'], ['shiftBtn', ICO.timer, 'Shift'], ['pinBtn', ICO.pin, 'Pin a spot'], ['nearBtn', ICO.bike, 'Bike bays'], ['d3Btn', ICO.cube, '3D view'], ['doorFab', ICO.door, 'Door view']];
+const TOOLS = [['searchOpen', ICO.search, 'Search'], ['offerBtn', ICO.coin, 'Offer checker'], ['shiftBtn', ICO.timer, 'Shift'], ['pinBtn', ICO.pin, 'Pin a spot'], ['nearBtn', ICO.bike, 'Bike bays'], ['d3Btn', ICO.cube, '3D view'], ['doorFab', ICO.door, 'Door view']];
 // bottom UI height, so buttons, toasts and alerts sit just above whatever is open at the bottom
 const BOT = ['top', 'navBot', 'card', 'routeSheet', 'drawBar', 'shapeCard'];
 function setPH(){ let h = 0; for(const id of BOT){ const el = $(id); if(el && el.getClientRects().length && !(id === 'top' && el.classList.contains('typing'))) h = Math.max(h, el.offsetHeight) } document.documentElement.style.setProperty('--ph', h + 'px') }
@@ -3325,6 +3347,7 @@ $('pHandle').onclick = () => { panel.classList.toggle('open'); drawRecent() };
   panel.addEventListener('touchstart', e => { y0 = e.target.closest('input,#sug,#recent') ? null : e.touches[0].clientY }, {passive:true});
   panel.addEventListener('touchend', e => { if(y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null;
     if(dy < -30){ panel.classList.add('open'); drawRecent() } else if(dy > 30) panel.classList.remove('open') }, {passive:true}); }
+$('searchOpen').onclick = () => { clearTimeout(panel.bt); panel.classList.remove('open'); panel.classList.add('typing'); setPH(); $('q').focus() };
 $('q').addEventListener('focus', () => { clearTimeout(panel.bt); panel.classList.remove('open'); panel.classList.add('typing'); setPH() });
 $('q').addEventListener('blur', () => { panel.bt = setTimeout(() => { panel.classList.remove('typing'); setPH() }, 300) });
 map.on('dragstart', () => panel.classList.remove('open'));
