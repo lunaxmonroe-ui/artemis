@@ -24,8 +24,8 @@ map_to_area->.parks;
   way(area.parks)["highway"="cycleway"];
   way(area.parks)["highway"~"${HW}"]["bicycle"~"${OK}"];
 )->.inpark;
-way["waterway"~"^(canal|river)$"](${bb})->.ww;
-way(around.ww:25)["highway"~"^(path|footway|cycleway|bridleway|track)$"]->.bank;
+way["waterway"~"^(canal|river)$"]["tunnel"!~"."]["layer"!~"^-"](${bb})->.ww;
+way(around.ww:25)["highway"~"^(path|footway|cycleway|bridleway|track)$"]["footway"!~"^(sidewalk|crossing)$"]["cycleway"!~"^(sidewalk|crossing)$"]["path"!~"^(sidewalk|crossing)$"]->.bank;
 (.named; .inpark; .bank; .ww;);
 out tags geom;`;
 
@@ -48,7 +48,7 @@ async function ask(){
 const d = await ask();
 const els = d.elements || [];
 // towpaths often aren't tagged as such: treat a path as a towpath if it runs right beside a canal or river
-const water = els.filter(e => e.tags && /^(canal|river)$/.test(e.tags.waterway || '') && e.geometry).map(e => e.geometry);
+const water = els.filter(e => e.tags && /^(canal|river)$/.test(e.tags.waterway || '') && !e.tags.tunnel && !/^-/.test(e.tags.layer || '') && e.geometry).map(e => e.geometry);
 const kx = Math.cos(51.56 * Math.PI / 180) * 111320, ky = 110540;
 const near = (pts, lines, m) => { let hit = 0;
   for(const p of pts){ let ok = false;
