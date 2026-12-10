@@ -156,6 +156,8 @@ body:has(#navTop:not(.hide)) #dlName{top:calc(var(--st) + 180px)}
 .fabs{bottom:calc(var(--ph,0px) + 50px)}
 #toolsL{bottom:calc(var(--ph,0px) + 50px)}
 body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
+/* sketch look: hand-drawn pill edge */
+#pill{border-radius:40px 34px 44px 30px / 34px 44px 30px 40px}
 </style>
 </head>
 <body>
@@ -270,6 +272,11 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
   </div>
 </div>
 <div id="pill" class="hide" role="status"></div>
+<svg id="skDefs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="sk24" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".16" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.1" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="sk36" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".11" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.6" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="sk48" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".08" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.8" xChannelSelector="R" yChannelSelector="G"/></filter>
+</defs></svg>
 
 <div class="sheet hide" id="drawBar">
   <div class="drow"><b id="dTitle">Draw a route</b><div class="chips" id="dModes"><button class="chip" data-m="bike">Bike</button><button class="chip" data-m="walk">Walk</button></div></div>
@@ -325,7 +332,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101515';
+const VERSION = '202612101530';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -567,9 +574,9 @@ map.on('load', async () => {
 });
 
 /* ---------- map icons (drawn here, no downloads) ---------- */
-function badge(bg, inner, shape='circle', ring='#fff'){
+function badge(bg, inner, shape='circle', ring='#1f2430'){
   const b = shape === 'square' ? `<rect x="4" y="4" width="40" height="40" rx="11" fill="${bg}" stroke="${ring}" stroke-width="3.5"/>` : `<circle cx="24" cy="24" r="20" fill="${bg}" stroke="${ring}" stroke-width="3.5"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><g filter="url(#s)">${b}</g><defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.2" flood-opacity=".35"/></filter></defs><g transform="translate(12 12)" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">${b}<g transform="translate(12 12)" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
 }
 const BIKE = '<circle cx="5.5" cy="16" r="3.6"/><circle cx="18.5" cy="16" r="3.6"/><path d="M5.5 16l4-8h6l3 8M9.5 8l3.5 8M15 5h2.5"/>';
 const TXT = (t, sz, col='#fff') => `<text x="12" y="${12 + sz*0.36}" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="${sz}" fill="${col}" stroke="none">${t}</text>`;
@@ -590,10 +597,27 @@ const ICONS = {
   'i-star': badge('#14B85A', '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="#fff"/>'),
   'i-note': badge('#e0b400', '<path d="M5 4h14v12l-4 4H5z"/><path d="M8 9h8M8 13h5"/>', 'square')
 };
+/* hand-drawn look: wobble the lines of an icon once, when it's made (no cost while riding) */
+function skId(vbW){ return vbW <= 28 ? 'sk24' : vbW <= 40 ? 'sk36' : 'sk48' }
+function sketchSvg(svg){
+  const m = svg.match(/viewBox="[\d.\-]+ [\d.\-]+ ([\d.]+)/), w = m ? +m[1] : 48, id = skId(w);
+  const f = document.getElementById(id)?.outerHTML || '';
+  return svg.replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)$/, (_, a, body, z) => `${a}<defs>${f}</defs><g filter="url(#${id})">${body}</g>${z}`);
+}
+function sketchEl(el){
+  if(!el || el.dataset?.sk || el.id === 'skDefs' || el.closest?.('#skDefs, .maplibregl-ctrl, #lkBox')) return;
+  const vb = el.viewBox?.baseVal, w = vb && vb.width ? vb.width : 0; if(!w || w > 64) return;
+  el.dataset.sk = '1';
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('filter', `url(#${skId(w)})`);
+  [...el.childNodes].forEach(n => { if(n.nodeName !== 'defs') g.appendChild(n) }); el.appendChild(g);
+}
+function sketchAll(root){ if(root.nodeType !== 1) return; if(root.tagName === 'svg') sketchEl(root); root.querySelectorAll?.('svg').forEach(sketchEl) }
+sketchAll(document.body);
+new MutationObserver(ms => { for(const m of ms) for(const n of m.addedNodes) sketchAll(n) }).observe(document.body, {childList:true, subtree:true});
 async function loadIcons(){
   await Promise.all(Object.entries(ICONS).map(([name, svg]) => new Promise(ok => {
     const img = new Image(); img.onload = () => { try{ if(!map.hasImage(name)) map.addImage(name, img, {pixelRatio:2}) }catch(e){} ok() }; img.onerror = () => ok();
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sketchSvg(svg));
   })));
 }
 
@@ -1370,7 +1394,7 @@ $('menuBtn').onclick = () => {
 let me = null, follow = false, headingUp = false, compass = null, meMarker = null;
 const meEl = document.createElement('div'); meEl.className = 'me';
 const MK_BIKE = '<svg viewBox="0 0 40 40" class="mk"><rect x="17" y="27" width="6" height="11" rx="3" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><rect x="17" y="2" width="6" height="11" rx="3" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><rect x="18.3" y="9" width="3.4" height="20" rx="1.5" fill="#ff8a1f" stroke="#1f2430" stroke-width="1.3"/><path d="M14 22 10.5 11.5M26 22l3.5-10.5" stroke="#1f2430" stroke-width="4" stroke-linecap="round"/><path d="M14 22 10.5 11.5M26 22l3.5-10.5" stroke="#ff8a1f" stroke-width="2" stroke-linecap="round"/><path d="M8.5 11.5h23" stroke="#1f2430" stroke-width="3" stroke-linecap="round"/><ellipse cx="20" cy="23" rx="7.5" ry="6" fill="#ff8a1f" stroke="#1f2430" stroke-width="2"/><circle cx="20" cy="18" r="5" fill="#3ddc84" stroke="#1f2430" stroke-width="2"/><path d="M20 13.2v9.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>', MK_WALK = '<svg viewBox="0 0 40 40" class="mk"><ellipse cx="14.5" cy="11" rx="3" ry="4.5" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><ellipse cx="25.5" cy="27" rx="3" ry="4.5" fill="#3a3f4a" stroke="#1f2430" stroke-width="1.5"/><ellipse cx="20" cy="21" rx="10" ry="6.5" fill="#ff8a1f" stroke="#1f2430" stroke-width="2"/><circle cx="20" cy="20" r="5.5" fill="#7a4a2a" stroke="#1f2430" stroke-width="2"/><path d="M20 6.5 24.5 12.5h-9z" fill="#ff8a1f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg>';
-meEl.innerHTML = '<span class="glow"></span><svg viewBox="0 0 34 34" class="arw"><path d="M17 3 L28 29 L17 23 L6 29 Z" fill="#ff7a00" stroke="#ff7a00" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+meEl.innerHTML = '<span class="glow"></span><svg viewBox="0 0 34 34" class="arw"><path d="M17 3 L28 29 L17 23 L6 29 Z" fill="#ff7a00" stroke="#1f2430" stroke-width="2.2" stroke-linejoin="round"/></svg>';
 function updateGlow(){ if(!me) return; const mpp = 156543.03392*Math.cos(me.lat*Math.PI/180)/Math.pow(2, map.getZoom()); const r = Math.max(34, Math.min(320, 2*(me.acc||10)/mpp)); meEl.style.setProperty('--r', r.toFixed(0)+'px');
   // within 150 m of the drop the circle turns from blue to green as the GPS gets accurate (25 m or worse = blue, 5 m or better = green)
   const to = dest && (dest.door || dest), near = to && dist(me, to) < 150;
