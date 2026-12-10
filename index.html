@@ -18,7 +18,7 @@
 :root{--g:#14B85A;--gd:#0b6b36;--ink:#16211b;--mut:#5d6b63;--bg:#fff;--line:#e3e8e5;--warn:#fff4cc;--warnb:#e0b400;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;color:var(--ink);background:#f3f5f4}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;color:var(--ink);background:#f3f5f4}
 #map{position:fixed;inset:0}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .top{position:fixed;left:10px;right:10px;top:calc(var(--st) + 10px);z-index:5}
@@ -156,6 +156,7 @@ body:has(#navTop:not(.hide)) #dlName{top:calc(var(--st) + 180px)}
 .fabs{bottom:calc(var(--ph,0px) + 50px)}
 #toolsL{bottom:calc(var(--ph,0px) + 50px)}
 body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
+#sug .sugMsg{padding:12px 14px;color:var(--mut,#6b7570);font-size:14px}
 /* sketch look: main buttons become paper discs with hand-drawn ink edges (no glow) */
 .fab{width:54px;height:54px;background:#fffdf6!important;border:2.5px solid #1f2430;border-radius:52% 48% 50% 46% / 47% 53% 46% 54%!important;box-shadow:2px 3px 0 rgba(31,36,48,.18)!important}
 .fab svg{width:32px;height:32px;filter:none!important}
@@ -340,7 +341,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101645';
+const VERSION = '202612101700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -484,6 +485,13 @@ const map = new maplibregl.Map({
   pixelRatio: Math.min(2, window.devicePixelRatio || 1), fadeDuration:150 // iPhones draw at 3x; 2x looks the same and is much lighter
 });
 map.touchPitch && map.touchPitch.disable();
+{ let styleTries = 0, tileWarned = 0, mapReady = false;
+  map.on('error', e => {
+    if(!mapReady && styleTries < 3 && !(e && e.sourceId)){ styleTries++; toast("Map didn't load, trying again…", 2500); setTimeout(() => { try{ map.setStyle('https://tiles.openfreemap.org/styles/positron') }catch(_){} }, 3000 * styleTries); return }
+    if(e && e.sourceId && Date.now() - tileWarned > 120000 && !navigator.onLine){ tileWarned = Date.now(); toast('No signal: some map detail may be missing', 3000) }
+  });
+  map.on('load', () => { mapReady = true });
+}
 
 map.on('load', async () => {
   await loadIcons();
@@ -880,7 +888,9 @@ async function suggest(v){
   jobs.push(flatMatch(v).then(r => { if(r){ fx = r; render() } }).catch(() => {}));
   jobs.push(mapbox(v).then(r => { if(r && r.length){ mb = r; render() } }).catch(() => {}));
   if(mine.length) render();
+  else { const box = $('sug'); box.innerHTML = '<div class="sugMsg">Searching…</div>'; box.classList.remove('hide') }
   await Promise.all(jobs);
+  if(seq === sugSeq && !mine.length && !ph.length && !fx && !nm.length && !mb.length){ const box = $('sug'); box.innerHTML = '<div class="sugMsg">No matches nearby. Try the postcode, or press Search to look further.</div>'; box.classList.remove('hide') }
 }
 
 // "31c Beacon Hill" / "31 C Beacon Hill": the database knows building 31, not flat C, so find 31 on that street
@@ -1076,6 +1086,8 @@ $('autoCancel').onclick = autoStop;
 let dest = null, destMarker = null;
 function findNote(p){ const k = noteKey(p.pc, p.num); return notes.find(n => (k && n.key === k) || dist(n, p) < 25) }
 function showPlace(p, fly){
+  if(!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon) || (Math.abs(+p.lat) < 0.01 && Math.abs(+p.lon) < 0.01)){ toast("Couldn't find a location for that"); return }
+  p.lat = +p.lat; p.lon = +p.lon;
   dest = p; $('q').value = '';
   $('cTitle').textContent = p.title; $('cSub').textContent = p.sub || '';
   const n = findNote(p);
@@ -1418,7 +1430,7 @@ map.on('zoom', updateGlow);
 function heading(){ return (me && me.speed > 2 && me.course != null) ? me.course : compass }
 function startGPS(){
   if(startGPS.on || !navigator.geolocation) return; startGPS.on = true;
-  navigator.geolocation.watchPosition(p => {
+  startGPS.id = navigator.geolocation.watchPosition(p => {
     const c = p.coords, now = Date.now();
     // ignore a wild reading (bad accuracy, or an impossible jump) unless nothing better has arrived for a while
     if(me && now - (me.t || 0) < 8000){
@@ -1433,7 +1445,7 @@ function startGPS(){
     if(!meMarker){ meMarker = new maplibregl.Marker({element:meEl, rotationAlignment:'map'}).setLngLat([me.lon, me.lat]).addTo(map); disp = {lat:me.lat, lon:me.lon} }
     onFix(); updateGlow(); paintSpeed();
     if(nav) navTick();
-  }, err => { toast(err.code === 1 ? 'Allow location for Safari in Settings › Privacy › Location Services' : 'Waiting for GPS…') },
+  }, err => { if(err.code === 1){ try{ navigator.geolocation.clearWatch(startGPS.id) }catch(e){} startGPS.on = false } toast(err.code === 1 ? 'Allow location for Safari in Settings › Privacy › Location Services' : 'Waiting for GPS…') },
   {enableHighAccuracy:true, maximumAge:0, timeout:20000});
   requestAnimationFrame(frame);
 }
