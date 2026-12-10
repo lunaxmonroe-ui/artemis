@@ -147,6 +147,15 @@ body:has(#navTop:not(.hide)) #dlBtn{top:calc(var(--st) + 118px)}body:has(#top.ty
 #dlName{position:fixed;left:10px;right:10px;top:calc(var(--st) + 74px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:12px 14px}
 body:has(#navTop:not(.hide)) #dlName{top:calc(var(--st) + 180px)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* map buttons: bigger icons, no white card, sitting a bit higher above the panel */
+.fab{width:58px;height:58px;background:transparent!important;box-shadow:none!important;border-radius:50%}
+.fab svg{width:42px;height:42px;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 3px rgba(31,36,48,.35))}
+#offerBtn{font-size:34px!important;color:#1f2430;text-shadow:0 0 3px #fff,0 0 3px #fff,0 2px 4px rgba(31,36,48,.35)}
+#shiftBtn{font-size:16px!important;color:#1f2430;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.fab.on svg{filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 5px var(--g)) drop-shadow(0 0 5px var(--g))}
+.fabs{bottom:calc(var(--ph,0px) + 50px)}
+#toolsL{bottom:calc(var(--ph,0px) + 50px)}
+body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 </style>
 </head>
 <body>
@@ -316,7 +325,7 @@ body:has(#navTop:not(.hide)) #dlName{top:calc(var(--st) + 180px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612100430';
+const VERSION = '202612100445';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2501,6 +2510,7 @@ function openLayers(){
     ${sw('surface', 'Ride surface', 'Cobbles and rough paths, plus unlit paths (darker after sunset). Warns you on the route ahead')}
     </div>
     <div class="row"><button class="btn p" id="nearBike">Walk to nearest hire bike</button></div>
+    ${L.hire ? limeSection() : ''}
     <p style="color:var(--mut);font-size:13px">Key: <b style="color:#1f2937">traffic light</b> lights · <b style="color:#22c55e">green man</b> light-controlled crossing · <b>black stripes</b> zebra · <b style="color:#15803d">green bike</b> toucan (bike) crossing · <b style="color:#e03131">red line</b> bus lane · <b style="color:#b45309">brown badges</b> food and shops · <b style="color:#ec0000">red bike</b> Santander dock (faded = empty) · <b style="color:#2fbf3a">L</b> Lime bay · <b style="color:#0f766e">F</b> Forest bay · <b style="color:#78573a">dots</b> cobbles · <b style="color:#a16207">dashes</b> rough surface · <b style="color:#312e81">navy dashes</b> unlit. Details show from street level zoom. Satellite © Esri.</p>
     <div class="row"><button class="btn" id="lClose">Close</button></div>`);
   $('lClose').onclick = closeModal;
@@ -3477,6 +3487,90 @@ async function dlPull(){
     dlLog.sort((a, b) => Date.parse(b.delivered_at || 0) - Date.parse(a.delivered_at || 0)); dlSave(); return n }catch(e){ return 0 }
 }
 window.addEventListener('online', dlSync);
+
+/* =====================================================================
+   LIME RESTOCKS: tap "Fresh Lime here" when you find fully charged bikes; the Top 5 shows
+   the bays where you've found them most often around this time of day (kept on the phone, synced to Supabase)
+   ===================================================================== */
+let limeLog = S.get('limeLog', []), limeQueue = S.get('limeQueue', []), limePulled = false, limeSyncing = false;
+const limeSave = () => { S.set('limeLog', limeLog); S.set('limeQueue', limeQueue) };
+function limeBayNear(p, r){
+  let best = null, bd = r;
+  try{ for(const f of detailFeats.values()){ const q = f.properties; if(q.k !== 'hire' || !/lime/.test(q.net || '')) continue;
+    const d = dist(p, {lat:+q.lat, lon:+q.lon}); if(d < bd){ bd = d; const nm = String(q.t || '').split('|')[0]; best = {name: nm && !/^lime$/i.test(nm) ? nm : '', lat:+q.lat, lon:+q.lon} } } }catch(e){}
+  return best;
+}
+async function limeHere(){
+  startGPS();
+  if(!me || Date.now() - me.t > 15000){ toast('Finding your location…'); for(let i=0; i<24 && (!me || Date.now() - me.t > 15000); i++) await new Promise(r => setTimeout(r, 250)) }
+  if(!me) return toast("Can't find your location yet. Try again outside.");
+  const p = {lat:me.lat, lon:me.lon};
+  let bay = limeBayNear(p, 60);
+  if(!bay){ try{ const d = await overpass(`[out:json][timeout:10];nwr["amenity"="bicycle_rental"](around:80,${p.lat},${p.lon});out center tags;`, 8000);
+    for(const el of d.elements || []){ const t = el.tags || {}, net = String(t.network || t.operator || t.brand || t.name || '').toLowerCase(); if(!/lime/.test(net)) continue;
+      const b = {lat:el.lat ?? el.center?.lat, lon:el.lon ?? el.center?.lon, name: t.name && !/^lime$/i.test(t.name) ? t.name : ''}; if(b.lat == null) continue;
+      if(!bay || dist(p, b) < dist(p, bay)) bay = b } }catch(e){} }
+  // a sighting already logged at this spot in the last 30 min counts once
+  const at = bay || p, now = Date.now();
+  if(limeLog.some(x => now - Date.parse(x.seen_at) < 30 * 60000 && dist(at, {lat:x.bay_lat ?? x.lat, lon:x.bay_lon ?? x.lon}) < 40)){ toast('Already logged here in the last 30 min'); return openLayers() }
+  const row = {client_id:'lime-' + uid(), seen_at:new Date(now).toISOString(), lat:r5(p.lat), lon:r5(p.lon), bay_name: bay ? (bay.name || 'Lime bay') : null, bay_lat: bay ? r5(bay.lat) : null, bay_lon: bay ? r5(bay.lon) : null};
+  limeLog.push(row); limeQueue.push(row); limeSave(); limeSync();
+  toast(bay ? `Logged fresh Limes at ${row.bay_name} · ${hhmm(now)}` : `Logged fresh Limes here · ${hhmm(now)} (no mapped bay close by)`, 3200);
+  openLayers();
+}
+async function limeSync(){
+  if(limeSyncing || !limeQueue.length || !navigator.onLine) return;
+  limeSyncing = true;
+  try{ const tok = await sbToken(); if(!tok) return;
+    const batch = limeQueue.slice(0, 50);
+    const r = await sbFetch('/rest/v1/lime_sightings?on_conflict=client_id', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(batch)}, tok);
+    if(r.ok){ const ids = new Set(batch.map(b => b.client_id)); limeQueue = limeQueue.filter(b => !ids.has(b.client_id)); limeSave(); if(limeQueue.length) setTimeout(limeSync, 500) }
+  }catch(e){} finally{ limeSyncing = false }
+}
+async function limePull(){
+  if(limePulled) return; limePulled = true;
+  try{ const tok = await sbToken(); if(!tok) return;
+    const r = await sbFetch('/rest/v1/lime_sightings?select=client_id,seen_at,lat,lon,bay_name,bay_lat,bay_lon&order=seen_at.desc&limit=2000', {}, tok); if(!r.ok) return;
+    const have = new Set(limeLog.map(x => x.client_id)); let n = 0;
+    for(const x of await r.json()) if(!have.has(x.client_id)){ limeLog.push(x); n++ }
+    if(n){ limeSave(); if(!$('modal').classList.contains('hide') && $('limeTop')) $('limeTop').innerHTML = limeTopHTML() }
+  }catch(e){}
+}
+/* group sightings by bay (or by spot within 40 m), score by how many fall within an hour either side of now */
+function limeTop(){
+  const groups = [];
+  for(const x of limeLog){ const at = {lat:x.bay_lat ?? x.lat, lon:x.bay_lon ?? x.lon};
+    let g = groups.find(g => dist(g, at) < 40); if(!g){ g = {lat:at.lat, lon:at.lon, name:x.bay_name || 'Spot (no mapped bay)', mins:[]}; groups.push(g) }
+    else if(x.bay_name && /^Spot/.test(g.name)) g.name = x.bay_name;
+    const d = new Date(x.seen_at); g.mins.push(d.getHours() * 60 + d.getMinutes()) }
+  const n = new Date(), nowM = n.getHours() * 60 + n.getMinutes(), gap = (a, b) => { const d = Math.abs(a - b) % 1440; return Math.min(d, 1440 - d) };
+  for(const g of groups){ g.near = g.mins.filter(m => gap(m, nowM) <= 60).length;
+    const s = g.mins.slice().sort((a, b) => gap(a, nowM) - gap(b, nowM)).slice(0, 5).sort((a, b) => a - b); const t = s[Math.floor(s.length / 2)];
+    g.usual = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+    g.d = me ? dist(me, g) : null }
+  return groups.filter(g => g.near > 0).sort((a, b) => b.near - a.near || b.mins.length - a.mins.length || (a.d ?? 0) - (b.d ?? 0)).slice(0, 5);
+}
+function limeTopHTML(){
+  const top = limeTop();
+  if(!limeLog.length) return `<p style="color:var(--mut);font-size:13px">No sightings yet. Tap <b>Fresh Lime here</b> whenever you find fully charged bikes at a bay, and the best spots for each time of day will build up here.</p>`;
+  if(!top.length) return `<p style="color:var(--mut);font-size:13px">No fresh Limes logged within an hour of now yet (${limeLog.length} sighting${limeLog.length === 1 ? '' : 's'} at other times).</p>`;
+  return top.map((g, i) => `<div class="li" data-lt="${i}" style="cursor:pointer"><div>${i + 1}. ${esc(g.name)}<small>${g.near} time${g.near === 1 ? '' : 's'} around now · usually ${g.usual}${g.d != null ? ' · ' + fmtDist(g.d) + ' away' : ''}</small></div><span style="color:var(--g);font-weight:700">Go</span></div>`).join('');
+}
+function limeSection(){
+  setTimeout(() => {
+    const b = $('limeBtn'); if(b) b.onclick = limeHere;
+    const box = $('limeTop'); if(box) box.onclick = e => { const r = e.target.closest('[data-lt]'); if(!r) return; const g = limeTop()[+r.dataset.lt]; if(!g) return;
+      closeModal(); showPlace({title:g.name, sub:`Fresh Limes usually ${g.usual} · ${g.mins.length} sighting${g.mins.length === 1 ? '' : 's'}`, lat:g.lat, lon:g.lon, pc:'', num:''}, true) };
+    limePull(); limeSync();
+  }, 0);
+  return `<div style="margin-top:10px;padding:10px 12px;border-radius:14px;background:#f1fbf2">
+    <div style="font-weight:700;color:#1f8a29">Lime restocks</div>
+    <div class="row" style="margin-top:6px"><button class="btn p" id="limeBtn" style="background:#2fbf3a">Fresh Lime here</button></div>
+    <div style="font-size:13px;font-weight:600;margin-top:8px">Top 5 for right now</div>
+    <div id="limeTop">${limeTopHTML()}</div></div>`;
+}
+window.addEventListener('online', limeSync);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') limeSync() });
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') dlSync() });
 setInterval(dlSync, 60000);
 try{ if(/access_token=/.test(location.hash)){ const h = new URLSearchParams(location.hash.slice(1));
