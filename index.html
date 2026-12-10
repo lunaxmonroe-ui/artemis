@@ -325,7 +325,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101505';
+const VERSION = '202612101515';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -811,26 +811,38 @@ $('q').addEventListener('input', () => {
 });
 $('q').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('q').blur(); smartSearch($('q').value) } });
 async function suggest(v){
-  const seq = ++sugSeq; let list = [];
+  const seq = ++sugSeq;
   const kv = normAddr(v);
   const mine = favs.filter(f => f.name.toLowerCase().includes(v.toLowerCase()) || (kv.length >= 4 && normAddr(f.name).includes(kv))).slice(0,3)
     .map(f => ({title:f.name, sub:'Saved · '+f.cat, lat:f.lat, lon:f.lon, pc:f.pc||'', num:f.num||''}));
-  try{ list = (await photon(v)).map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }) }catch(e){}
-  try{ const fx = await flatMatch(v); if(fx) list.unshift(fx) }catch(e){}
-  try{ if(!/\d/.test(v) && nameKey(v).length >= 3){ const nm = await Promise.race([nameSearch(v), new Promise(r => setTimeout(() => r(null), 7000))]) || dlLearnedPickups(v);
-    if(nm.length){ const key = x => (x.title + x.lat.toFixed(3)).toLowerCase(); const seen = new Set(nm.map(key)); list = [...nm, ...list.filter(x => !seen.has(key(x)))] } } }catch(e){}
-  try{ const mb = await mapbox(v); if(mb.length){ const key = x => (x.title + x.pc).toLowerCase().replace(/\W/g, ''); const seen = new Set(mb.map(key)); list = [...mb, ...list.filter(x => !seen.has(key(x)))] } }catch(e){}
-  { // restaurant/shop name matches first (nearest first), then everything else nearest first
-    const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}, dd = x => x.d ?? dist(c, {lat:x.lat, lon:x.lon});
-    const named = list.filter(x => x.food || x.learned), rest = list.filter(x => !(x.food || x.learned));
-    list = [...named, ...rest.sort((a, b) => dd(a) - dd(b))] }
-  if(seq !== sugSeq) return;
-  const all = [...mine, ...list];
-  const box = $('sug');
-  if(!all.length){ box.classList.add('hide'); return }
-  box.innerHTML = all.map((r,i) => `<button data-i="${i}">${esc(r.title)}<small>${esc(r.sub)}</small></button>`).join('');
-  box.querySelectorAll('button').forEach(b => b.onclick = () => { const r = all[+b.dataset.i]; box.classList.add('hide'); $('q').blur(); showPlace(r, true) });
-  box.classList.remove('hide');
+  // every source runs at the same time and the list fills in as each one answers:
+  // restaurant names come from the zone pack on the phone, so they show straight away
+  let ph = [], fx = null, nm = [], mb = [];
+  const render = () => {
+    if(seq !== sugSeq) return;
+    let list = [...ph];
+    if(fx) list.unshift(fx);
+    if(nm.length){ const key = x => (x.title + x.lat.toFixed(3)).toLowerCase(); const seen = new Set(nm.map(key)); list = [...nm, ...list.filter(x => !seen.has(key(x)))] }
+    if(mb.length){ const key = x => (x.title + x.pc).toLowerCase().replace(/\W/g, ''); const seen = new Set(mb.map(key)); list = [...mb, ...list.filter(x => !seen.has(key(x)))] }
+    { // restaurant/shop name matches first (nearest first), then everything else nearest first
+      const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}, dd = x => x.d ?? dist(c, {lat:x.lat, lon:x.lon});
+      const named = list.filter(x => x.food || x.learned), rest = list.filter(x => !(x.food || x.learned));
+      list = [...named, ...rest.sort((a, b) => dd(a) - dd(b))] }
+    const all = [...mine, ...list];
+    const box = $('sug');
+    if(!all.length){ box.classList.add('hide'); return }
+    box.innerHTML = all.map((r,i) => `<button data-i="${i}">${esc(r.title)}<small>${esc(r.sub)}</small></button>`).join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = () => { const r = all[+b.dataset.i]; box.classList.add('hide'); $('q').blur(); showPlace(r, true) });
+    box.classList.remove('hide');
+  };
+  const jobs = [];
+  if(!/\d/.test(v) && nameKey(v).length >= 3)
+    jobs.push(Promise.race([nameSearch(v), new Promise(r => setTimeout(() => r(null), 7000))]).then(r => { nm = (r && r.length) ? r : dlLearnedPickups(v); render() }).catch(() => {}));
+  jobs.push(photon(v).then(fs => { ph = fs.map(f => { const L = photonLabel(f.properties); return {...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }); render() }).catch(() => {}));
+  jobs.push(flatMatch(v).then(r => { if(r){ fx = r; render() } }).catch(() => {}));
+  jobs.push(mapbox(v).then(r => { if(r && r.length){ mb = r; render() } }).catch(() => {}));
+  if(mine.length) render();
+  await Promise.all(jobs);
 }
 
 // "31c Beacon Hill" / "31 C Beacon Hill": the database knows building 31, not flat C, so find 31 on that street
@@ -3871,6 +3883,8 @@ async function nameSearch(v){
   if(out.length) nameCache.set(key, out); return out;
 }
 
+/* get the restaurant names ready in the background, so the first name search is instant */
+setTimeout(() => { packNameList()?.catch?.(() => {}) }, 2500);
 /* start: find the rider straight away if permission was given before */
 if(navigator.permissions?.query){ navigator.permissions.query({name:'geolocation'}).then(p => { if(p.state === 'granted'){ startGPS(); follow = true; $('locBtn').classList.add('on') } }).catch(() => {}) }
 }
