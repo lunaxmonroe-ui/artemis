@@ -31,6 +31,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #sug button,#dSug button{display:block;width:100%;text-align:left;padding:12px 14px;border-top:1px solid var(--line)}
 #sug button:first-child,#dSug button:first-child{border-top:0}
 #sug small,#dSug small{display:block;color:var(--mut)}
+#sug button.hasIco{position:relative;padding-left:62px}
+#sug .sIco{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:38px;height:38px;display:grid;place-items:center;font-size:21px;background:#fffdf6;border:2px solid #1f2430;border-radius:52% 48% 50% 46% / 47% 53% 46% 54%}
 .dend{width:30px;height:38px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));touch-action:none}
 .fabs{position:fixed;right:10px;bottom:calc(var(--sb) + 24px);z-index:4;display:flex;flex-direction:column;gap:10px;transition:bottom .2s}
 .fab{width:52px;height:52px;border-radius:50%;background:var(--bg);box-shadow:0 3px 12px rgba(0,0,0,.18);display:grid;place-items:center}
@@ -348,7 +350,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101745';
+const VERSION = '202612101830';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -904,7 +906,7 @@ async function suggest(v){
     const all = [...mine, ...list];
     const box = $('sug');
     if(!all.length){ box.classList.add('hide'); return }
-    box.innerHTML = all.map((r,i) => `<button data-i="${i}">${esc(r.title)}<small>${esc(r.sub)}</small></button>`).join('');
+    box.innerHTML = all.map((r,i) => `<button data-i="${i}"${r.ico ? ' class="hasIco"' : ''}>${r.ico ? `<span class="sIco" aria-hidden="true">${r.ico}</span>` : ''}${esc(r.title)}<small>${esc(r.sub)}</small></button>`).join('');
     box.querySelectorAll('button').forEach(b => b.onclick = () => { const r = all[+b.dataset.i]; box.classList.add('hide'); $('q').blur(); showPlace(r, true) });
     box.classList.remove('hide');
   };
@@ -934,6 +936,15 @@ async function mapbox(q, limit = 6){
   return (d.features || []).map(f => { const p = f.properties || {}, cx = p.context || {}, co = p.coordinates || {};
     const num = cx.address?.address_number || '', street = cx.address?.street_name || cx.street?.name || '', pc = cx.postcode?.name || '';
     return {title: p.name || p.full_address || q, sub: [p.place_formatted || '', ''].filter(Boolean).join(''), lat: co.latitude ?? f.geometry.coordinates[1], lon: co.longitude ?? f.geometry.coordinates[0], pc, num, street, src:'mbx'} });
+}
+async function mbxPoi(q){ // shops, restaurants and other places from Mapbox (billed per request, so only used when the open map has nothing nearby)
+  const k = mbxKey(); if(!k) return [];
+  const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
+  const u = `https://api.mapbox.com/search/searchbox/v1/forward?q=${encodeURIComponent(q)}&types=poi&country=gb&language=en&limit=8&proximity=${c.lon.toFixed(5)},${c.lat.toFixed(5)}&bbox=${LONDON.minLon},${LONDON.minLat},${LONDON.maxLon},${LONDON.maxLat}&access_token=${k}`;
+  const r = await fetch(u); if(!r.ok) return [];
+  const d = await r.json();
+  return (d.features || []).map(f => { const p = f.properties || {}, co = p.coordinates || {}, g = f.geometry?.coordinates || [];
+    return {name:p.name || q, lat:+(co.latitude ?? g[1]), lon:+(co.longitude ?? g[0]), addr:p.address || '', pc:p.context?.postcode?.name || '', cat:(p.poi_category || []).join(' ')} }).filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lon));
 }
 function mbxSetup(){
   modal(`<h3>Better address search</h3>
@@ -3964,28 +3975,53 @@ async function packNameList(){
   NAMES.catch(() => { NAMES = null });
   return NAMES;
 }
+const CUISINE_ICO = [
+  [/mexican|tex-mex|burrito|taco/, '🌮'], [/pizza/, '🍕'], [/burger|american|diner/, '🍔'], [/chicken|wings|piri/, '🍗'], [/sushi|japanese/, '🍣'],
+  [/ramen|noodle|vietnamese|pho/, '🍜'], [/chinese|dumpling|dim_sum/, '🥟'], [/thai|malaysian|asian|korean|indonesian/, '🥢'], [/indian|curry|pakistani|bangladeshi|nepalese|sri_lankan/, '🍛'],
+  [/kebab|turkish|lebanese|middle_eastern|mediterranean|greek|falafel|shawarma/, '🥙'], [/fish_and_chips|seafood|fish/, '🐟'], [/italian|pasta/, '🍝'],
+  [/coffee|cafe/, '☕'], [/bubble_tea|tea/, '🧋'], [/sandwich|bagel|deli|sub/, '🥪'], [/breakfast|brunch|british|french|crepe/, '🍳'], [/bakery|pastry|cake|donut/, '🥐'],
+  [/ice_cream|dessert|gelato|frozen_yogurt/, '🍦'], [/caribbean|african|ethiopian|jamaican|nigerian/, '🍲'], [/salad|vegan|vegetarian|healthy|poke|juice/, '🥗'],
+  [/steak|barbecue|grill|argentinian|brazilian/, '🥩'], [/spanish|tapas|portuguese/, '🥘']];
+const BRAND_CUISINE = [[/zambrero|chipotle|tortilla|barburrito|wahaca|taco bell/, 'mexican'], [/mcdonald|burger king|five guys|byron|honest burger|shake shack|wendy/, 'burger'],
+  [/kfc|popeyes|nando|wingstop|chicken|morley|dixy|chick-?fil/, 'chicken'], [/domino|papa john|pizza|franco manca|wildwood/, 'pizza'], [/wagamama|itsu|wasabi|yo! ?sushi|sushi/, 'japanese'],
+  [/greggs|bakery|gail|ole & steen|paul\b/, 'bakery'], [/subway|pret|eat\.|leon\b|sandwich/, 'sandwich'], [/starbucks|costa|caff[eè] nero|coffee|black sheep|joe & the juice/, 'coffee'],
+  [/dishoom|curry|tandoori|masala/, 'indian'], [/german doner|kebab|shawarma/, 'kebab'], [/ping pong|dumpling|chinese/, 'chinese'], [/nando/, 'chicken']];
+function placeIco(name, cat, cuisine){
+  let c = String(cuisine || '').toLowerCase();
+  if(!c){ const n = String(name || '').toLowerCase(); for(const [rx, cu] of BRAND_CUISINE) if(rx.test(n)){ c = cu; break } }
+  if(c) for(const [rx, ic] of CUISINE_ICO) if(rx.test(c)) return ic;
+  const t = String(cat || '').toLowerCase();
+  return /cafe/.test(t) ? '☕' : /pub|bar|biergarten/.test(t) ? '🍺' : /ice_cream/.test(t) ? '🍦' : /bakery|pastry/.test(t) ? '🥐' :
+    /supermarket|convenience|grocery|greengrocer|butcher/.test(t) ? '🛒' : /pharmacy|chemist/.test(t) ? '💊' : /alcohol|wine|off_licen/.test(t) ? '🍾' :
+    /fast_food|restaurant|food_court/.test(t) ? '🍽️' : /florist/.test(t) ? '💐' : /hardware|doityourself|trade/.test(t) ? '🔨' : '📍';
+}
 async function nameSearch(v){
   const q = String(v || '').trim(); if(q.length < 3 || /\d/.test(q)) return [];
   const key = nameKey(q); if(key.length < 3) return [];
   if(nameCache.has(key)) return nameCache.get(key);
   const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
   const out = [...dlLearnedPickups(q)], have = new Set(out.map(x => nameKey(x.title) + x.lat.toFixed(3)));
-  const row = (name, lat, lon, num, street, pc) => { const d = dist(c, {lat, lon});
-    return {title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d)].filter(Boolean).join(', '), lat, lon, pc, num:'', street, food:true, pickup:name, d} };
+  const row = (name, lat, lon, num, street, pc, cat, cuisine) => { const d = dist(c, {lat, lon});
+    return {ico:placeIco(name, cat, cuisine), title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d)].filter(Boolean).join(', '), lat, lon, pc, num:'', street, food:true, pickup:name, d} };
   let L = [];
   const list = await (packNameList() || Promise.resolve(null)).catch(() => null);
   // short names like "kfc" or "pho": match a whole word, so "pho" doesn't pull up every phone shop
   const short = key.length <= 3, wordRx = short ? new RegExp('(^|[^a-z0-9])' + key + '([^a-z0-9]|$)') : null;
   const hit = n => short ? (wordRx.test(String(n.x[0] || '').toLowerCase()) || wordRx.test(String(n.x[1] || '').toLowerCase())) : (n.k.includes(key) || (n.kb && n.kb.includes(key)));
-  if(list) L = list.filter(hit).map(n => row(n.x[0], n.x[2], n.x[3], n.x[4], n.x[5], n.x[6]));
+  if(list) L = list.filter(hit).map(n => row(n.x[0], n.x[2], n.x[3], n.x[4], n.x[5], n.x[6], n.x[7], n.x[8]));
   if(!L.length){ // nothing in your zone: ask the live servers across London
     const rx = q.replace(/[’‘`']/g, '').replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\$&').split('').join("['’]?");
     const bb = `${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon}`;
     try{ const d = await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb}););out center tags 15;`, 12000);
       L = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
-        return row(t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '') }).filter(Boolean) }catch(e){}
+        return row(t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '', t.amenity || t.shop, (t.cuisine || '').split(';')[0]) }).filter(Boolean) }catch(e){}
   }
   L.sort((a, b) => a.d - b.d);
+  // open map data misses some newer places (e.g. Zambrero Kentish Town): if nothing turned up close by, ask Mapbox's places list too
+  if(!L.length || L[0].d > 2500){
+    if(mbxKey()){ try{ L = [...(await mbxPoi(q)).map(p => row(p.name, p.lat, p.lon, '', p.addr, p.pc, p.cat, p.cat)), ...L].sort((a, b) => a.d - b.d) }catch(e){} }
+    else if(!nameSearch.hinted){ nameSearch.hinted = true; setTimeout(() => toast('Not finding a closer one? Add a free Mapbox key in ☰ › Better address search to find more places', 5000), 600) }
+  }
   for(const x of L){ const k = nameKey(x.title) + x.lat.toFixed(3); if(have.has(k)) continue; have.add(k); out.push(x); if(out.length >= 8) break }
   if(out.length) nameCache.set(key, out); return out;
 }
