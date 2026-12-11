@@ -337,7 +337,8 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 </div>
 
 <div class="sheet hide" id="routeSheet" style="z-index:8">
-  <div class="drow"><b>Choose a route</b><span class="sub" id="rsMode"></span></div>
+  <div class="drow"><b>Choose a route</b><span class="sub" id="rsMode"></span><button class="chip" id="rsCar" aria-label="Show the main-road (car) route" style="margin-left:auto">🚗</button></div>
+  <div class="sub hide" id="rsCmp" style="margin:2px 0 6px"></div>
   <div id="rsList"></div>
   <div class="row"><button class="btn" id="rsCancel">Cancel</button><button class="btn p" id="rsGo" style="background:#FF1A8C">Go</button></div>
 </div>
@@ -350,7 +351,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612101845';
+const VERSION = '202612110900';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1603,11 +1604,30 @@ function stepText(s){
 function arrowFor(s){ const t = s.maneuver.type, m = s.maneuver.modifier||''; if(t==='arrive') return ARROWS.arrive; if(m==='uturn') return ARROWS.uturn; if(m.includes('left')) return ARROWS.left; if(m.includes('right')) return ARROWS.right; return ARROWS.straight }
 
 async function getRoute(pts, mode, steps=true, alts=0, startBrg=null){
-  const prof = mode === 'walk' ? 'routed-foot' : 'routed-bike';
+  const prof = mode === 'walk' ? 'routed-foot' : mode === 'car' ? 'routed-car' : 'routed-bike';
   let a = alts && pts.length === 2 ? `&alternatives=${alts}` : '';
   if(startBrg != null) a += '&bearings=' + [Math.round(startBrg) % 360 + ',60', ...pts.slice(1).map(() => '')].join(';'); // start off the way you're already going
   const u = `https://routing.openstreetmap.de/${prof}/route/v1/driving/${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join(';')}?overview=full&geometries=geojson&steps=${steps}${a}`;
-  const d = await getJSON(u); if(!d.routes || !d.routes.length) throw new Error('no route'); return alts ? d.routes : d.routes[0];
+  const d = await getJSON(u); if(!d.routes || !d.routes.length) throw new Error('no route');
+  if(mode === 'car') d.routes.forEach(carAsBike);
+  return alts ? d.routes : d.routes[0];
+}
+/* main-road (car) route: keep the car's own time, and time it at your bike speed for the ETA */
+const BIKE_MS = () => S.get('bikeMs', 4.6); // your usual speed in m/s (about 10 mph), learned from your bike routes
+function carAsBike(r){
+  r.car = true; r.carDur = r.duration; const k = r.distance / BIKE_MS() / Math.max(1, r.duration);
+  r.duration = r.distance / BIKE_MS();
+  (r.legs || []).forEach(l => { l.duration *= k; (l.steps || []).forEach(st => st.duration *= k) });
+  return r;
+}
+const carWanted = () => !!shift || S.get('carCmp', false);
+async function addCarRoute(routes, pts){
+  if(routes.some(r => r.car)) return null;
+  const fast = routes.filter(r => !r.car).reduce((a, b) => a.duration <= b.duration ? a : b, routes[0]);
+  if(fast && fast.distance > 300 && fast.duration > 60){ const ms = fast.distance / fast.duration; if(ms > 2 && ms < 9) S.set('bikeMs', +((BIKE_MS() * 3 + ms) / 4).toFixed(2)) }
+  const c = await within(getRoute(pts, 'car'), 5000); if(!c) return null;
+  c.hills = await within(routeHills(c.geometry.coordinates), 3000, {climb:null, prof:[]}) || {climb:null, prof:[]};
+  routes.push(c); return c;
 }
 
 /* ---------- hills: height along a route from the terrain tiles ---------- */
@@ -1659,9 +1679,16 @@ function showChoices(routes, mode){
     const paint = () => {
       $('rsList').innerHTML = routes.map((r, i) => {
         const mins = Math.max(1, Math.round(r.duration / 60)), eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+        if(r.car){ const cm = Math.max(1, Math.round(r.carDur / 60));
+          return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}"><span class="tg" style="background:#1f2430;color:#fff">🚗 Main roads</span><br><b>~${mins} min</b> for you · 🚗 ${cm} min by car · ${esc(fmtDist(r.distance))}<small>Arrive ${eta} · car's roads, timed at your bike speed</small></button>` }
         const tags = (r === quietest ? '<span class="tg" style="background:#1d4ed8;color:#fff">Quietest</span>' : '') + (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r !== fastest && r !== flattest && r !== quietest ? '<span class="tg">Alternative</span>' : '');
         return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : (mode === 'bike' ? ' · ' + (mainFail ? 'main roads: tap to retry' : 'checking main roads…') : '')}</small>${profileSvg(r.hills.prof)}</button>`;
       }).join('');
+      const cr = routes.find(r => r.car), bk = routes.filter(r => !r.car);
+      if(cr && bk.length){ const qb = quietest && !quietest.car ? quietest : bk.reduce((a, b) => a.duration <= b.duration ? a : b);
+        $('rsCmp').innerHTML = `🚗 By car <b>${Math.max(1, Math.round(cr.carDur / 60))} min</b> · you on main roads <b>~${Math.max(1, Math.round(cr.duration / 60))} min</b> · your ${qb === quietest ? 'quietest' : 'fastest'} way <b>${Math.max(1, Math.round(qb.duration / 60))} min</b>`;
+        $('rsCmp').classList.remove('hide') } else $('rsCmp').classList.add('hide');
+      $('rsCar').classList.toggle('on', !!cr); $('rsCar').classList.toggle('hide', mode !== 'bike');
       $('rsList').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { touched = true; sel = +b.dataset.r; paint() });
       map.getSource('route')?.setData({type:'Feature', geometry:routes[sel].geometry, properties:{}});
     };
@@ -1679,13 +1706,19 @@ function showChoices(routes, mode){
         paint();
       });
     };
+    const showAlts = () => map.getSource('alts')?.setData({type:'FeatureCollection', features:routes.map((r, i) => ({type:'Feature', geometry:r.geometry, properties:{i}}))});
+    const pts0 = [{lon:routes[0].geometry.coordinates[0][0], lat:routes[0].geometry.coordinates[0][1]}, (() => { const c = routes[0].geometry.coordinates; return {lon:c[c.length-1][0], lat:c[c.length-1][1]} })()];
+    const wantCar = () => addCarRoute(routes, pts0).then(c => { if(c && choosing?.routes === routes){ showAlts(); paint(); getMain(1) } else if(!c && choosing?.routes === routes && !routes.some(r => r.car)) toast("Couldn't get the car route right now", 2500) }).catch(() => {});
+    $('rsCar').onclick = () => { const on = !routes.some(r => r.car); if(!shift) S.set('carCmp', on);
+      if(on) wantCar(); else { const k = routes.findIndex(r => r.car); if(k >= 0){ routes.splice(k, 1); if(sel >= routes.length || sel === k) sel = routes.indexOf(fastest) >= 0 ? routes.indexOf(fastest) : 0; else if(sel > k) sel--; showAlts(); paint() } } };
     paint();
     getMain(2);
+    if(mode === 'bike' && carWanted()) wantCar();
     $('rsList').onclick = () => { if(mainFail) getMain(1) };
     $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = '';
     const fit = routes.flatMap(r => r.geometry.coordinates); fitCoords(fit);
     const done = r => { choosing = null; map.getSource('alts')?.setData(EMPTY); $('routeSheet').classList.add('hide'); resolve(r) };
-    $('rsGo').onclick = () => { const r = routes[sel]; findQuiet(); r.pref = r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast'; speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
+    $('rsGo').onclick = () => { const r = routes[sel]; findQuiet(); r.pref = r.car ? 'car' : r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast'; speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
     $('rsCancel').onclick = () => { map.getSource('route')?.setData(EMPTY); done(null); if(dest) showPlace(dest, false) };
   });
 }
@@ -1816,7 +1849,7 @@ async function navTick(){
           const rs = await getRoute(pts, nav.mode, true, 3).catch(async () => [await getRoute(pts, nav.mode)]);
           await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null})) }));
           r = rs.reduce((a, b) => (b.hills.climb ?? 1e9) < (a.hills.climb ?? 1e9) ? b : a);
-        } else r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.mode);
+        } else r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.pref === 'car' ? 'car' : nav.mode);
         rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode, own:!!nav.ownWay});
         if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }
       }catch(e){}
@@ -2149,7 +2182,7 @@ async function routeToDoor(place){
   if(place !== dest){ showPlace(place, false); updateDoor(place) }
   if(nav && !nav.via && me){ // riding: swap the route for one that ends at this door
     toast('Door saved · rerouting to it', 2500); nav.rerouting = true;
-    try{ const pts = [me, dest.door || dest], r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.mode);
+    try{ const pts = [me, dest.door || dest], r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.pref === 'car' ? 'car' : nav.mode);
       if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0, off:0, near:false, lastReroute:Date.now()}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards();
         if(dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
         speak('Route updated to the door') }
