@@ -351,7 +351,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612110900';
+const VERSION = '202612112010';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1224,52 +1224,88 @@ function findDoorMark(p){
 }
 const toXY = (c, o) => [(c[0]-o.lon)*Math.cos(o.lat*Math.PI/180)*111320, (c[1]-o.lat)*110540];
 function inRing(pt, ring){ let c = false; for(let i=0, j=ring.length-1; i<ring.length; j=i++){ const [xi,yi] = ring[i], [xj,yj] = ring[j]; if(((yi>pt[1]) !== (yj>pt[1])) && (pt[0] < (xj-xi)*(pt[1]-yi)/(yj-yi)+xi)) c = !c } return c }
-function guessDoor(p){
+/* the building a spot is in (or right next to): its outline ring, else null */
+function buildingRing(p, near = 20){
   let rings = [];
   try{ for(const f of map.querySourceFeatures(VSRC, {sourceLayer:'building'})){
     const g = f.geometry; const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-    for(const pl of polys){ const r = pl[0]; if(r && r.length > 3 && dist({lon:r[0][0], lat:r[0][1]}, p) < 120) rings.push(r) }
+    for(const pl of polys){ const r = pl[0]; if(r && r.length > 3 && dist({lon:r[0][0], lat:r[0][1]}, p) < 150) rings.push(r) }
   } }catch(e){ return null }
-  if(!rings.length) return null;
   const P = [p.lon, p.lat];
-  let ring = rings.find(r => inRing(P, r));
-  if(!ring){ let best = Infinity; for(const r of rings){ const d = distToLine(p, r); if(d < best){ best = d; ring = r } } if(best > 20) return null }
-  // the street the address is on, else the nearest road
+  // smallest building containing the spot (a shop unit inside a big block beats the whole block)
+  const area = r => { let a = 0; for(let i=0; i<r.length-1; i++) a += r[i][0]*r[i+1][1] - r[i+1][0]*r[i][1]; return Math.abs(a) };
+  const inside = rings.filter(r => inRing(P, r)).sort((a, b) => area(a) - area(b));
+  if(inside.length) return inside[0];
+  let best = Infinity, ring = null; for(const r of rings){ const d = distToLine(p, r); if(d < best){ best = d; ring = r } }
+  return best <= near ? ring : null;
+}
+/* is the destination a shop or restaurant? Then its own shop front is the door, not some other entrance nearby */
+const SHOP_CLASS = /restaurant|fast_food|cafe|bar|pub|ice_cream|bakery|shop|grocery|supermarket|convenience|alcohol|butcher|deli|greengrocer|pharmacy|chemist|florist|clothes|hairdresser|beauty|hardware|doityourself|mobile_phone|laundry|dry_cleaning|newsagent|food|confectionery|pastry|beverages|takeaway/;
+function shopFor(p){
+  const title = String(p.title || '').toLowerCase().trim(), isFood = !!(p.food || p.pickup);
+  const nameMatch = n => { n = String(n || '').toLowerCase().trim(); return n.length >= 3 && title && (title.includes(n) || n.includes(title)) };
+  const cand = [];
+  try{ for(const f of lyrFeats.values()){ const q = f.properties; if(q.k === 'food' && q.name) cand.push({name:q.name, lat:q.lat, lon:q.lon}) } }catch(e){}
+  try{ for(const f of map.querySourceFeatures(VSRC, {sourceLayer:'poi'})){ const q = f.properties || {}; if(!q.name || f.geometry.type !== 'Point') continue;
+    if(!SHOP_CLASS.test(String(q.class || '') + ' ' + String(q.subclass || ''))) continue;
+    cand.push({name:q.name, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0]}) } }catch(e){}
+  let best = null, bd = Infinity;
+  for(const c of cand){ const d = dist(c, p);
+    // same name close by, or (with no house number to go on) a shop right where the pin is
+    const ok = (nameMatch(c.name) && d < 60) || (isFood && d < 15) || (!p.num && d < 10);
+    if(ok && d < bd){ bd = d; best = c } }
+  if(best) return best;
+  return isFood ? {name:p.title || p.pickup, lat:p.lat, lon:p.lon} : null;
+}
+function guessDoor(p, shop){
+  const at = shop || p;
+  const ring = buildingRing(at); if(!ring) return null;
+  // the street the address is on, else the nearest road (for a shop, pedestrian streets count: shop fronts often face them)
   let roads = [];
   try{
-    if(p.street) roads = map.querySourceFeatures(VSRC, {sourceLayer:'transportation_name'}).filter(f => (f.properties.name||'').toLowerCase() === p.street.toLowerCase());
-    if(!roads.length) roads = map.querySourceFeatures(VSRC, {sourceLayer:'transportation'}).filter(f => !['path','rail','transit','ferry'].includes(f.properties.class));
+    if(p.street && !shop) roads = map.querySourceFeatures(VSRC, {sourceLayer:'transportation_name'}).filter(f => (f.properties.name||'').toLowerCase() === p.street.toLowerCase());
+    if(!roads.length) roads = map.querySourceFeatures(VSRC, {sourceLayer:'transportation'}).filter(f => { const c = f.properties.class, sc = f.properties.subclass;
+      if(['rail','transit','ferry'].includes(c)) return false; if(c === 'path') return !!shop && /pedestrian|footway/.test(sc || ''); return true });
   }catch(e){}
-  const lines = roads.flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []).filter(l => l.length > 1 && distToLine(p, l) < 150);
-  if(!lines.length) return null;
+  const lines = roads.flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []).filter(l => l.length > 1 && distToLine(at, l) < 150);
+  if(!lines.length) return shop ? {lat:shop.lat, lon:shop.lon, kind:'guess', shop:shop.name} : null;
   let bestEdge = null, bd = Infinity;
   for(let i=0; i<ring.length-1; i++){
     const a = ring[i], b = ring[i+1], len = dist({lon:a[0],lat:a[1]}, {lon:b[0],lat:b[1]}); if(len < 2) continue;
-    const m = {lon:(a[0]+b[0])/2, lat:(a[1]+b[1])/2};
-    const d = Math.min(...lines.map(l => distToLine(m, l))) - Math.min(len, 12) * 0.15; // favour proper frontages over tiny corners
+    let m = {lon:(a[0]+b[0])/2, lat:(a[1]+b[1])/2};
+    if(shop){ // the bit of this wall closest to the shop itself, not the middle of a long block
+      const k = Math.cos(at.lat*Math.PI/180)*111320, K = 110540, ax = (a[0]-at.lon)*k, ay = (a[1]-at.lat)*K, bx = (b[0]-at.lon)*k, by = (b[1]-at.lat)*K, dx = bx-ax, dy = by-ay, L2 = dx*dx+dy*dy;
+      let u = L2 ? -(ax*dx+ay*dy)/L2 : 0; u = Math.max(0.1, Math.min(0.9, u)); m = {lon: at.lon + (ax+u*dx)/k, lat: at.lat + (ay+u*dy)/K} }
+    let d = Math.min(...lines.map(l => distToLine(m, l)));
+    d = shop ? d + dist(m, at) * 1.2 : d - Math.min(len, 12) * 0.15; // shop: the wall nearest the shop that faces a street; else favour proper frontages over tiny corners
     if(d < bd){ bd = d; bestEdge = m }
   }
-  return bestEdge ? {...bestEdge, kind:'guess'} : null;
+  return bestEdge ? {...bestEdge, kind:'guess', shop: shop ? shop.name : ''} : null;
 }
 function updateDoor(p){
   if(p !== dest) return;
   let door = null; const mine = findDoorMark(p);
   if(mine) door = {lat:mine.eLat, lon:mine.eLon, kind:'mine', tip:mine.tip || ''};
-  if(!door){ const h = dropsFor(p).find(d => d.door && d.door.kind !== 'guess'); if(h) door = {lat:h.door.lat, lon:h.door.lon, kind:'hist'} }
-  if(!door){ let best = 35, hit = null;
-    for(const f of detailFeats.values()) if(f.properties.k === 'entrance'){ const c = {lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]}; const d = dist(c, p); if(d < best){ best = d; hit = {...c, t:f.properties.t} } }
-    if(hit) door = {lat:hit.lat, lon:hit.lon, kind:'mapped', t:hit.t} }
-  if(!door) door = guessDoor(p);
+  // last time's door, but only one you marked yourself: older auto-picked ones may be on the wrong building
+  if(!door){ const h = dropsFor(p).find(d => d.door && (d.door.kind === 'mine' || d.door.kind === 'hist')); if(h) door = {lat:h.door.lat, lon:h.door.lon, kind:'hist'} }
+  // a mapped door only counts if it's on the same building as where you're going (and, for a shop, right by the shop)
+  const shop = door ? null : shopFor(p), at = shop || p, ring = door ? null : buildingRing(at);
+  if(!door){ let best = shop ? 12 : ring ? 40 : 25, hit = null;
+    for(const f of detailFeats.values()) if(f.properties.k === 'entrance'){ const c = {lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]};
+      if(ring && !(inRing([c.lon, c.lat], ring) || distToLine(c, ring) < 4)) continue;
+      const d = dist(c, at); if(d < best){ best = d; hit = {...c, t:f.properties.t} } }
+    if(hit) door = {lat:hit.lat, lon:hit.lon, kind:'mapped', t:hit.t, shop: shop ? shop.name : ''} }
+  if(!door) door = guessDoor(p, shop);
   p.door = door; doorMarker?.remove();
   if(!door){ $('cDoor').classList.add('hide'); return }
-  const label = door.kind === 'mine' ? 'Your entrance' : door.kind === 'hist' ? 'Your last door' : door.kind === 'mapped' ? (door.t && door.t !== 'Entrance' ? door.t : 'Entrance') : 'Likely entrance';
+  const label = door.kind === 'mine' ? 'Your entrance' : door.kind === 'hist' ? 'Your last door' : door.kind === 'mapped' ? (door.shop ? door.shop + ' door' : door.t && door.t !== 'Entrance' ? door.t : 'Entrance') : door.shop ? door.shop + ' front' : 'Likely entrance';
   const el = document.createElement('div'); el.className = 'door' + (door.kind === 'guess' ? ' guess' : '');
   const ink = door.kind === 'guess' ? '#14B85A' : '#fff';
   el.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="14.5" cy="12.5" r="1.2" fill="${ink}" stroke="none"/></svg></div><b></b>`;
   el.querySelector('b').textContent = label;
   el.style.cursor = 'pointer'; el.addEventListener('click', ev => { ev.stopPropagation(); lookAround(p) }); // tap your destination's door to see it
   doorMarker = new maplibregl.Marker({element:el, anchor:'bottom', offset:[0, 8]}).setLngLat([door.lon, door.lat]).addTo(map);
-  $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'hist' ? 'The door you used last time' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : 'Likely entrance (best guess, facing the street)');
+  $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'hist' ? 'The door you used last time' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : door.shop ? 'Shop front of ' + door.shop + ' (best guess, facing the street)' : 'Likely entrance (best guess, facing the street)');
   if(door.tip) $('cDoor').textContent += ' · 💬 ' + door.tip;
   if(door.kind === 'guess' || door.kind === 'mapped'){ const g = gateNear(p); if(g){ door.gate = g; $('cDoor').textContent += ` · 🚧 ${g.t} ${Math.round(g.d)} m away, the way in may be through it` } }
   $('cDoor').classList.remove('hide');
