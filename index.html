@@ -174,6 +174,11 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 #top:not(.open):not(.typing) .qb{background:rgba(255,253,246,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 /* sketch look: hand-drawn pill edge */
 #pill{border-radius:40px 34px 44px 30px / 34px 44px 30px 40px}
+/* Google-style labels on the light-pink alternative routes */
+.altTag{position:relative;margin-bottom:7px;background:#fff;color:#1f2430;border:2px solid #F7A6CF;border-radius:12px;padding:4px 9px;font-weight:700;font-size:13px;line-height:1.15;text-align:center;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}
+.altTag small{display:block;font-weight:500;font-size:10.5px;color:#5b6470}
+.altTag:after{content:'';position:absolute;left:50%;bottom:-8px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#F7A6CF}
+.altTag.on{background:#FF1A8C;color:#fff;border-color:#fff;cursor:default}.altTag.on small{color:#ffe3f1}.altTag.on:after{border-top-color:#FF1A8C}
 </style>
 </head>
 <body>
@@ -351,7 +356,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612120700';
+const VERSION = '202612121400';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -530,8 +535,10 @@ map.on('load', async () => {
   // route line (under labels)
   map.addSource('route', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
   map.addSource('alts', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addLayer({id:'alt-case', type:'line', source:'alts', layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],12,6,18,13],'line-opacity':0.9}}, firstSym);
   map.addLayer({id:'alt-line', type:'line', source:'alts', layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#8c9a92','line-width':['interpolate',['linear'],['zoom'],12,4,18,10],'line-opacity':0.75}}, firstSym);
+    paint:{'line-color':'#F7A6CF','line-width':['interpolate',['linear'],['zoom'],12,3.5,18,9],'line-opacity':0.95}}, firstSym);
   map.addLayer({id:'route-case', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'},
     paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],12,6,18,14]}}, firstSym);
   map.addLayer({id:'route-line', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'},
@@ -1358,6 +1365,12 @@ map.on('click', async e => {
     const other = map.queryRenderedFeatures(B, {layers:['alt-line']}).find(f => +f.properties.i !== choosing.sel());
     if(!onSel && other){ choosing.pick(+other.properties.i); return }
   }
+  if(nav && nav.alts?.length){ // riding: tap a light-pink way to switch onto it
+    const B = [[e.point.x-12, e.point.y-12],[e.point.x+12, e.point.y+12]];
+    const onSel = map.queryRenderedFeatures(B, {layers:['route-line','route-case']}).length;
+    const other = map.queryRenderedFeatures(B, {layers:['alt-line']})[0];
+    if(!onSel && other){ switchAlt(+other.properties.i); return }
+  }
   if(draw){ addPoint(e.lngLat); return }
   if(map.getLayer('pk-dot') && map.queryRenderedFeatures([[e.point.x-10, e.point.y-10],[e.point.x+10, e.point.y+10]], {layers:['pk-dot']}).length) return;
   if(markingDoor && dest){
@@ -1705,6 +1718,98 @@ function profileSvg(prof){
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="M0 ${H} L${P.map(p => p.join(' ')).join(' L')} L${W} ${H}Z" fill="#fde7f2"/><path d="M${P.map(p => p.join(' ')).join(' L')}" fill="none" stroke="#FF1A8C" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+/* ---------- light-pink alternative routes with Google-style labels ("Same ETA", "+1 min · Backroads") ---------- */
+let altMarks = [];
+function clearAlts(){ altMarks.forEach(a => a.m.remove()); altMarks = []; map.getSource('alts')?.setData(EMPTY) }
+const sameRoute = (a, b) => Math.abs(a.distance - b.distance) < 15 && Math.abs(a.duration - b.duration) < 15;
+function pickAlts(routes, cur){ // up to 2 others: a quieter one first (if there is one), then the quickest
+  const uniq = [];
+  for(const r of routes.filter(r => r !== cur && !sameRoute(r, cur)).sort((a, b) => a.duration - b.duration)) if(!uniq.some(u => sameRoute(u, r))) uniq.push(r);
+  const out = [], q = uniq.filter(r => !r.car && r.mainPct != null).sort((a, b) => a.mainPct - b.mainPct)[0];
+  if(q && cur.mainPct != null && q.mainPct <= cur.mainPct - 5) out.push(q);
+  for(const r of uniq){ if(out.length >= 2) break; if(!out.includes(r)) out.push(r) }
+  return out;
+}
+const altMainTxt = r => r.mainPct == null ? 'main roads …' : r.mainPct < 3 ? 'no main roads' : r.mainPct + '% main';
+function altTag(r, cur){
+  if(r.car) return 'Main roads';
+  if(r.mainPct != null && cur.mainPct != null){
+    if(r.mainPct <= cur.mainPct - 5) return r.mainPct < 10 ? 'Backroads' : 'Fewer main roads';
+    if(r.mainPct >= cur.mainPct + 5) return 'More main roads';
+  }
+  const rc = r.hills?.climb, cc = cur.hills?.climb;
+  if(rc != null && cc != null && rc <= cc - 5) return 'Flatter';
+  if(rc != null && cc != null && rc >= cc + 5) return 'Hillier';
+  if(r.distance < cur.distance - 50) return 'Shorter';
+  return 'Other way';
+}
+function altLabel(r, cur, sel, rem){
+  if(sel) return `${Math.max(1, Math.round(rem(r) / 60))} min<small>${altMainTxt(r)}</small>`;
+  const m = Math.round((rem(r) - rem(cur)) / 60);
+  return `${m === 0 ? 'Same ETA' : m > 0 ? '+' + m + ' min' : -m + ' min faster'}<small>${altTag(r, cur)} · ${altMainTxt(r)}</small>`;
+}
+function farPoint(coords, others){ // the spot on this line furthest from the others, so the label sits where it splits off
+  let best = coords[Math.floor(coords.length / 2)], bd = -Infinity; const step = Math.max(1, Math.floor(coords.length / 60));
+  for(let i = 0; i < coords.length; i += step){
+    const p = {lon:coords[i][0], lat:coords[i][1]};
+    const d = others.length ? Math.min(...others.map(o => distToLine(p, o))) : -Math.abs(i - coords.length / 2);
+    if(d > bd){ bd = d; best = coords[i] }
+  }
+  return best;
+}
+/* items = [{r, i}]; onTap(i) picks/switches; rem(r) = seconds left on r; showSel = label the chosen route too */
+function drawAlts(cur, items, onTap, rem, showSel){
+  altMarks.forEach(a => a.m.remove()); altMarks = [];
+  map.getSource('alts')?.setData({type:'FeatureCollection', features:items.map(o => ({type:'Feature', geometry:o.r.geometry, properties:{i:o.i}}))});
+  const lines = [cur, ...items.map(o => o.r)].map(r => r.geometry.coordinates);
+  const mk = (r, k, sel, i) => {
+    const el = document.createElement('div'); el.className = 'altTag' + (sel ? ' on' : '');
+    el.innerHTML = altLabel(r, cur, sel, rem);
+    if(!sel) el.addEventListener('click', ev => { ev.stopPropagation(); onTap(i) });
+    const m = new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat(farPoint(lines[k], lines.filter((_, j) => j !== k))).addTo(map);
+    altMarks.push({m, el, r, sel});
+  };
+  if(showSel) mk(cur, 0, true);
+  items.forEach((o, k) => mk(o.r, k + 1, false, o.i));
+  altMarks.cur = cur; altMarks.rem = rem;
+}
+function relabelAlts(){ const cur = altMarks.cur; if(cur) altMarks.forEach(a => { a.el.innerHTML = altLabel(a.r, cur, a.sel, altMarks.rem) }) }
+/* while riding: seconds left on a route from where you are now */
+function remSec(r){
+  const c = r.geometry.coordinates; if(!me || c.length < 2) return r.duration;
+  if(!r._cum){ r._cum = [0]; for(let i = 1; i < c.length; i++) r._cum.push(r._cum[i-1] + dist({lon:c[i-1][0], lat:c[i-1][1]}, {lon:c[i][0], lat:c[i][1]})) }
+  const cum = r._cum, tot = cum[cum.length-1] || 1, k = Math.cos(me.lat*Math.PI/180)*111320, K = 110540;
+  let best = Infinity, at = 0;
+  for(let i = 0; i < c.length-1; i++){
+    const ax = (c[i][0]-me.lon)*k, ay = (c[i][1]-me.lat)*K, dx = (c[i+1][0]-c[i][0])*k, dy = (c[i+1][1]-c[i][1])*K, L = dx*dx + dy*dy;
+    const t = L ? Math.max(0, Math.min(1, -(ax*dx + ay*dy) / L)) : 0, d = Math.hypot(ax + t*dx, ay + t*dy);
+    if(d < best){ best = d; at = cum[i] + t*(cum[i+1] - cum[i]) }
+  }
+  return r.duration * Math.max(0, tot - at) / tot;
+}
+function drawNavAlts(){ if(nav && nav.alts?.length) drawAlts(nav.route, nav.alts.map((r, i) => ({r, i})), switchAlt, remSec, false); else clearAlts() }
+function altTick(){ // keep the labels fresh; drop a way once you've ridden past where it splits off
+  if(!nav || !nav.alts?.length || !me) return;
+  if(nav.near){ nav.alts = []; clearAlts(); return }
+  if(Date.now() - (nav.altT || 0) < 3000) return; nav.altT = Date.now();
+  const keep = me.acc < 35 ? nav.alts.filter(a => distToLine(me, a.geometry.coordinates) < 40) : nav.alts;
+  if(keep.length !== nav.alts.length){ nav.alts = keep; drawNavAlts() } else relabelAlts();
+}
+function nearIdx(c, p){ let b = 0, bd = Infinity; c.forEach((x, i) => { const d = dist(p, {lon:x[0], lat:x[1]}); if(d < bd){ bd = d; b = i } }); return b }
+function switchAlt(k){ // tap a light-pink way while riding to switch onto it
+  const a = nav?.alts?.[k]; if(!a || !me) return;
+  const old = nav.route, c = a.geometry.coordinates, steps = flatSteps(a), mi = nearIdx(c, me);
+  let i = steps.length - 1;
+  for(let j = 1; j < steps.length; j++){ const l = steps[j].maneuver.location; if(nearIdx(c, {lon:l[0], lat:l[1]}) > mi){ i = j; break } }
+  nav.alts = nav.alts.filter(x => x !== a);
+  if(distToLine(me, old.geometry.coordinates) < 40) nav.alts.push(old);
+  Object.assign(nav, {route:a, steps, i, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), pref:a.pref || nav.pref, altT:0});
+  map.getSource('route').setData({type:'Feature', geometry:a.geometry, properties:{}});
+  try{ prepHazards() }catch(e){}
+  if(a.mainPct == null && nav.mode === 'bike') scoreMain([a]).catch(() => {});
+  drawNavAlts(); speak('Switched route'); navTick();
+}
+
 /* ---------- route choice: fastest, flattest and alternatives ---------- */
 let choosing = null;
 function showChoices(routes, mode){
@@ -1717,7 +1822,7 @@ function showChoices(routes, mode){
     findQuiet();
     let sel = routes.indexOf(routePref() === 'quiet' && quietest ? quietest : fastest);
     choosing = {routes, mode, pick: i => { sel = i; paint() }, sel: () => sel};
-    map.getSource('alts')?.setData({type:'FeatureCollection', features:routes.map((r, i) => ({type:'Feature', geometry:r.geometry, properties:{i}}))});
+    const drawPick = () => { const cur = routes[sel]; drawAlts(cur, pickAlts(routes, cur).map(r => ({r, i:routes.indexOf(r)})), i => { touched = true; sel = i; paint() }, r => r.duration, true) };
     const paint = () => {
       $('rsList').innerHTML = routes.map((r, i) => {
         const mins = Math.max(1, Math.round(r.duration / 60)), eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
@@ -1733,6 +1838,7 @@ function showChoices(routes, mode){
       $('rsCar').classList.toggle('on', !!cr); $('rsCar').classList.toggle('hide', mode !== 'bike');
       $('rsList').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { touched = true; sel = +b.dataset.r; paint() });
       map.getSource('route')?.setData({type:'Feature', geometry:routes[sel].geometry, properties:{}});
+      drawPick();
     };
     $('rsMode').textContent = mode === 'walk' ? 'Walking' : 'Cycling';
     let mainFail = false;
@@ -1748,7 +1854,7 @@ function showChoices(routes, mode){
         paint();
       });
     };
-    const showAlts = () => map.getSource('alts')?.setData({type:'FeatureCollection', features:routes.map((r, i) => ({type:'Feature', geometry:r.geometry, properties:{i}}))});
+    const showAlts = () => drawPick();
     const pts0 = [{lon:routes[0].geometry.coordinates[0][0], lat:routes[0].geometry.coordinates[0][1]}, (() => { const c = routes[0].geometry.coordinates; return {lon:c[c.length-1][0], lat:c[c.length-1][1]} })()];
     const wantCar = () => addCarRoute(routes, pts0).then(c => { if(c && choosing?.routes === routes){ showAlts(); paint(); getMain(1) } else if(!c && choosing?.routes === routes && !routes.some(r => r.car)) toast("Couldn't get the car route right now", 2500) }).catch(() => {});
     $('rsCar').onclick = () => { const on = !routes.some(r => r.car); if(!shift) S.set('carCmp', on);
@@ -1759,8 +1865,9 @@ function showChoices(routes, mode){
     $('rsList').onclick = () => { if(mainFail) getMain(1) };
     $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = '';
     const fit = routes.flatMap(r => r.geometry.coordinates); fitCoords(fit);
-    const done = r => { choosing = null; map.getSource('alts')?.setData(EMPTY); $('routeSheet').classList.add('hide'); resolve(r) };
-    $('rsGo').onclick = () => { const r = routes[sel]; findQuiet(); r.pref = r.car ? 'car' : r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast'; speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
+    const done = r => { choosing = null; clearAlts(); $('routeSheet').classList.add('hide'); resolve(r) };
+    const prefOf = r => r.car ? 'car' : r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast';
+    $('rsGo').onclick = () => { const r = routes[sel]; findQuiet(); r.pref = prefOf(r); r.others = pickAlts(routes, r); r.others.forEach(a => { a.pref = prefOf(a) }); speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
     $('rsCancel').onclick = () => { map.getSource('route')?.setData(EMPTY); done(null); if(dest) showPlace(dest, false) };
   });
 }
@@ -1799,7 +1906,8 @@ async function startNav(mode, via, fromHere=true, direct=false){
     } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
-    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance};
+    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, 2) : []};
+    try{ drawNavAlts() }catch(e){}
     try{ applySat() }catch(e){}
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
     prepHazards();
@@ -1857,7 +1965,7 @@ async function navTick(){
     $('navDist').textContent = sd === 'left' ? 'Arrived · ◀ left' : sd === 'right' ? 'Arrived · right ▶' : 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; return;
   }
-  hazardTick(); try{ laneTick() }catch(e){}
+  hazardTick(); try{ laneTick() }catch(e){} try{ altTick() }catch(e){}
   // move to next step once we pass the turn
   while(nav.i < st.length - 1){
     const loc = st[nav.i].maneuver.location;
@@ -1893,7 +2001,7 @@ async function navTick(){
           r = rs.reduce((a, b) => (b.hills.climb ?? 1e9) < (a.hills.climb ?? 1e9) ? b : a);
         } else r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.pref === 'car' ? 'car' : nav.mode);
         rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode, own:!!nav.ownWay});
-        if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }
+        if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0, alts:[]}); clearAlts(); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }
       }catch(e){}
       if(nav) nav.rerouting = false;
     }
@@ -1917,7 +2025,7 @@ function endNav(switching){
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
   const wasShape = nav && nav.via; nav = null; try{ applySat() }catch(e){} if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
-  map.getSource('route')?.setData({type:'FeatureCollection', features:[]}); clearDoorPath();
+  map.getSource('route')?.setData({type:'FeatureCollection', features:[]}); clearDoorPath(); try{ clearAlts() }catch(e){}
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
   headingUp = false; $('compBtn').classList.remove('on'); camUntil = performance.now() + 500; satTilt = false; map.easeTo({bearing:0, pitch: is3d ? 48 : 0, padding:{top:0, bottom:0, left:0, right:0}, duration:400});
   if(switching) return;
@@ -2225,7 +2333,7 @@ async function routeToDoor(place){
   if(nav && !nav.via && me){ // riding: swap the route for one that ends at this door
     toast('Door saved · rerouting to it', 2500); nav.rerouting = true;
     try{ const pts = [me, dest.door || dest], r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.pref === 'car' ? 'car' : nav.mode);
-      if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0, off:0, near:false, lastReroute:Date.now()}); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards();
+      if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0, off:0, near:false, lastReroute:Date.now(), alts:[]}); clearAlts(); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards();
         if(dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
         speak('Route updated to the door') }
     }catch(e){ toast('Route service is busy. Try again in a moment') }
