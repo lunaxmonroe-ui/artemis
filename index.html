@@ -351,7 +351,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612112010';
+const VERSION = '202612120700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -387,11 +387,11 @@ const ovpRest = {}; // server -> time it can be asked again (a busy server is le
 const OVC = {db:null, open(){ if(this.db) return this.db; this.db = new Promise((ok, no) => { try{ const r = indexedDB.open('artemis-ovp', 1); r.onupgradeneeded = () => r.result.createObjectStore('q'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) }catch(e){ no(e) } }).catch(() => null); return this.db },
   async get(k){ const db = await this.open(); if(!db) return null; return new Promise(ok => { try{ const r = db.transaction('q').objectStore('q').get(k); r.onsuccess = () => { const v = r.result; ok(v && Date.now() - v.t < 864e6 ? v.d : null) }; r.onerror = () => ok(null) }catch(e){ ok(null) } }) },
   async put(k, d){ const db = await this.open(); if(!db) return; try{ db.transaction('q', 'readwrite').objectStore('q').put({t:Date.now(), d}, k) }catch(e){} }};
-async function overpass(q, waitMs = 25000){
+async function overpass(q, waitMs = 25000, why = ''){
   const hit = await OVC.get(q).catch(() => null); if(hit) return hit;
-  const d = await overpassNet(q, waitMs); if(d && Array.isArray(d.elements) && !d.remark) OVC.put(q, d); return d;
+  const d = await overpassNet(q, waitMs, why); if(d && Array.isArray(d.elements) && !d.remark) OVC.put(q, d); return d;
 }
-async function overpassNet(q, waitMs){
+async function overpassNet(q, waitMs, why = ''){
   let lastErr; const now = Date.now();
   const order = OVERPASS.map((_, n) => (ovpGood + n) % OVERPASS.length), awake = order.filter(i => !(ovpRest[i] > now));
   for(const i of (awake.length ? awake : order.slice(0, 1))){
@@ -403,7 +403,7 @@ async function overpassNet(q, waitMs){
     }catch(e){ clearTimeout(t); lastErr = e;
       const code = String(e && e.message), slow = code === '429' || code === '504' || (e && e.name === 'AbortError');
       ovpRest[i] = Date.now() + (slow ? 180000 : 60000);
-      try{ rlog('error', new URL(OVERPASS[i]).host + ' (' + (code === '429' ? 'too many requests' : e && e.name === 'AbortError' ? 'timed out' : 'busy') + ')') }catch(x){} }
+      try{ rlog('error', new URL(OVERPASS[i]).host + ' (' + (code === '429' ? 'too many requests' : e && e.name === 'AbortError' ? 'timed out' : 'busy') + (why ? ', ' + why : '') + ')') }catch(x){} }
   }
   throw lastErr;
 }
@@ -451,7 +451,7 @@ async function packGet(kinds, box){
   return {elements:out, pack:true};
 }
 /* the pack when it covers the box, otherwise the live servers */
-async function packOr(kinds, box, q, waitMs){ const d = await packGet(kinds, box).catch(() => null); return d || overpass(q, waitMs) }
+async function packOr(kinds, box, q, waitMs){ const d = await packGet(kinds, box).catch(() => null); return d || overpass(q, waitMs, 'outside zone pack') }
 const boxAround = (p, m) => { const dy = m / 110540, dx = m / (Math.cos(p.lat * Math.PI / 180) * 111320); return [p.lon - dx, p.lat - dy, p.lon + dx, p.lat + dy] };
 /* restaurant and shop names in the pack cells around you (no server needed) */
 async function packNames(rx, c){
@@ -479,7 +479,11 @@ function failed(k){ const b = backoff[k] = backoff[k] || {n:0}; b.n++; b.until =
 function worked(k){ delete backoff[k] }
 async function getJSON(url, opts){
   let r; try{ r = await fetch(url, opts) }catch(e){ try{ rlog('error', new URL(url).host + ' (no connection)') }catch(x){} throw e }
-  if(!r.ok){ try{ rlog('error', new URL(url).host + ' ' + r.status) }catch(x){} throw new Error(r.status) }
+  if(!r.ok){ // e.g. "routing.openstreetmap.de match 400 NoSegment": which service, and the routing server's own reason
+    try{ const u = new URL(url), svc = u.host === 'routing.openstreetmap.de' ? ' ' + (u.pathname.split('/')[2] || '') : '';
+      let code = ''; try{ const b = await r.clone().json(); if(b && typeof b.code === 'string') code = ' ' + b.code.slice(0, 20) }catch(x){}
+      rlog('error', u.host + svc + ' ' + r.status + code) }catch(x){}
+    throw new Error(r.status) }
   return r.json();
 }
 
@@ -971,8 +975,10 @@ function mbxSetup(){
 // backup: look the number up in OpenStreetMap's own address records (covers numbers the search engine doesn't know)
 async function osmAddr(num, street){
   const st = String(street).replace(/[^A-Za-z' -]/g, '').trim(); if(!num || st.length < 3) return null;
-  const q = `[out:json][timeout:12];nwr["addr:housenumber"~"^${num}([A-Za-z]|[ ,;/-]|$)"]["addr:street"~"^${st}$",i](${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon});out center tags 10;`;
-  const d = await overpass(q, 10000);
+  const mc = map.getCenter(), inLdn = mc.lat > LONDON.minLat && mc.lat < LONDON.maxLat && mc.lng > LONDON.minLon && mc.lng < LONDON.maxLon;
+  const bb = !inLdn ? `${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon}` : [Math.max(LONDON.minLat, mc.lat - 0.055), Math.max(LONDON.minLon, mc.lng - 0.09), Math.min(LONDON.maxLat, mc.lat + 0.055), Math.min(LONDON.maxLon, mc.lng + 0.09)].map(v => v.toFixed(4)).join(',');
+  const q = `[out:json][timeout:12];nwr["addr:housenumber"~"^${num}([A-Za-z]|[ ,;/-]|$)"]["addr:street"~"^${st}$",i](${bb});out center tags 10;`;
+  const d = await overpass(q, 10000, 'address lookup');
   const c = map.getCenter(), els = (d.elements || []).map(el => ({el, lat: el.lat ?? el.center?.lat, lon: el.lon ?? el.center?.lon})).filter(x => x.lat != null)
     .sort((a, b) => (String(a.el.tags['addr:housenumber']) === num ? 0 : 1) - (String(b.el.tags['addr:housenumber']) === num ? 0 : 1) || dist({lat:c.lat, lon:c.lng}, a) - dist({lat:c.lat, lon:c.lng}, b));
   if(!els.length) return null;
@@ -3002,8 +3008,10 @@ async function quietRoute(pts){
   // street names: match the quiet line to the street network
   try{
     const step = Math.max(1, Math.ceil(coords.length / 90)), sm = coords.filter((c, i) => i % step === 0 || i === coords.length-1);
-    const m = await getJSON(`https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&gaps=ignore&tidy=true&radiuses=${sm.map(() => 25).join(';')}`);
-    const mt = m.matchings && m.matchings[0];
+    const mu = rad => `https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&gaps=ignore&tidy=true&radiuses=${sm.map(() => rad).join(';')}`;
+    // quiet routes often use paths a little away from the street network: if 25 m doesn't match, try once at 50 m
+    const m = await getJSON(mu(25)).catch(e => String(e && e.message) === '400' ? getJSON(mu(50)) : null);
+    const mt = m && m.matchings && m.matchings[0];
     if(mt && m.matchings.length === 1 && mt.confidence > 0.3){ steps = flatSteps(mt); if(steps.length) steps[steps.length-1].maneuver.type = 'arrive' }
   }catch(e){}
   if(!steps) steps = stepsFromLine(coords);
@@ -4103,7 +4111,7 @@ async function nameSearch(v){
   if(!L.length){ // nothing in your zone: ask the live servers across London
     const rx = q.replace(/[’‘`']/g, '').replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\$&').split('').join("['’]?");
     const bb = `${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon}`;
-    try{ const d = await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb}););out center tags 15;`, 12000);
+    try{ const d = await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb}););out center tags 15;`, 12000, 'name search');
       L = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
         return row(t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '', t.amenity || t.shop, (t.cuisine || '').split(';')[0]) }).filter(Boolean) }catch(e){}
   }
