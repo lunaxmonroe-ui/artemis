@@ -356,7 +356,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612121400';
+const VERSION = '202612121455';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1722,12 +1722,20 @@ function profileSvg(prof){
 let altMarks = [];
 function clearAlts(){ altMarks.forEach(a => a.m.remove()); altMarks = []; map.getSource('alts')?.setData(EMPTY) }
 const sameRoute = (a, b) => Math.abs(a.distance - b.distance) < 15 && Math.abs(a.duration - b.duration) < 15;
-function pickAlts(routes, cur){ // up to 2 others: a quieter one first (if there is one), then the quickest
+const MAX_ALTS = 3;
+function overlap(r, o){ // share of r's length that runs along o (within 25 m)
+  const c = r.geometry.coordinates, L = o.geometry.coordinates, step = Math.max(1, Math.floor(c.length / 40));
+  let n = 0, on = 0;
+  for(let i = 0; i < c.length; i += step){ n++; if(distToLine({lon:c[i][0], lat:c[i][1]}, L) < 25) on++ }
+  return n ? on / n : 1;
+}
+const nearCopy = (r, o) => sameRoute(r, o) || overlap(r, o) > 0.92;
+function pickAlts(routes, cur){ // up to 3 others: a quieter one first (if there is one), then the quickest; near-copies skipped
   const uniq = [];
-  for(const r of routes.filter(r => r !== cur && !sameRoute(r, cur)).sort((a, b) => a.duration - b.duration)) if(!uniq.some(u => sameRoute(u, r))) uniq.push(r);
+  for(const r of routes.filter(r => r !== cur && !nearCopy(r, cur)).sort((a, b) => a.duration - b.duration)) if(!uniq.some(u => nearCopy(r, u))) uniq.push(r);
   const out = [], q = uniq.filter(r => !r.car && r.mainPct != null).sort((a, b) => a.mainPct - b.mainPct)[0];
   if(q && cur.mainPct != null && q.mainPct <= cur.mainPct - 5) out.push(q);
-  for(const r of uniq){ if(out.length >= 2) break; if(!out.includes(r)) out.push(r) }
+  for(const r of uniq){ if(out.length >= MAX_ALTS) break; if(!out.includes(r)) out.push(r) }
   return out;
 }
 const altMainTxt = r => r.mainPct == null ? 'main roads …' : r.mainPct < 3 ? 'no main roads' : r.mainPct + '% main';
@@ -1906,7 +1914,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
     } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
-    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, 2) : []};
+    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : []};
     try{ drawNavAlts() }catch(e){}
     try{ applySat() }catch(e){}
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
