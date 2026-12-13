@@ -147,6 +147,16 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 84px)}body:h
 #dlBtn small{font-size:12px;font-weight:700;opacity:.8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dlBtn.job{background:#ffd23f}#dlBtn.done{background:#ff4fa3;color:#fff}#dlBtn:active{transform:scale(.97)}
 body:has(#navTop:not(.hide)) #dlBtn{top:calc(var(--st) + 118px)}body:has(#top.typing) #dlBtn{display:none}body:has(#modal:not(.hide)) #dlBtn{display:none}
+#dlBtn{display:none!important}
+#ask{position:fixed;left:74px;right:12px;top:calc(var(--st) + 12px);z-index:8;background:#fff;color:#1f2430;border:3px solid #1f2430;border-radius:18px;padding:10px 12px;box-shadow:0 2px 0 rgba(31,36,48,.18),0 8px 22px rgba(31,36,48,.25);transform:translateY(-16px) scale(.96);opacity:0;transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s;pointer-events:none}
+#ask.show{transform:none;opacity:1;pointer-events:auto}
+#ask b{display:block;font-size:19px;line-height:1.15}#ask small{display:block;color:#59645e;font-weight:700;font-size:12.5px;margin-top:2px}
+#ask .ar{display:flex;gap:8px;margin-top:9px}#ask .ar button{flex:1;min-height:46px;border-radius:14px;border:2.5px solid #1f2430;font-weight:800;font-size:16px;background:#fff;color:#1f2430}
+#ask .ar button.y{background:#ffd23f}#ask .ar button.g{background:#14B85A;color:#fff}#ask .ar button.k{flex:0 0 auto;padding:0 12px;font-size:13px;color:#b3261e;border-color:#e8c4c0}
+#askDots{position:fixed;right:12px;top:calc(var(--st) + 12px);z-index:7;display:flex;gap:8px}
+#askDots button{width:40px;height:40px;border-radius:50%;border:2.5px solid #1f2430;background:#ffd23f;font-size:19px;box-shadow:0 3px 10px rgba(31,36,48,.25)}
+body:has(#navTop:not(.hide)) #ask,body:has(#navTop:not(.hide)) #askDots{top:calc(var(--st) + 118px)}
+body:has(#top.typing) #askDots,body:has(#modal:not(.hide)) #askDots,body:has(#ask.show) #askDots{display:none}
 #dlName{position:fixed;left:10px;right:10px;top:calc(var(--st) + 74px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:12px 14px}
 body:has(#navTop:not(.hide)) #dlName{top:calc(var(--st) + 180px)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -189,6 +199,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
   <button class="fab" id="compBtn" aria-label="Turn map to face my direction"><svg id="compNeedle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 16.2 12H7.8z" fill="#ff3b5c" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 21.5 7.8 12h8.4z" fill="#fff" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.6" fill="#1f2430"/></svg></button>
 </div>
 <button id="dlBtn" aria-label="Picked up: log the pickup here"></button>
+<div id="ask" role="alertdialog" aria-live="assertive"></div><div id="askDots"></div>
 <div id="dlName" class="hide"></div>
 <div class="panel" id="top">
   <button id="pHandle" aria-label="Show recent places"><span></span></button>
@@ -267,7 +278,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <div id="tagBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:8;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How was this drop?</b><button class="ib" id="tagX" aria-label="Skip">✕</button></div>
   <div class="chips" id="tagChips"></div>
-  <button class="chip" id="hereDoor" style="margin-top:8px;width:100%;background:#14B85A;color:#fff;font-weight:700;border:0">📍 I'm at the door now — save it</button>
+  <button class="chip hide" id="hereDoor" style="margin-top:8px;width:100%;background:#14B85A;color:#fff;font-weight:700;border:0">📍 I'm at the door now — save it</button>
 </div>
 <div id="dcBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
   <b>Is the pink dot on the door?</b>
@@ -356,7 +367,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612130500';
+const VERSION = '202612130530';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1057,7 +1068,7 @@ async function smartSearch(raw){
   return false;
 }
 $('pasteBtn').onclick = async () => {
-  try{ const t = await navigator.clipboard.readText(); if(!t) throw 0; $('q').value = t.replace(/\s+/g,' ').trim(); if(await smartSearch(t)) autoStart() }
+  try{ const t = await navigator.clipboard.readText(); if(!t) throw 0; $('q').value = t.replace(/\s+/g,' ').trim(); if(await smartSearch(t)){ autoStart(); askPickup() } }
   catch(e){ $('q').focus(); toast('Press and hold in the search box, then tap Paste') }
 };
 
@@ -1118,7 +1129,7 @@ $('scanFile').onchange = async () => {
     if(!addr && pk){ addr = pk[1] }
     if(!addr){ toast("Couldn't spot an address in that screenshot. Make sure the address is on screen.", 4000); return }
     $('q').value = addr;
-    if(await smartSearch(addr)) autoStart();
+    if(await smartSearch(addr)){ autoStart(); askPickup() }
   }catch(e){ toast("Couldn't read that screenshot. Try again.") }
 };
 
@@ -1179,7 +1190,7 @@ function showHist(p){
 }
 let tagT = null;
 function logDrop(){
-  if(!dest || dest.food) return null;
+  if(!dest || dest.food || dest.pickup) return null;
   const fav = favs.find(f => dist(f, dest) < 15); if(fav && ['Home','Work','Restaurant'].includes(fav.cat)) return null;
   const d = {id:uid(), t:Date.now(), title:dest.title, pc:dest.pc || '', num:dest.num || '', key:noteKey(dest.pc, dest.num), aKey:normAddr(dest.title || ''), lat:dest.lat, lon:dest.lon,
     door: dest.door ? {lat:dest.door.lat, lon:dest.door.lon, kind:dest.door.kind} : null, tag:null};
@@ -3870,6 +3881,111 @@ function dlEta(){
 setInterval(() => { try{ dlTick(); dlEta() }catch(e){} }, 2000);
 setInterval(() => { try{ dlTrace() }catch(e){} }, 5000);
 
+/* --- pop-ups at the top instead of the old Picked up / Delivered button ---
+   1) after you paste or scan an address: "Picking up here?"
+   2) riding away from that pickup: "Picked up from X?"  (logged as of when you left it)
+   3) arriving at the drop: "Delivered?"
+   4) stopping at the door: "Save this door?"
+   Ignored for 40 s, a pop-up shrinks to a small dot at the top right; tap the dot to bring it back. */
+const ASK_FADE = 40000;
+let askCur = null, askWait = [], pkPlan = S.get('pkPlan', null), lastDrop = null, doorAsked = null, delAsked = null;
+if(pkPlan && Date.now() - pkPlan.t > 90 * 60000) pkPlan = null;
+const ASK_IC = {pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪'};
+function askShow(a){ // a = {kind, title, sub, btns:[{t, cls, fn}], until: () => still relevant?}
+  if(askCur && askCur.kind !== a.kind) askPark(askCur);
+  askWait = askWait.filter(x => x.kind !== a.kind);
+  askCur = a; clearTimeout(askShow.t);
+  const el = $('ask');
+  el.innerHTML = `<b>${esc(a.title)}</b>${a.sub ? `<small>${esc(a.sub)}</small>` : ''}<div class="ar">${a.btns.map((b, i) => `<button class="${b.cls || ''}" data-i="${i}">${esc(b.t)}</button>`).join('')}</div>`;
+  el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const fn = a.btns[+b.dataset.i].fn; askDone(a.kind); try{ fn && fn() }catch(e){} });
+  el.classList.add('show'); navigator.vibrate?.(40);
+  askShow.t = setTimeout(() => { if(askCur === a){ askPark(a); askCur = null; el.classList.remove('show') } }, ASK_FADE);
+  askDots();
+}
+function askPark(a){ if(!askWait.some(x => x.kind === a.kind)) askWait.push(a); askDots() }
+function askDone(kind){
+  askWait = askWait.filter(x => x.kind !== kind);
+  if(askCur && askCur.kind === kind){ askCur = null; clearTimeout(askShow.t); $('ask').classList.remove('show'); const nx = askWait.pop(); if(nx) setTimeout(() => askShow(nx), 400) }
+  askDots();
+}
+function askDots(){
+  askWait = askWait.filter(a => !a.until || a.until());
+  const el = $('askDots'); if(!el) return;
+  el.innerHTML = askWait.map((a, i) => `<button data-i="${i}" aria-label="${esc(a.title)}">${ASK_IC[a.kind] || '•'}</button>`).join('');
+  el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const a = askWait[+b.dataset.i]; if(a) askShow(a) });
+}
+/* 1) after paste / scan */
+function askPickup(){
+  if(!dest || dlJob) return; // on a job, a new address is the drop
+  const p = dest;
+  askShow({kind:'pick', title:'Picking up here?', sub:p.title,
+    btns:[{t:'Yes, pickup', cls:'y', fn:() => { pkPlan = {name:p.pickup || p.title, lat:p.lat, lon:p.lon, t:Date.now(), near:null}; S.set('pkPlan', pkPlan); p.pickup = p.pickup || p.title; toast("Got it. I'll ask when you leave with the food", 2500) }},
+          {t:'No, a drop', fn:() => {}}],
+    until:() => dest === p && !dlJob});
+}
+function stoppedFor(ms){ // standing still (GPS hasn't moved more than ~5 m) for ms
+  if(!me || (me.speed || 0) > 0.9) return false;
+  const now = Date.now(), pts = dlBuf.filter(p => now - p.t <= ms);
+  return pts.length >= 2 && now - pts[0].t >= ms * 0.6 && pts.every(p => dist(p, me) < 5);
+}
+function askTick(){
+  if(!me || Date.now() - me.t > 6000) return;
+  const good = (me.acc || 99) <= 30, now = Date.now();
+  // 2) leaving the pickup
+  if(pkPlan && !dlJob){
+    if(now - pkPlan.t > 90 * 60000){ pkPlan = null; S.set('pkPlan', null) }
+    else { const d = dist(me, pkPlan);
+      if(good && d < 70){ pkPlan.near = {t:now, lat:me.lat, lon:me.lon}; pkPlan.left = false }
+      else if(pkPlan.near && !pkPlan.left && d > 90 && ((me.speed || 0) > 2 || dlRideN > 0)){
+        pkPlan.left = true; const pk = pkPlan, at = pk.near;
+        speak('Picked up from ' + pk.name + '?');
+        askShow({kind:'picked', title:`Picked up from ${pk.name}?`, sub:`Left at ${hhmm(at.t)}`,
+          btns:[{t:'Picked up', cls:'y', fn:() => { if(dlJob) return; pkPlan = null; S.set('pkPlan', null); dlPickup({t:at.t, pos:at, name:pk.name, lat:pk.lat, lon:pk.lon}) }},
+                {t:'Not yet', fn:() => {}}],
+          until:() => !dlJob && !!pkPlan});
+      }
+    }
+  }
+  // 3) at the drop
+  const to = dest && !dest.food && !dest.pickup ? dest : null;
+  if(dlJob && to && delAsked !== dlJob.id){
+    const d = Math.min(dist(me, to), to.door ? dist(me, to.door) : 1e9);
+    if(d < 60 && ((nav && nav.arrived) || (good && stoppedFor(4000)))){
+      delAsked = dlJob.id; const job = dlJob;
+      askShow({kind:'deliver', title:'Delivered?', sub:to.title + (job.restaurant ? ' · from ' + job.restaurant : ''),
+        btns:[{t:'Delivered', cls:'g', fn:() => { if(dlJob === job) dlDeliver() }}, {t:'Not yet', fn:() => {}}, {t:'Cancel job', cls:'k', fn:() => { if(dlJob === job) dlCancel() }}],
+        until:() => dlJob === job});
+    }
+  }
+  // a job with no drop address: keep a dot so Delivered is always one tap away
+  if(dlJob && !askCur && !askWait.some(a => a.kind === 'deliver')){
+    const job = dlJob;
+    askPark({kind:'deliver', title:'Delivered?', sub:(job.restaurant ? 'From ' + job.restaurant + ' · ' : '') + 'picked up ' + hhmm(job.pickedUp),
+      btns:[{t:'Delivered', cls:'g', fn:() => { if(dlJob === job) dlDeliver() }}, {t:'Not yet', fn:() => {}}, {t:'Cancel job', cls:'k', fn:() => { if(dlJob === job) dlCancel() }}],
+      until:() => dlJob === job});
+  }
+  // 4) stopped at the door: not where the bike stopped (or stood still a good while), close to the drop
+  const dp = to || (lastDrop && now - lastDrop.t < 10 * 60000 ? lastDrop.to : null);
+  if(dp && doorAsked !== dp && good && (me.acc || 99) <= 25){
+    const d = dist(me, dp), mine = findDoorMark(dp), walked = !dlRide || now - dlRide.t > 10 * 60000 || dist(dlRide, me) >= 8;
+    if(d < 60 && (nav ? nav.arrived || nav.near : true) && ((walked && stoppedFor(5000)) || stoppedFor(15000)) && !(mine && dist({lat:mine.eLat, lon:mine.eLon}, me) < 6)){
+      doorAsked = dp; const spot = {lat:me.lat, lon:me.lon};
+      askShow({kind:'door', title:mine ? 'Move the door to here?' : 'Save this door?', sub:dp.title + ' · ±' + Math.round(me.acc) + ' m',
+        btns:[{t:mine ? 'Move it here' : 'Save door', cls:'g', fn:() => { const m = saveDoor(dp, spot.lat, spot.lon); doorToDrop(dp, spot); hideTags(); askTip(m) }}, {t:'Not now', fn:() => {}}],
+        until:() => Date.now() - now < 15 * 60000});
+    }
+  }
+}
+/* a door saved just after Delivered: fix that drop's door spot in the log and the cloud */
+function doorToDrop(p, spot){
+  if(!lastDrop || lastDrop.to !== p || Date.now() - lastDrop.t > 15 * 60000) return;
+  const row = lastDrop.row; row.drop_door_lat = spot.lat; row.drop_door_lon = spot.lon;
+  const l = dlLog.find(x => x.client_id === row.client_id); if(l){ l.drop_door_lat = spot.lat; l.drop_door_lon = spot.lon; l.synced = false }
+  dlQueue.push({...row}); dlSave(); dlSync();
+}
+setInterval(() => { try{ askTick() }catch(e){} }, 2000);
+setTimeout(askDots, 1500);
+
 /* --- the button: grey = no job, yellow = on the drop, pink flash = delivered --- */
 let dlFlash = 0;
 function dlPaint(){
@@ -3879,18 +3995,18 @@ function dlPaint(){
   b.setAttribute('aria-label', dlJob ? 'Delivered: log the drop here' : 'Picked up: log the pickup here');
 }
 function dlNeedGps(){ startGPS(); if(!me || Date.now() - me.t > 15000){ toast('Waiting for GPS… tap again in a moment'); return true } return false }
-function dlPickup(){
+function dlPickup(o = {}){ // o = {t, pos, name}: log it as of the moment you left the pickup (from the pop-up)
   if(dlNeedGps()) return;
-  const now = Date.now(), bike = dlBikeFor(now - 40 * 60000);
-  const destPk = dest && (dest.food || dest.pickup) && dist(me, dest) < 120 ? {name:dest.pickup || dest.title, lat:dest.lat, lon:dest.lon} : null;
-  const place = (waitS && {name:waitS.name}) || destPk || dlFoodNear(me, 40);
+  const now = o.t || Date.now(), at = o.pos || me, bike = dlBikeFor(now - 40 * 60000);
+  const destPk = dest && (dest.food || dest.pickup) && dist(at, dest) < 120 ? {name:dest.pickup || dest.title, lat:dest.lat, lon:dest.lon} : null;
+  const place = (o.name && {name:o.name, lat:o.lat, lon:o.lon}) || (waitS && {name:waitS.name}) || destPk || dlFoodNear(at, 40);
   const name = place?.name || '';
   const arrived = waitS ? Math.min(waitS.t0, bike ? bike.t : waitS.t0) : bike ? bike.t : null;
   if(waitS) stopWait(true);
   dlJob = {id:uid(), restaurant:name, pickedUp:now, pkArrived:arrived, pkBike: bike ? {lat:bike.lat, lon:bike.lon} : null,
-    pkDoor:{lat:me.lat, lon:me.lon}, trace:[[r5(me.lon), r5(me.lat), 0]], eta:null};
+    pkDoor:{lat:at.lat, lon:at.lon}, trace:[[r5(at.lon), r5(at.lat), 0]], eta:null};
   dlSave(); dlPaint(); navigator.vibrate?.(30);
-  if(name) dlRememberPickupDoor(name, place); else dlAskName();
+  if(name){ if(!o.pos) dlRememberPickupDoor(name, place) } else dlAskName();
   toast(`Picked up${name ? ' at ' + name : ''} ✓` + (arrived ? ` · waited ${Math.max(0, Math.round((now - arrived) / 60000))} min` : ''), 3000);
 }
 /* next time you go to this restaurant, Artemis shows the door you used */
@@ -3957,7 +4073,7 @@ function dlDeliver(){
   };
   try{ if(to && dist(me, to) < 150 && !findDoorMark(to) && (me.acc || 99) < 30) saveDoor(to, me.lat, me.lon) }catch(e){}
   dlLog.unshift({...row, synced:false}); if(dlLog.length > 1000) dlLog.length = 1000;
-  dlQueue.push(row); dlJob = null; dlSave();
+  dlQueue.push(row); dlJob = null; dlSave(); lastDrop = {row, t:now, to};
   dlFlash = Date.now() + 2500; dlPaint(); setTimeout(dlPaint, 2600); navigator.vibrate?.([30, 60, 30]);
   toast(`Delivered ✓ · ${Math.round(row.job_min)} min` + (row.minutes_saved != null ? ` · ${row.minutes_saved >= 0 ? row.minutes_saved + ' min ahead of' : -row.minutes_saved + ' min behind'} the ETA` : ''), 3500);
   dlSync(); setTimeout(dlReportUp, 1500);
