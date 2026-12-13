@@ -367,7 +367,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612130600';
+const VERSION = '202612130630';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2362,7 +2362,7 @@ function lookSpot(p){
   try{
     const geo = f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
     const street = String(p.street || (p.title || '').replace(/^\s*\d+[a-z]?\s+/i, '')).trim().toLowerCase();
-    let lines = street.length > 3 ? map.querySourceFeatures(VSRC, {sourceLayer:'transportation_name'}).filter(f => (f.properties.name || '').toLowerCase() === street).flatMap(geo) : [];
+    let lines = street.length > 3 ? map.querySourceFeatures(VSRC, {sourceLayer:'transportation_name'}).filter(f => streetOk(f.properties.name, street)).flatMap(geo) : []; // its own street, so the view isn't from a back lane or the next road over
     if(!lines.some(l => distToLine(t, l) < 60)) lines = map.querySourceFeatures(VSRC, {sourceLayer:'transportation'}).filter(f => !['path','rail','transit','ferry'].includes(f.properties.class)).flatMap(geo);
     const k = Math.cos(t.lat*Math.PI/180)*111320, K = 110540;
     for(const l of lines) for(let i = 0; i < l.length-1; i++){
@@ -3924,7 +3924,7 @@ setInterval(() => { try{ dlTrace() }catch(e){} }, 5000);
    4) stopping at the door: "Save this door?"
    Ignored for 40 s, a pop-up shrinks to a small dot at the top right; tap the dot to bring it back. */
 const ASK_FADE = 40000;
-let askCur = null, askWait = [], pkPlan = S.get('pkPlan', null), lastDrop = null, doorAsked = null, delAsked = null;
+let pkAsked = null, askCur = null, askWait = [], pkPlan = S.get('pkPlan', null), lastDrop = null, doorAsked = null, delAsked = null;
 if(pkPlan && Date.now() - pkPlan.t > 90 * 60000) pkPlan = null;
 const ASK_IC = {pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪'};
 function askShow(a){ // a = {kind, title, sub, btns:[{t, cls, fn}], until: () => still relevant?}
@@ -3967,6 +3967,19 @@ function stoppedFor(ms){ // standing still (GPS hasn't moved more than ~5 m) for
 function askTick(){
   if(!me || Date.now() - me.t > 6000) return;
   const good = (me.acc || 99) <= 30, now = Date.now();
+  // 1b) opened Artemis at the restaurant (no address pasted): standing at a food place -> "Picking up at X?"
+  if(!dlJob && !pkPlan && good && !askCur && !(nav && !nav.arrived)){
+    const atDest = dest && (dest.food || dest.pickup) && dist(me, dest) < 60;
+    const fp = atDest ? {name:dest.pickup || dest.title, lat:dest.lat, lon:dest.lon} : dlFoodNear(me, 25);
+    if(pkAsked && dist(me, pkAsked) > 150) pkAsked = null;
+    if(fp && !pkAsked && stoppedFor(atDest ? 8000 : 20000)){ // 20 s still next to a takeaway, so red lights on a high street don't count
+      pkAsked = {lat:me.lat, lon:me.lon}; const here = {t:now, lat:me.lat, lon:me.lon};
+      askShow({kind:'pick', title:`Picking up at ${fp.name}?`, sub:"I'll ask \"Picked up?\" when you ride off",
+        btns:[{t:'Yes, pickup', cls:'y', fn:() => { pkPlan = {name:fp.name, lat:fp.lat ?? here.lat, lon:fp.lon ?? here.lon, t:Date.now(), near:here}; S.set('pkPlan', pkPlan); try{ if(!waitS) startWait(fp.name) }catch(e){} }},
+              {t:'No', fn:() => {}}],
+        until:() => !dlJob && !pkPlan && dist(me, here) < 150});
+    }
+  }
   // 2) leaving the pickup
   if(pkPlan && !dlJob){
     if(now - pkPlan.t > 90 * 60000){ pkPlan = null; S.set('pkPlan', null) }
@@ -3986,7 +3999,8 @@ function askTick(){
   const to = dest && !dest.food && !dest.pickup ? dest : null;
   if(dlJob && to && delAsked !== dlJob.id){
     const d = Math.min(dist(me, to), to.door ? dist(me, to.door) : 1e9);
-    if(d < 60 && ((nav && nav.arrived) || (good && stoppedFor(4000)))){
+    const walkedD = !dlRide || now - dlRide.t > 10 * 60000 || dist(dlRide, me) >= 8;
+    if(d < 60 && good && ((walkedD && stoppedFor(5000)) || stoppedFor(15000))){ // at the door, not where you left the bike
       delAsked = dlJob.id; const job = dlJob;
       askShow({kind:'deliver', title:'Delivered?', sub:to.title + (job.restaurant ? ' · from ' + job.restaurant : ''),
         btns:[{t:'Delivered', cls:'g', fn:() => { if(dlJob === job) dlDeliver() }}, {t:'Not yet', fn:() => {}}, {t:'Cancel job', cls:'k', fn:() => { if(dlJob === job) dlCancel() }}],
@@ -4002,7 +4016,7 @@ function askTick(){
   }
   // 4) stopped at the door: not where the bike stopped (or stood still a good while), close to the drop
   const dp = to || (lastDrop && now - lastDrop.t < 10 * 60000 ? lastDrop.to : null);
-  if(dp && doorAsked !== dp && good && (me.acc || 99) <= 25){
+  if(dp && doorAsked !== dp && good && (me.acc || 99) <= 25 && !(askCur && askCur.kind === 'deliver') && !(dlJob && to === dp && delAsked !== dlJob.id)){ // Delivered first, then the door
     const d = dist(me, dp), mine = findDoorMark(dp), walked = !dlRide || now - dlRide.t > 10 * 60000 || dist(dlRide, me) >= 8;
     if(d < 60 && (nav ? nav.arrived || nav.near : true) && ((walked && stoppedFor(5000)) || stoppedFor(15000)) && !(mine && dist({lat:mine.eLat, lon:mine.eLon}, me) < 6)){
       doorAsked = dp; const spot = {lat:me.lat, lon:me.lon};
