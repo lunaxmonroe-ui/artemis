@@ -367,7 +367,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612130530';
+const VERSION = '202612130600';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1025,7 +1025,28 @@ async function flatMatch(v){
 const normAddr = s => String(s || '').toLowerCase().replace(/\b(?:flat|apartment|apt|unit)\s*([a-z0-9]{1,3})\b[\s,]+(\d+)\b/g, '$2$1').replace(/\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/g, '').replace(/\b(flat|apartment|apt|unit|london|uk|united kingdom)\b/g, '').replace(/[^a-z0-9]/g, '');
 function mySpot(text){
   const k = normAddr(text); if(k.length < 5) return null;
-  return favs.find(f => { const n = normAddr(f.name); return n.length >= 5 && (k.startsWith(n) || n.startsWith(k) || k.includes(n)) }) || null;
+  return favs.find(f => { const n = normAddr(f.name); return n.length >= 5 && (k === n || (k.startsWith(n) && !/\d/.test(k[n.length] || ''))) }) || null; // whole-name match only: "31 Beacon Hill" never opens a saved "1 Beacon Hill"
+}
+/* address checks: a result is only used if the number, the street and the postcode all agree with what you pasted */
+const ST_ABBR = {rd:'road', st:'street', ln:'lane', ave:'avenue', av:'avenue', cl:'close', gdns:'gardens', gro:'grove', pl:'place', sq:'square', ter:'terrace', terr:'terrace', cres:'crescent', dr:'drive', pde:'parade', ct:'court', mws:'mews', wk:'walk'};
+const streetNorm = s => String(s || '').toLowerCase().replace(/[.']/g, '').split(/[^a-z0-9]+/).filter(Boolean).map(w => ST_ABBR[w] || w).join('');
+function streetOk(found, wanted){ const a = streetNorm(found), b = streetNorm(wanted); return !!a && !!b && (a === b || (b.length >= 6 && a.startsWith(b)) || (a.length >= 6 && b.startsWith(a))) }
+const pcCache = new Map();
+function pcCentre(pc){
+  if(!pc) return Promise.resolve(null);
+  if(!pcCache.has(pc)) pcCache.set(pc, getJSON('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc.replace(/\s/g, ''))).then(d => d && d.result ? {lat:d.result.latitude, lon:d.result.longitude} : null).catch(() => { pcCache.delete(pc); return null }));
+  return pcCache.get(pc);
+}
+function addrOk(c, want, centre){ // c = {lat, lon, pc, num, street}
+  if(c == null || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) return false;
+  if(want.num && baseNum(c.num) !== baseNum(want.num)) return false;
+  if(want.street && !streetOk(c.street, want.street)) return false;
+  if(want.pc){
+    const samePc = c.pc && postcodeOf(c.pc) === want.pc;
+    if(centre){ if(!samePc && dist(c, centre) > 600) return false; if(samePc && dist(c, centre) > 1500) return false } // a postcode is a few streets at most
+    else if(c.pc && !samePc) return false;
+  }
+  return true;
 }
 async function smartSearch(raw){
   const text = String(raw||'').replace(/\s+/g,' ').trim(); if(!text) return;
@@ -1039,28 +1060,39 @@ async function smartSearch(raw){
   const blockM = text.match(/\b([A-Z][A-Za-z']+(?:\s[A-Z][A-Za-z']+)*\s(?:House|Court|Lodge|Mansions|Tower|Point|Building|Estate))\b/);
   const sub = [flat && 'Flat '+flat, blockM && blockM[1], pc].filter(Boolean).join(' · ');
   toast('Finding address…', 1500);
+  const want = {num, street: streetM ? streetM[2].trim() : '', pc}, centreP = pcCentre(pc);
+  const exactNum = c => !num || String(c.num || '').toLowerCase() === num.toLowerCase();
+  const pick = (cands, centre) => { const ok = cands.filter(c => addrOk(c, want, centre)); return ok.find(exactNum) || ok[0] || null };
+  const title = c => num && streetM ? `${num.toUpperCase()} ${c.street || streetM[2].trim()}` : c.title;
   if(mbxKey()){
     try{
-      const mb = await mapbox(text.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i, '').trim(), 5);
-      const ok = mb.find(m => (!pc || !m.pc || postcodeOf(m.pc) === pc) && (!num || String(m.num).toLowerCase() === num.toLowerCase() || baseNum(m.num) === baseNum(num))) || (num ? null : mb[0]);
-      if(ok){ showPlace({title: num && baseNum(ok.num) === baseNum(num) && String(ok.num).toLowerCase() !== num.toLowerCase() ? `${num.toUpperCase()} ${ok.street}` : ok.title, sub:[sub, ok.sub].filter(Boolean).join(' · '), lat:ok.lat, lon:ok.lon, pc:ok.pc || pc, num: num || ok.num, street:ok.street}, true); return true }
+      const [mb, centre] = await Promise.all([mapbox(text.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i, '').trim(), 5), centreP]);
+      const ok = (num || pc) ? pick(mb, centre) : null; // a bare name with no number or postcode: let the list below decide, never guess
+      if(ok){ showPlace({title:title(ok), sub:[sub, ok.sub].filter(Boolean).join(' · '), lat:ok.lat, lon:ok.lon, pc:ok.pc || pc, num: num || ok.num, street:ok.street}, true); return true }
     }catch(e){}
   }
   const tries = [streetM && `${num} ${streetM[2]} ${pc}`, blockM && `${blockM[1]} ${pc}`, text.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i,'')].filter(Boolean);
   for(const q of tries){
     try{
-      const fs = await photon(q);
-      const best = fs.find(f => (!pc || postcodeOf(f.properties.postcode) === pc || !f.properties.postcode) && (!num || String(f.properties.housenumber||'').toLowerCase() === num.toLowerCase())) || (num ? fs.find(f => (!pc || postcodeOf(f.properties.postcode) === pc || !f.properties.postcode) && baseNum(f.properties.housenumber) === baseNum(num) && (!streetM || (f.properties.street||'').toLowerCase().includes(streetM[2].trim().toLowerCase()))) || null : fs[0]);
-      if(best){ const L = photonLabel(best.properties); { showPlace({title:L.title, sub: sub || L.sub, lat:best.geometry.coordinates[1], lon:best.geometry.coordinates[0], pc: pc || best.properties.postcode || '', num: num || best.properties.housenumber || '', street: best.properties.street || (streetM ? streetM[2] : '')}, true); return true } }
+      const [fs, centre] = await Promise.all([photon(q), centreP]);
+      const cands = fs.map(f => { const pr = f.properties; return {...photonLabel(pr), lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:pr.postcode || '', num:pr.housenumber || '', street:pr.street || (pr.type === 'street' ? pr.name : '') || ''} });
+      let best = null;
+      if(num || streetM) best = pick(cands, centre);
+      else if(blockM && q.startsWith(blockM[1])) best = cands.find(c => (c.title || '').toLowerCase().includes(blockM[1].toLowerCase()) && addrOk(c, {pc}, centre)) || null; // "Beacon Court N7 9LY"
+      else if(pc) best = cands.find(c => addrOk(c, {pc}, centre)) || null;
+      if(best){ showPlace({title:title(best), sub: sub || best.sub, lat:best.lat, lon:best.lon, pc: pc || best.pc, num: num || best.num, street: best.street || (streetM ? streetM[2] : '')}, true); return true }
     }catch(e){}
   }
   if(streetM && num){
-    try{ const o = await osmAddr(baseNum(num), streetM[2].trim());
-      if(o && (!pc || !o.pc || postcodeOf(o.pc) === pc)){ showPlace({title:`${num.toUpperCase()} ${o.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], o.pc || pc].filter(Boolean).join(' · '), lat:o.lat, lon:o.lon, pc:o.pc || pc, num, street:o.street}, true); return true } }catch(e){}
+    try{ const [o, centre] = await Promise.all([osmAddr(baseNum(num), streetM[2].trim()), centreP]);
+      if(o && addrOk({lat:o.lat, lon:o.lon, pc:o.pc, num:o.hn, street:o.street}, want, centre)){ showPlace({title:`${num.toUpperCase()} ${o.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], o.pc || pc].filter(Boolean).join(' · '), lat:o.lat, lon:o.lon, pc:o.pc || pc, num, street:o.street}, true); return true } }catch(e){}
   }
   if(pc){
-    try{ const d = await getJSON('https://api.postcodes.io/postcodes/'+encodeURIComponent(pc.replace(/\s/g,'')));
-      { try{ rlog('miss', {kind:'postcode centre only', area:areaOf(pc)}) }catch(e){} showPlace({title: streetM ? `${num} ${streetM[2]}` : pc, sub: (sub ? sub+' · ' : '')+'Postcode centre only, check numbers', lat:d.result.latitude, lon:d.result.longitude, pc, num, street: streetM ? streetM[2] : ''}, true); return true } }catch(e){}
+    const c = await centreP;
+    if(c){ try{ rlog('miss', {kind:'postcode centre only', area:areaOf(pc)}) }catch(e){}
+      showPlace({title: streetM ? `${num} ${streetM[2]}` : pc, sub: (sub ? sub+' · ' : '')+'⚠️ Postcode centre only, the house isn\'t pinned', lat:c.lat, lon:c.lon, pc, num, street: streetM ? streetM[2] : '', rough:true}, true);
+      try{ pill('warn', "House not found: showing the postcode area only. Check the number", 6000) }catch(e){} speak("I couldn't pin the house number. Showing the postcode area only.");
+      return 'rough' }
   }
   if(!/\d/.test(text)){ try{ toast('Looking for that name…', 2000); const nm = await nameSearch(text); if(nm.length){ showPlace({...nm[0]}, true); if(nm.length > 1) toast(`Nearest of ${nm.length} found. Type more of the name for others`, 3500); return true } }catch(e){} }
   try{ rlog('miss', {kind:'not found', area:areaOf(text)}) }catch(e){}
@@ -1068,7 +1100,7 @@ async function smartSearch(raw){
   return false;
 }
 $('pasteBtn').onclick = async () => {
-  try{ const t = await navigator.clipboard.readText(); if(!t) throw 0; $('q').value = t.replace(/\s+/g,' ').trim(); if(await smartSearch(t)){ autoStart(); askPickup() } }
+  try{ const t = await navigator.clipboard.readText(); if(!t) throw 0; $('q').value = t.replace(/\s+/g,' ').trim(); const ok = await smartSearch(t); if(ok === true) autoStart(); if(ok) askPickup() }
   catch(e){ $('q').focus(); toast('Press and hold in the search box, then tap Paste') }
 };
 
@@ -1129,7 +1161,7 @@ $('scanFile').onchange = async () => {
     if(!addr && pk){ addr = pk[1] }
     if(!addr){ toast("Couldn't spot an address in that screenshot. Make sure the address is on screen.", 4000); return }
     $('q').value = addr;
-    if(await smartSearch(addr)){ autoStart(); askPickup() }
+    const ok = await smartSearch(addr); if(ok === true) autoStart(); if(ok) askPickup();
   }catch(e){ toast("Couldn't read that screenshot. Try again.") }
 };
 
@@ -1239,9 +1271,11 @@ function findDoorMark(p){
   const k = noteKey(p.pc, p.num), a = typeof normAddr === 'function' ? normAddr(p.title) : '';
   const byName = doors.find(d => (k && d.key === k) || (a.length >= 6 && d.aKey && d.aKey === a));
   if(byName) return byName;
+  // by distance only for doors saved WITHOUT an address (pins), and only very close: in a terrace, next door is 5-10 m away
+  const hasAddr = !!k || (a.length >= 6 && /\d/.test(p.title || ''));
   let best = null, bd = Infinity;
-  for(const d of doors){ const m = Math.min(dist(d, p), dist({lat:d.eLat, lon:d.eLon}, p)); if(m < bd){ bd = m; best = d } }
-  if(!best || bd > 35) return null;
+  for(const d of doors){ if(hasAddr && (d.key || d.aKey)) continue; const m = Math.min(dist(d, p), dist({lat:d.eLat, lon:d.eLon}, p)); if(m < bd){ bd = m; best = d } }
+  if(!best || bd > (hasAddr ? 12 : 25)) return null;
   // learn this address for next time (e.g. "31c Beacon Hill"), so search, paste and scan all find your door
   if(a.length >= 6 && /\d/.test(p.title || '') && !best.aKey){ best.aKey = a; best.label = p.title; if(k) best.key = k; S.set('doors', doors) }
   return best;
@@ -1320,6 +1354,7 @@ function updateDoor(p){
       const d = dist(c, at); if(d < best){ best = d; hit = {...c, t:f.properties.t} } }
     if(hit) door = {lat:hit.lat, lon:hit.lon, kind:'mapped', t:hit.t, shop: shop ? shop.name : ''} }
   if(!door) door = guessDoor(p, shop);
+  if(door && door.kind !== 'mine' && dist(door, p) > 60) door = null; // a guessed/mapped door that far off is the wrong building
   p.door = door; doorMarker?.remove();
   if(!door){ $('cDoor').classList.add('hide'); return }
   const label = door.kind === 'mine' ? 'Your entrance' : door.kind === 'hist' ? 'Your last door' : door.kind === 'mapped' ? (door.shop ? door.shop + ' door' : door.t && door.t !== 'Entrance' ? door.t : 'Entrance') : door.shop ? door.shop + ' front' : 'Likely entrance';
@@ -2017,6 +2052,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
   startGPS(); enableCompass();
   if(!me){ toast('Waiting for your location…'); for(let i=0; i<40 && !me; i++) await new Promise(r => setTimeout(r, 250)) }
   if(!me) return toast("Can't find your location yet. Try again outside.");
+  if(!via && dest && !dest.door) try{ updateDoor(dest) }catch(e){} // route to the door, not just the address point, even if Go was quick
   try{
     const pts = via ? (fromHere ? [me, ...via] : via) : [me, dest.door || dest];
     let r, pref = 'fast';
@@ -2105,7 +2141,7 @@ async function navTick(){
   if(d <= near*1.5 && !nav.spoke[nav.i+'n']){ nav.spoke[nav.i+'n'] = 1; nav.spoke[nav.i+'f'] = 1; speak(txt) }
   // remaining
   let rem = d; if(onIt && st[nav.i]._at != null) rem = Math.max(0, pr.total - nav.at); else for(let j = nav.i; j < st.length; j++) rem += st[j].distance;
-  const speed = nav.mode === 'walk' ? 1.35 : 4.5, mins = Math.max(1, Math.round(rem/speed/60));
+  const speed = nav.mode === 'walk' ? 1.35 : BIKE_MS(), mins = Math.max(1, Math.round(rem/speed/60));
   const eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
   $('navSum').innerHTML = `${mins} min · ${esc(fmtDist(rem))}<small>${nav.mode === 'walk' ? 'Walking' : 'Cycling'} · arrive ${eta}${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}</small>`;
   // off route? adapt to you: if you're riding one of the pink ways, that becomes your route; otherwise a new route
