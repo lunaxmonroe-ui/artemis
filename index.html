@@ -364,10 +364,11 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
+<script src="router.js?v=202612131100"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612130730';
+const VERSION = '202612131100';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1770,6 +1771,75 @@ async function addCarRoute(routes, pts){
   routes.push(c); return c;
 }
 
+/* ---------- Artemis's own route-maker (router.js + pack/graph.json, built weekly by GitHub) ----------
+   Inside the zone + commute, bike routes are worked out on the phone: timed at YOUR speed, fastest in Shift mode
+   (main roads only when they save 2+ min), quiet backroads otherwise, short walk-the-bike bits allowed,
+   and the ways you ride (shortcuts too) are learned from your recorded rides. Outside the area: the routing server as before. */
+const AR = window.ArtemisRouter || null;
+const cruiseMs = () => S.get('cruiseMs', 6.0); // your riding speed between junctions, m/s (about 21.5 km/h), learned from your rides
+let arLoad = null, arFail = 0;
+function loadGraph(){
+  if(!AR) return Promise.resolve(false);
+  if(AR.ready()) return Promise.resolve(true);
+  if(arLoad) return arLoad;
+  if(Date.now() - arFail < 60000) return Promise.resolve(false);
+  arLoad = (async () => {
+    try{
+      const r = await fetch('pack/graph.json?w=' + Math.floor(Date.now() / 864e5), {cache:'no-cache'}); if(!r.ok) throw new Error('graph ' + r.status);
+      AR.load(await r.json()); learnRides(); return true;
+    }catch(e){ arFail = Date.now(); try{ rlog('error', 'own routes: map not loaded') }catch(x){} return false }
+    finally{ arLoad = null }
+  })();
+  return arLoad;
+}
+function isDarkNow(){ const d = new Date(), m = d.getMonth(), h = d.getHours() + d.getMinutes() / 60;
+  const set = [16.2, 17, 18, 19.8, 20.6, 21.2, 21.2, 20.5, 19.4, 18.3, 16.5, 16][m], rise = [8, 7.4, 6.4, 6.3, 5.3, 4.8, 5, 5.6, 6.5, 7.3, 7.1, 7.9][m];
+  return h < rise || h > set + 0.4 }
+async function localChoices(pts, brg = null){
+  if(!AR || pts.length !== 2) return null;
+  if(!AR.ready() && !(await within(loadGraph(), 5000, false))) return null;
+  if(!AR.covers(pts[0]) || !AR.covers(pts[1])) return null;
+  try{
+    const rs = AR.routes(pts[0], pts[1], {shift:!!shift, ms:cruiseMs(), brg, alts:3, mainSave:120, dark:isDarkNow()});
+    if(!rs || !rs.length) return null;
+    rs.forEach(r => { r.pref = r.kind === 'quiet' ? 'quiet' : 'fast'; if(r.kind === 'quiet') r.quiet = true });
+    return rs;
+  }catch(e){ try{ rlog('error', 'own routes: ' + (e.message || e)) }catch(x){} return null }
+}
+/* your recorded rides (only rides with directions on), kept on the phone; Artemis learns from them */
+const RIDES_KEY = 'rides1';
+let rideRec = null;
+function rideRecTick(){
+  if(!nav || nav.mode !== 'bike' || !me || Date.now() - me.t > 6000 || (me.acc || 99) > 30){ return }
+  if(!rideRec || rideRec.t0 !== nav.t0) rideRec = {t0:nav.t0, pts:[]};
+  const L = rideRec.pts[rideRec.pts.length-1];
+  if(L && dist({lon:L[0], lat:L[1]}, me) < 4) return;
+  rideRec.pts.push([+me.lon.toFixed(6), +me.lat.toFixed(6), Date.now()]);
+  if(rideRec.pts.length > 3000) rideRec.pts.splice(0, rideRec.pts.length - 3000);
+}
+setInterval(() => { try{ rideRecTick() }catch(e){} }, 4000);
+function rideSave(){
+  const rr = rideRec; rideRec = null;
+  if(!rr || rr.pts.length < 5) return;
+  let m = 0; for(let i = 1; i < rr.pts.length; i++) m += dist({lon:rr.pts[i-1][0], lat:rr.pts[i-1][1]}, {lon:rr.pts[i][0], lat:rr.pts[i][1]});
+  if(m < 250) return;
+  const all = S.get(RIDES_KEY, []); all.push({t:rr.t0, m:Math.round(m), p:rr.pts.map(q => [+q[0].toFixed(5), +q[1].toFixed(5), Math.round((q[2] - rr.t0) / 1000)])});
+  while(all.length > 60) all.shift();
+  let ok = false; for(let n = all.length; n > 5 && !ok; n -= 10){ try{ localStorage.setItem('artemis.' + RIDES_KEY, JSON.stringify(all.slice(-n))); ok = true }catch(e){} }
+  learnRides();
+}
+function learnRides(){
+  if(!AR || !AR.ready()) return;
+  try{ const all = S.get(RIDES_KEY, []); AR.learn(all.map(r => r.p.map(q => [q[0], q[1], r.t + q[2] * 1000]))) }catch(e){}
+}
+/* after each ride: Artemis's ETA vs how long you actually took, so its times match your speed */
+function learnSpeed(plan, actual, metres, own){
+  if(!own || !(plan > 120) || !(actual > 60) || !(metres > 800)) return;
+  const k = Math.max(0.85, Math.min(1.15, Math.sqrt(plan / actual)));
+  S.set('cruiseMs', +Math.max(3.5, Math.min(8, cruiseMs() * k)).toFixed(2));
+}
+setTimeout(() => { loadGraph() }, 2500);
+
 /* ---------- hills: height along a route from the terrain tiles ---------- */
 const demTiles = new Map();
 function demTile(z, x, y){
@@ -1839,7 +1909,7 @@ function altTag(r, cur){
 function altLabel(r, cur, sel, rem){
   if(sel) return `${Math.max(1, Math.round(rem(r) / 60))} min<small>${altMainTxt(r)}</small>`;
   const m = Math.round((rem(r) - rem(cur)) / 60);
-  return `${m === 0 ? 'Same ETA' : m > 0 ? '+' + m + ' min' : -m + ' min faster'}<small>${altTag(r, cur)} · ${altMainTxt(r)}</small>`;
+  return m === 0 ? 'Same ETA' : m > 0 ? '+' + m + ' min' : -m + ' min faster';
 }
 function farPoint(coords, others){ // the spot on this line furthest from the others, so the label sits where it splits off
   let best = coords[Math.floor(coords.length / 2)], bd = -Infinity; const step = Math.max(1, Math.floor(coords.length / 60));
@@ -1926,6 +1996,14 @@ async function refreshAlts(force){
     const to = dest.door || dest, from = {lat:me.lat, lon:me.lon}, pts = [from, {lat:to.lat, lon:to.lon}];
     if(dist(from, pts[1]) < 300) return; // nearly there: no point
     const brg = me.speed > 1.5 && me.course != null ? me.course : null;
+    const own = nav.mode === 'bike' ? await localChoices(pts, brg) : null;
+    if(own){
+      if(!nav || nav.route !== route0) return;
+      const pool = [...own, ...(nav.alts || []).filter(a => a.local && distToLine(me, a.geometry.coordinates) < 40)];
+      nav.alts = pickAlts(pool, nav.route);
+      fasterAsk(own);
+      drawNavAlts(); return;
+    }
     const [fast, quiet] = await Promise.all([
       within(getRoute(pts, nav.mode === 'walk' ? 'walk' : 'bike', true, 3, brg), 8000, []),
       nav.mode === 'bike' ? within(quietRoute(pts, {match:false}), 8000) : null
@@ -1939,6 +2017,21 @@ async function refreshAlts(force){
     nav.alts = pickAlts(pool, nav.route); drawNavAlts();
   }catch(e){}
   finally{ if(nav) nav.altBusy = false }
+}
+/* a route 2+ min quicker than the one you're on: ask (tap to switch, ignore to keep yours) */
+function fasterAsk(cands){
+  if(!nav || !nav.route.local || nav.arrived || nav.near) return;
+  if(Date.now() - (nav.fasterNo || 0) < 5 * 60000) return;
+  const left = remSec(nav.route);
+  const best = cands.filter(r => r !== nav.route && distToLine(me, r.geometry.coordinates.slice(0, 8)) < 60 && !nearCopy(r, nav.route)).sort((a, b) => a.duration - b.duration)[0];
+  if(!best || left - best.duration < 120) return;
+  const mins = Math.round((left - best.duration) / 60);
+  if(!nav.alts.includes(best)) nav.alts = [best, ...nav.alts].slice(0, MAX_ALTS);
+  const r0 = nav.route;
+  speak(`Faster route found, ${mins} minutes quicker`);
+  askShow({kind:'faster', title:`${mins} min faster route`, sub:'Switch to it?',
+    btns:[{t:'Switch', cls:'y', fn:() => { const k = nav?.alts.indexOf(best); if(k >= 0) switchAlt(k) }}, {t:'Keep mine', fn:() => { if(nav) nav.fasterNo = Date.now() }}],
+    until:() => nav && nav.route === r0 && nav.alts.includes(best)});
 }
 /* you've left the route: are you riding along one of the pink ways? then that's your route now */
 function onAlt(){
@@ -1958,6 +2051,7 @@ function onAlt(){
 async function routeFromHere(pts){
   const mode = nav.mode, brg = me.speed > 1.5 && me.course != null ? me.course : null;
   if(nav.pref === 'car') return getRoute(pts, 'car', true, 0, brg).catch(() => getRoute(pts, 'car'));
+  if(mode === 'bike'){ const own = await localChoices(pts, brg); if(own) return own[0] }
   if(nav.pref === 'quiet' && mode === 'bike' && pts.length === 2){
     const [lead, q] = await Promise.all([brg != null ? within(getRoute(pts, 'bike', true, 0, brg), 6000) : null, within(quietRoute(pts, {match:false}), 7000)]);
     if(q){
@@ -2017,7 +2111,7 @@ function showChoices(routes, mode){
     let quietest = null, touched = false;
     const findQuiet = () => { const sc = routes.filter(r => r.mainPct != null); quietest = sc.length ? sc.reduce((a, b) => a.mainPct <= b.mainPct ? a : b) : (routes.find(r => r.quiet) || null) };
     findQuiet();
-    let sel = routes.indexOf(routePref() === 'quiet' && quietest ? quietest : fastest);
+    let sel = routes.findIndex(r => r.primary); if(sel < 0) sel = routes.indexOf(routePref() === 'quiet' && quietest ? quietest : fastest);
     choosing = {routes, mode, pick: i => { sel = i; paint() }, sel: () => sel};
     const drawPick = () => { const cur = routes[sel]; drawAlts(cur, pickAlts(routes, cur).map(r => ({r, i:routes.indexOf(r)})), i => { touched = true; sel = i; paint() }, r => r.duration, true) };
     const paint = () => {
@@ -2047,7 +2141,7 @@ function showChoices(routes, mode){
         if(choosing?.routes !== routes) return;
         if(routes.some(r => r.mainPct == null)){ if(tries > 0) return setTimeout(() => getMain(tries - 1), 1500); mainFail = true }
         const q0 = quietest; findQuiet();
-        if(!touched && routePref() === 'quiet' && quietest && quietest !== q0) sel = routes.indexOf(quietest);
+        if(!touched && !routes.some(r => r.primary) && routePref() === 'quiet' && quietest && quietest !== q0) sel = routes.indexOf(quietest);
         paint();
       });
     };
@@ -2063,7 +2157,7 @@ function showChoices(routes, mode){
     $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = '';
     const fit = routes.flatMap(r => r.geometry.coordinates); fitCoords(fit);
     const done = r => { choosing = null; clearAlts(); $('routeSheet').classList.add('hide'); resolve(r) };
-    const prefOf = r => r.car ? 'car' : r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast';
+    const prefOf = r => r.car ? 'car' : r.local ? (r.pref || 'fast') : r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast';
     $('rsGo').onclick = () => { const r = routes[sel]; findQuiet(); r.pref = prefOf(r); r.others = pickAlts(routes, r); r.others.forEach(a => { a.pref = prefOf(a) }); speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
     $('rsCancel').onclick = () => { map.getSource('route')?.setData(EMPTY); done(null); if(dest) showPlace(dest, false) };
   });
@@ -2104,7 +2198,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
     } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
-    nav = {mode, route:r, steps:flatSteps(r), i:1, at:0, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : [], altFetch: pick && r.others?.length ? Date.now() : 0};
+    nav = {mode, own:!!r.local, route:r, steps:flatSteps(r), i:1, at:0, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : [], altFetch: pick && r.others?.length ? Date.now() : 0};
     stepAts(r, nav.steps); nameSteps(r);
     try{ drawNavAlts() }catch(e){}
     try{ applySat() }catch(e){}
@@ -2152,7 +2246,10 @@ async function navTick(){
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
     nav.arrived = true; const n = findNote(dest); if(!nav.via) logDrop();
     try{
-      rlog('trip', {mode:nav.mode, pref:nav.pref, plan:nav.plan, actual:(Date.now() - nav.t0) / 1000, dist:nav.dist0, mainPct:nav.route.mainPct ?? null});
+      const own0 = !!nav.own, act = (Date.now() - nav.t0) / 1000;
+      rlog('trip', {mode:nav.mode, pref:nav.pref, plan:nav.plan, actual:act, dist:nav.dist0, mainPct:nav.route.mainPct ?? null, own:own0, shortcuts:nav.route.shortcuts || 0});
+      if(nav.mode === 'bike') learnSpeed(nav.plan, act, nav.dist0, own0);
+      rideSave(); setTimeout(() => { try{ dlReportUp() }catch(e){} }, 1500);
       const door = dest.door; rlog('arrival', {door: door ? door.kind : null, walk: door ? Math.round(dist(me, door)) : null, side: nav.side || null});
       if(door && dist(me, door) > 10) arriveWatch = {t:Date.now(), door, day: rday().arrivals.length - 1};
       const pk = dest.pickup || nearPickup(dest) || (dest.food ? dest.title : null); if(pk && !waitS) startWait(pk);
@@ -2178,9 +2275,17 @@ async function navTick(){
   $('navArrow').innerHTML = `<path d="${arrowFor(s)}"/>`;
   if(d <= far && d > near*1.5 && !nav.spoke[nav.i+'f']){ nav.spoke[nav.i+'f'] = 1; speak(`In ${fmtDist(d).replace(' m',' metres').replace(' km',' kilometres')}, ${txt}`) }
   if(d <= near*1.5 && !nav.spoke[nav.i+'n']){ nav.spoke[nav.i+'n'] = 1; nav.spoke[nav.i+'f'] = 1; speak(txt) }
+  // walk-the-bike stretches: warn before you get there
+  if(nav.route.walks?.length && onIt && nav.mode === 'bike') for(const w of nav.route.walks){
+    const ahead = w.at - nav.at, key = 'w' + Math.round(w.at);
+    if(ahead > -10 && ahead <= 130 && !nav.spoke[key]){ nav.spoke[key] = 1;
+      const where = w.name ? (w.why === 'steps' ? '' : ' on ' + w.name) : '';
+      const t = w.why === 'steps' ? 'Steps ahead, carry the bike' : w.why === 'oneway' ? `Walk the bike${where || ' here'}, it's one way` : `Walk the bike${where || ' on the next stretch'}`;
+      speak((ahead > 25 ? `In ${Math.round(ahead / 10) * 10} metres, ` : '') + t); toast('🚶 ' + t, 4000) }
+  }
   // remaining
   let rem = d; if(onIt && st[nav.i]._at != null) rem = Math.max(0, pr.total - nav.at); else for(let j = nav.i; j < st.length; j++) rem += st[j].distance;
-  const speed = nav.mode === 'walk' ? 1.35 : BIKE_MS(), mins = Math.max(1, Math.round(rem/speed/60));
+  const speed = nav.mode === 'walk' ? 1.35 : BIKE_MS(), mins = Math.max(1, Math.round((nav.route.local && onIt ? remSec(nav.route) : rem/speed) / 60));
   const eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
   $('navSum').innerHTML = `${mins} min · ${esc(fmtDist(rem))}<small>${nav.mode === 'walk' ? 'Walking' : 'Cycling'} · arrive ${eta}${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}</small>`;
   // off route? adapt to you: if you're riding one of the pink ways, that becomes your route; otherwise a new route
@@ -2220,6 +2325,7 @@ function destSide(){
 }
 function endNav(switching){
   if(!switching) window.nav_active = false;
+  if(!switching && nav && !nav.arrived){ try{ rideSave(); setTimeout(() => { try{ dlReportUp() }catch(e){} }, 1500) }catch(e){} }
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
   const wasShape = nav && nav.via; nav = null; try{ applySat() }catch(e){} if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
@@ -3362,6 +3468,7 @@ function nameSteps(r){
   }).catch(() => {});
 }
 async function routeFor(pts, mode){
+  if(mode === 'bike'){ const own = await localChoices(pts); if(own) return own[0] }
   if(mode === 'bike' && routePref() === 'quiet'){ const q = await quietRoute(pts).catch(() => null); if(q) return q }
   return getRoute(pts, mode);
 }
@@ -3369,6 +3476,14 @@ const mainCache = new Map();
 /* route choices: everything at once, and nothing slow holds the list up */
 const within = (p, ms, fb = null) => Promise.race([Promise.resolve(p).catch(() => fb), new Promise(r => setTimeout(() => r(fb), ms))]);
 async function findChoices(pts, mode){
+  if(mode === 'bike'){
+    const own = await localChoices(pts);
+    if(own){
+      await Promise.all(own.map(x => within(routeHills(x.geometry.coordinates).then(hl => { x.hills = hl }), 3500)));
+      for(const x of own) if(!x.hills) x.hills = {climb:null, prof:[]};
+      return own;
+    }
+  }
   const [rs0, q] = await Promise.all([
     getRoute(pts, mode, true, 3).catch(async () => [await getRoute(pts, mode)]),
     mode === 'bike' ? within(quietRoute(pts, {match:false}), 6000) : null // street names are added once you press Go
@@ -3460,7 +3575,9 @@ function rideReport(only){
     L.push('', '== ' + k + ' ==');
     L.push(`GPS: ${d.fixes} fixes · accuracy <10m ${pct(0)}% · 10-20m ${pct(1)}% · 20-40m ${pct(2)}% · 40m+ ${pct(3)}% · bad readings filtered ${d.rejected} · gaps over 10s ${d.gaps}`);
     if(d.movSec > 60) L.push(`Moving speed: ${(d.movM / d.movSec * 3.6).toFixed(1)} km/h over ${Math.round(d.movSec / 60)} min`);
-    if(d.trips.length){ L.push(`Trips (${d.trips.length}):`); d.trips.forEach(t => L.push(`  ${new Date(t.t).toTimeString().slice(0,5)} ${t.mode} ${t.pref || ''} · ${(t.dist/1000).toFixed(2)} km · planned ${Math.round(t.plan/60)} min · actual ${Math.round(t.actual/60)} min${t.mainPct != null ? ' · main roads ' + t.mainPct + '%' : ''}`)) }
+    if(d.trips.length){ L.push(`Trips (${d.trips.length}):`); d.trips.forEach(t => L.push(`  ${new Date(t.t).toTimeString().slice(0,5)} ${t.mode} ${t.pref || ''} · ${(t.dist/1000).toFixed(2)} km · planned ${Math.round(t.plan/60)} min · actual ${Math.round(t.actual/60)} min${t.mainPct != null ? ' · main roads ' + t.mainPct + '%' : ''}${t.own ? ' · own route' + (t.shortcuts ? ' · ' + t.shortcuts + ' learned shortcut' + (t.shortcuts > 1 ? 's' : '') : '') : ''}`)) }
+    if(k === ks[ks.length-1]){ const st = AR && AR.stats ? AR.stats() : null, nr = S.get(RIDES_KEY, []).length;
+      L.push(`Own routes: ${st ? 'map ' + (st.built || '').slice(0, 10) + ' · ' + st.shortcuts + ' learned shortcuts · ' + st.ridden + ' ridden stretches' : 'map not loaded'} · ${nr} recorded rides · your speed ${(cruiseMs() * 3.6).toFixed(1)} km/h`) }
     if(d.reroutes.length){ L.push(`Reroutes (${d.reroutes.length}):`); d.reroutes.forEach(r => L.push(`  ${new Date(r.t).toTimeString().slice(0,5)} near ${r.lat},${r.lon} · ${r.off} m off · ${r.mode}${r.own ? ' · following your way' : ''}`)) }
     if(d.arrivals.length){ L.push(`Arrivals (${d.arrivals.length}):`); d.arrivals.forEach(a => L.push(`  ${new Date(a.t).toTimeString().slice(0,5)} door: ${a.door || 'none'} · ${a.walk != null ? a.walk + ' m from door on arrival' : ''}${a.toDoor != null ? ' · reached door in ' + a.toDoor + 's' : ''}${a.side ? ' · side ' + a.side : ''}`)) }
     if(d.misses.length){ L.push(`Search problems (${d.misses.length}):`); d.misses.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} ${m.kind} · area ${m.area}`)) }
@@ -3965,7 +4082,7 @@ setInterval(() => { try{ dlTrace() }catch(e){} }, 5000);
 const ASK_FADE = 40000;
 let pkAsked = null, askCur = null, askWait = [], pkPlan = S.get('pkPlan', null), lastDrop = null, doorAsked = null, delAsked = null;
 if(pkPlan && Date.now() - pkPlan.t > 90 * 60000) pkPlan = null;
-const ASK_IC = {pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪'};
+const ASK_IC = {pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪', faster:'⚡'};
 function askShow(a){ // a = {kind, title, sub, btns:[{t, cls, fn}], until: () => still relevant?}
   if(askCur && askCur.kind !== a.kind) askPark(askCur);
   askWait = askWait.filter(x => x.kind !== a.kind);
@@ -4208,8 +4325,9 @@ async function dlReportUp(){
   try{ const tok = await sbToken(); if(!tok || !navigator.onLine) return;
     const k = new Date().toLocaleDateString('en-CA'), day = RL.days[k] || rday();
     const drops = dropsOn(k).map(({trace, ...x}) => x);
-    await sbFetch('/rest/v1/ride_reports?on_conflict=user_id,day', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
-      body:JSON.stringify({day:k, version:VERSION, report_text:rideReport([k]), raw:{ride:day, drops, holes:holes.length}, updated_at:new Date().toISOString()})}, tok) }catch(e){}
+    const t0 = new Date(k + 'T00:00:00').getTime(), rides = S.get(RIDES_KEY, []).filter(r => r.t >= t0);
+      await sbFetch('/rest/v1/ride_reports?on_conflict=user_id,day', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
+      body:JSON.stringify({day:k, version:VERSION, report_text:rideReport([k]), raw:{ride:day, drops, holes:holes.length, rides}, updated_at:new Date().toISOString()})}, tok) }catch(e){}
 }
 async function dlPull(){
   const tok = await sbToken(); if(!tok) return 0;
