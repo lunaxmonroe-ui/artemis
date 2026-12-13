@@ -367,7 +367,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612130630';
+const VERSION = '202612130700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -960,9 +960,9 @@ async function mapbox(q, limit = 6){
     const num = cx.address?.address_number || '', street = cx.address?.street_name || cx.street?.name || '', pc = cx.postcode?.name || '';
     return {title: p.name || p.full_address || q, sub: [p.place_formatted || '', ''].filter(Boolean).join(''), lat: co.latitude ?? f.geometry.coordinates[1], lon: co.longitude ?? f.geometry.coordinates[0], pc, num, street, src:'mbx'} });
 }
-async function mbxPoi(q){ // shops, restaurants and other places from Mapbox (billed per request, so only used when the open map has nothing nearby)
+async function mbxPoi(q, near){ // shops, restaurants and other places from Mapbox (billed per request, so only used when the open map has nothing nearby)
   const k = mbxKey(); if(!k) return [];
-  const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
+  const c = near || me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
   const u = `https://api.mapbox.com/search/searchbox/v1/forward?q=${encodeURIComponent(q)}&types=poi&country=gb&language=en&limit=8&proximity=${c.lon.toFixed(5)},${c.lat.toFixed(5)}&bbox=${LONDON.minLon},${LONDON.minLat},${LONDON.maxLon},${LONDON.maxLat}&access_token=${k}`;
   const r = await fetch(u); if(!r.ok) return [];
   const d = await r.json();
@@ -4500,6 +4500,7 @@ function photonIco(p){
   const k = p.osm_key || '', v = p.osm_value || '', t = p.type || '';
   if(k === 'amenity' || k === 'shop' || k === 'craft') return placeIco(p.name, v, '');
   if(k === 'railway' || k === 'public_transport' || /station|halt/.test(v)) return '🚉';
+  if(/fitness|sports_centre|gym/.test(v)) return '🏋️';
   if(k === 'leisure' || k === 'natural' || /park|garden|wood|nature/.test(v)) return '🌳';
   if(k === 'tourism') return /hotel|hostel|guest/.test(v) ? '🏨' : '🏛️';
   if(k === 'building' || p.housenumber) return '🏠';
@@ -4518,11 +4519,27 @@ function resultIco(r){
   return '📍';
 }
 const sugBtn = (r, i) => `<button data-i="${i}" class="hasIco"><span class="sIco" aria-hidden="true">${resultIco(r)}</span>${esc(r.title)}<small>${esc(r.sub)}</small></button>`;
+/* "Anytime Fitness New Southgate": split off a place name at the end, so we search for the name AROUND that place */
+const areaCache = new Map();
+async function areaSplit(q){
+  const w = q.trim().split(/\s+/); if(w.length < 2) return null;
+  for(const n of [2, 1, 3]){
+    if(w.length - n < 1) continue;
+    const area = w.slice(-n).join(' '), name = w.slice(0, -n).join(' ');
+    if(nameKey(name).length < 3 || area.length < 3) continue;
+    const ak = area.toLowerCase();
+    if(!areaCache.has(ak)) areaCache.set(ak, getJSON(`https://photon.komoot.io/api/?q=${encodeURIComponent(area)}&limit=5&lang=en&osm_tag=place&bbox=${LONDON.minLon},${LONDON.minLat},${LONDON.maxLon},${LONDON.maxLat}`)
+      .then(d => { const f = (d.features || []).find(f => nameKey(f.properties.name || '') === nameKey(area)); return f ? {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], name:f.properties.name} : null }).catch(() => { areaCache.delete(ak); return null }));
+    const at = await areaCache.get(ak); if(at) return {name, at};
+  }
+  return null;
+}
 async function nameSearch(v){
-  const q = String(v || '').trim(); if(q.length < 3 || /\d/.test(q)) return [];
-  const key = nameKey(q); if(key.length < 3) return [];
+  let q = String(v || '').trim(); if(q.length < 3 || /\d/.test(q)) return [];
+  let key = nameKey(q); if(key.length < 3) return [];
   if(nameCache.has(key)) return nameCache.get(key);
-  const c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
+  let c = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}, near = null;
+  const sp = await within(areaSplit(q), 3000); if(sp){ q = sp.name; key = nameKey(q); c = sp.at; near = sp.at } // nearest to that place, not to you
   const out = [...dlLearnedPickups(q)], have = new Set(out.map(x => nameKey(x.title) + x.lat.toFixed(3)));
   const row = (name, lat, lon, num, street, pc, cat, cuisine) => { const d = dist(c, {lat, lon});
     return {ico:placeIco(name, cat, cuisine), title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d)].filter(Boolean).join(', '), lat, lon, pc, num:'', street, food:true, pickup:name, d} };
@@ -4532,18 +4549,20 @@ async function nameSearch(v){
   const short = key.length <= 3, wordRx = short ? new RegExp('(^|[^a-z0-9])' + key + '([^a-z0-9]|$)') : null;
   const hit = n => short ? (wordRx.test(String(n.x[0] || '').toLowerCase()) || wordRx.test(String(n.x[1] || '').toLowerCase())) : (n.k.includes(key) || (n.kb && n.kb.includes(key)));
   if(list) L = list.filter(hit).map(n => row(n.x[0], n.x[2], n.x[3], n.x[4], n.x[5], n.x[6], n.x[7], n.x[8]));
+  if(near) L = L.filter(x => x.d < 3000); // a far-away branch in your zone mustn't stop the search around the place you named
   if(!L.length){ // nothing in your zone: ask the live servers across London
     const rx = q.replace(/[’‘`']/g, '').replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\$&').split('').join("['’]?");
     const bb = `${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon}`;
-    try{ const d = await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb}););out center tags 15;`, 12000, 'name search');
+    try{ const d = await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["leisure"](${bb});nwr["brand"~"${rx}",i]["leisure"](${bb}););out center tags 15;`, 12000, 'name search');
       L = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
-        return row(t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '', t.amenity || t.shop, (t.cuisine || '').split(';')[0]) }).filter(Boolean) }catch(e){}
+        return row(t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '', t.amenity || t.shop || t.leisure, (t.cuisine || '').split(';')[0]) }).filter(Boolean) }catch(e){}
   }
   L.sort((a, b) => a.d - b.d);
+  if(near) L = L.filter(x => x.d < 3000); // you named a place: only show ones there
   // open map data misses some newer places (e.g. Zambrero Kentish Town): if nothing turned up close by, ask Mapbox's places list too
   if(!L.length || L[0].d > 2500){
-    if(mbxKey()){ try{ L = [...(await mbxPoi(q)).map(p => row(p.name, p.lat, p.lon, '', p.addr, p.pc, p.cat, p.cat)), ...L].sort((a, b) => a.d - b.d) }catch(e){} }
-    else if(L.length && !nameSearch.hinted){ nameSearch.hinted = true; setTimeout(() => toast('Not finding a closer one? Add a free Mapbox key in ☰ › Better address search to find more places', 5000), 600) }
+    if(mbxKey()){ try{ L = [...(await mbxPoi(q, near)).map(p => row(p.name, p.lat, p.lon, '', p.addr, p.pc, p.cat, p.cat)), ...L].sort((a, b) => a.d - b.d) }catch(e){} }
+    else if((L.length || near) && !nameSearch.hinted){ nameSearch.hinted = true; setTimeout(() => toast('Not finding a closer one? Add a free Mapbox key in ☰ › Better address search to find more places', 5000), 600) }
   }
   for(const x of L){ const k = nameKey(x.title) + x.lat.toFixed(3); if(have.has(k)) continue; have.add(k); out.push(x); if(out.length >= 8) break }
   if(out.length) nameCache.set(key, out); return out;
