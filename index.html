@@ -356,7 +356,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612121455';
+const VERSION = '202612130500';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -488,7 +488,7 @@ async function getJSON(url, opts){
     try{ const u = new URL(url), svc = u.host === 'routing.openstreetmap.de' ? ' ' + (u.pathname.split('/')[2] || '') : '';
       let code = ''; try{ const b = await r.clone().json(); if(b && typeof b.code === 'string') code = ' ' + b.code.slice(0, 20) }catch(x){}
       rlog('error', u.host + svc + ' ' + r.status + code) }catch(x){}
-    throw new Error(r.status) }
+    const e = new Error(r.status); try{ const b = await r.json(); if(b && typeof b.code === 'string') e.code = b.code }catch(x){} throw e } // e.code = the server's reason (e.g. TooBig)
   return r.json();
 }
 
@@ -1795,27 +1795,131 @@ function remSec(r){
   }
   return r.duration * Math.max(0, tot - at) / tot;
 }
+/* ---------- where you are ALONG the route (metres from the start), so turns tick off when you've passed them
+   even if GPS puts you 15-20 m to the side, and "In 80 metres" is measured along the road, not as the crow flies ---------- */
+function routeCum(r){
+  const c = r.geometry.coordinates;
+  if(!r._cum){ r._cum = [0]; for(let i = 1; i < c.length; i++) r._cum.push(r._cum[i-1] + dist({lon:c[i-1][0], lat:c[i-1][1]}, {lon:c[i][0], lat:c[i][1]})) }
+  return r._cum;
+}
+/* nearest point on the route to p; prefers staying near your last position on it (routes that double back on themselves) */
+function progressOn(r, p, lastAt = null){
+  const c = r.geometry.coordinates, cum = routeCum(r), k = Math.cos(p.lat*Math.PI/180)*111320, K = 110540;
+  let best = Infinity, at = 0, off = Infinity;
+  for(let i = 0; i < c.length-1; i++){
+    const ax = (c[i][0]-p.lon)*k, ay = (c[i][1]-p.lat)*K, dx = (c[i+1][0]-c[i][0])*k, dy = (c[i+1][1]-c[i][1])*K, L = dx*dx + dy*dy;
+    const t = L ? Math.max(0, Math.min(1, -(ax*dx + ay*dy) / L)) : 0, d = Math.hypot(ax + t*dx, ay + t*dy), a = cum[i] + t*(cum[i+1] - cum[i]);
+    const score = d + (lastAt != null && (a < lastAt - 40 || a > lastAt + 400) ? 35 : 0); // big jumps back/forward only if clearly closer
+    if(score < best){ best = score; at = a; off = d }
+  }
+  return {at, off, total: cum[cum.length-1] || 0};
+}
+function stepAts(r, steps){ // each turn's distance along the route
+  let last = 0;
+  for(const s of steps){ const l = s.maneuver.location, pr = progressOn(r, {lon:l[0], lat:l[1]}, last); s._at = Math.max(last, pr.at); last = s._at }
+}
+function nextStepIdx(steps, at){ let i = 1; while(i < steps.length - 1 && steps[i]._at != null && at > steps[i]._at + 8) i++; return Math.min(i, steps.length - 1) }
+/* put a new route on screen while riding (reroute, switch, new door) and keep everything in step */
+function setNavRoute(r, extra = {}){
+  const steps = flatSteps(r); stepAts(r, steps);
+  const at = me ? progressOn(r, me).at : 0;
+  Object.assign(nav, {route:r, steps, i:nextStepIdx(steps, at), at, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), altT:0}, extra);
+  map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
+  try{ prepHazards() }catch(e){}
+  if(r.mainPct == null && nav.mode === 'bike') scoreMain([r]).then(() => { try{ relabelAlts() }catch(e){} }).catch(() => {});
+  nameSteps(r);
+}
+/* ---------- keep alternatives on the map for the whole ride: fresh ones every 2 minutes and straight after any reroute ---------- */
+const ALT_EVERY = 120000;
+async function refreshAlts(force){
+  if(!nav || nav.via || nav.near || nav.arrived || !me || nav.altBusy) return;
+  if(!force && Date.now() - (nav.altFetch || 0) < ALT_EVERY) return;
+  if(me.acc > 40) return;
+  nav.altBusy = true; nav.altFetch = Date.now();
+  const route0 = nav.route;
+  try{
+    const to = dest.door || dest, from = {lat:me.lat, lon:me.lon}, pts = [from, {lat:to.lat, lon:to.lon}];
+    if(dist(from, pts[1]) < 300) return; // nearly there: no point
+    const brg = me.speed > 1.5 && me.course != null ? me.course : null;
+    const [fast, quiet] = await Promise.all([
+      within(getRoute(pts, nav.mode === 'walk' ? 'walk' : 'bike', true, 3, brg), 8000, []),
+      nav.mode === 'bike' ? within(quietRoute(pts, {match:false}), 8000) : null
+    ]);
+    if(!nav || nav.route !== route0) return; // you switched or rerouted meanwhile; the next refresh will catch up
+    const cands = [...(fast || []), ...(quiet ? [quiet] : [])];
+    // keep ways you're still near from the last set, add new ones; the route you're on is never listed
+    const pool = [...cands, ...(nav.alts || []).filter(a => distToLine(me, a.geometry.coordinates) < 40)];
+    if(nav.mode === 'bike') await within(scoreMain([...pool, nav.route]), 4000);
+    if(!nav || nav.route !== route0) return;
+    nav.alts = pickAlts(pool, nav.route); drawNavAlts();
+  }catch(e){}
+  finally{ if(nav) nav.altBusy = false }
+}
+/* you've left the route: are you riding along one of the pink ways? then that's your route now */
+function onAlt(){
+  if(!nav?.alts?.length || !me || me.acc > 30) return -1;
+  let best = -1, bd = 18;
+  nav.alts.forEach((a, k) => {
+    const pr = progressOn(a, me); if(pr.off >= bd) return;
+    // and heading the same way as it (if we know your heading)
+    if(me.course != null && me.speed > 1.5){ const c = a.geometry.coordinates, cum = routeCum(a); let j = 0; while(j < c.length - 2 && cum[j+1] < pr.at) j++;
+      const kk = Math.cos(c[j][1]*Math.PI/180), b = (Math.atan2((c[j+1][0]-c[j][0])*kk, c[j+1][1]-c[j][1])*180/Math.PI + 360) % 360;
+      if(Math.abs(((b - me.course + 540) % 360) - 180) > 60) return }
+    bd = pr.off; best = k;
+  });
+  return best;
+}
+/* a new route that starts the way you're already heading (no U-turns), quiet if you picked quiet */
+async function routeFromHere(pts){
+  const mode = nav.mode, brg = me.speed > 1.5 && me.course != null ? me.course : null;
+  if(nav.pref === 'car') return getRoute(pts, 'car', true, 0, brg).catch(() => getRoute(pts, 'car'));
+  if(nav.pref === 'quiet' && mode === 'bike' && pts.length === 2){
+    const [lead, q] = await Promise.all([brg != null ? within(getRoute(pts, 'bike', true, 0, brg), 6000) : null, within(quietRoute(pts, {match:false}), 7000)]);
+    if(q){
+      const c = q.geometry.coordinates; let back = false;
+      if(brg != null && c.length > 1){ // does the quiet route start by turning you round?
+        let j = 1; while(j < c.length - 1 && dist({lon:c[0][0], lat:c[0][1]}, {lon:c[j][0], lat:c[j][1]}) < 30) j++;
+        const kk = Math.cos(c[0][1]*Math.PI/180), b = (Math.atan2((c[j][0]-c[0][0])*kk, c[j][1]-c[0][1])*180/Math.PI + 360) % 360;
+        back = Math.abs(((b - brg + 540) % 360) - 180) > 110;
+      }
+      if(!back) return q;
+      // it does: ride on ~100 m the way you're going (along the road), then go quiet from there
+      if(lead){ const lc = lead.geometry.coordinates, cum = routeCum(lead); let j = 0; while(j < lc.length - 1 && cum[j] < 100) j++;
+        const mid = {lon:lc[j][0], lat:lc[j][1]};
+        const q2 = await within(quietRoute([mid, pts[1]], {match:false}), 7000);
+        if(q2){ const coords = [...lc.slice(0, j + 1), ...q2.geometry.coordinates.slice(1)];
+          return {geometry:{type:'LineString', coordinates:coords}, distance:cum[j] + q2.distance, duration:cum[j] / 4.5 + q2.duration, legs:[{steps:stepsFromLine(coords)}], quiet:true, named:false} }
+        return lead;
+      }
+      return q;
+    }
+    if(lead) return lead;
+  }
+  if(nav.pref === 'flat' && pts.length === 2){
+    const rs = await getRoute(pts, mode, true, 3, brg).catch(async () => [await getRoute(pts, mode)]);
+    await Promise.all(rs.map(async x => { x.hills = await within(routeHills(x.geometry.coordinates), 3000, {climb:null}) || {climb:null} }));
+    return rs.reduce((a, b) => (b.hills.climb ?? 1e9) < (a.hills.climb ?? 1e9) ? b : a);
+  }
+  return getRoute(pts, mode, true, 0, brg).catch(() => getRoute(pts, mode));
+}
 function drawNavAlts(){ if(nav && nav.alts?.length) drawAlts(nav.route, nav.alts.map((r, i) => ({r, i})), switchAlt, remSec, false); else clearAlts() }
-function altTick(){ // keep the labels fresh; drop a way once you've ridden past where it splits off
-  if(!nav || !nav.alts?.length || !me) return;
+function altTick(){ // keep the labels fresh; drop a way once you've ridden past where it splits off; new ones every 2 min
+  if(!nav || !me) return;
+  if(!nav.alts?.length){ if(!nav.near) refreshAlts(); return }
   if(nav.near){ nav.alts = []; clearAlts(); return }
   if(Date.now() - (nav.altT || 0) < 3000) return; nav.altT = Date.now();
+  refreshAlts();
   const keep = me.acc < 35 ? nav.alts.filter(a => distToLine(me, a.geometry.coordinates) < 40) : nav.alts;
   if(keep.length !== nav.alts.length){ nav.alts = keep; drawNavAlts() } else relabelAlts();
 }
 function nearIdx(c, p){ let b = 0, bd = Infinity; c.forEach((x, i) => { const d = dist(p, {lon:x[0], lat:x[1]}); if(d < bd){ bd = d; b = i } }); return b }
-function switchAlt(k){ // tap a light-pink way while riding to switch onto it
+function switchAlt(k, quiet){ // tap a light-pink way while riding to switch onto it (or ride onto it: switched for you)
   const a = nav?.alts?.[k]; if(!a || !me) return;
-  const old = nav.route, c = a.geometry.coordinates, steps = flatSteps(a), mi = nearIdx(c, me);
-  let i = steps.length - 1;
-  for(let j = 1; j < steps.length; j++){ const l = steps[j].maneuver.location; if(nearIdx(c, {lon:l[0], lat:l[1]}) > mi){ i = j; break } }
+  const old = nav.route;
   nav.alts = nav.alts.filter(x => x !== a);
   if(distToLine(me, old.geometry.coordinates) < 40) nav.alts.push(old);
-  Object.assign(nav, {route:a, steps, i, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), pref:a.pref || nav.pref, altT:0});
-  map.getSource('route').setData({type:'Feature', geometry:a.geometry, properties:{}});
-  try{ prepHazards() }catch(e){}
-  if(a.mainPct == null && nav.mode === 'bike') scoreMain([a]).catch(() => {});
-  drawNavAlts(); speak('Switched route'); navTick();
+  setNavRoute(a, {pref: a.car ? 'car' : a.quiet ? 'quiet' : (a.pref || nav.pref)});
+  drawNavAlts(); speak(quiet ? 'Following your way' : 'Switched route'); navTick();
 }
 
 /* ---------- route choice: fastest, flattest and alternatives ---------- */
@@ -1914,7 +2018,8 @@ async function startNav(mode, via, fromHere=true, direct=false){
     } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
-    nav = {mode, route:r, steps:flatSteps(r), i:1, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : []};
+    nav = {mode, route:r, steps:flatSteps(r), i:1, at:0, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : [], altFetch: pick && r.others?.length ? Date.now() : 0};
+    stepAts(r, nav.steps); nameSteps(r);
     try{ drawNavAlts() }catch(e){}
     try{ applySat() }catch(e){}
     map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
@@ -1974,42 +2079,41 @@ async function navTick(){
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; return;
   }
   hazardTick(); try{ laneTick() }catch(e){} try{ altTick() }catch(e){}
-  // move to next step once we pass the turn
+  // where you are along the route; a turn is done once you're past it along the road (or right on top of it)
+  const pr = progressOn(nav.route, me, nav.at), onIt = pr.off < (nav.mode === 'walk' ? 25 : 35);
+  if(onIt && me.acc < 40) nav.at = pr.at;
   while(nav.i < st.length - 1){
-    const loc = st[nav.i].maneuver.location;
-    if(dist(me, {lon:loc[0], lat:loc[1]}) < near * 0.6) nav.i++; else break;
+    const loc = st[nav.i].maneuver.location, past = onIt && st[nav.i]._at != null && nav.at > st[nav.i]._at + 8;
+    if(past || dist(me, {lon:loc[0], lat:loc[1]}) < near * 0.6) nav.i++; else break;
   }
-  const s = st[nav.i], loc = s.maneuver.location, d = dist(me, {lon:loc[0], lat:loc[1]}), txt = stepText(s);
+  const s = st[nav.i], loc = s.maneuver.location, txt = stepText(s);
+  const d = onIt && s._at != null ? Math.max(0, s._at - nav.at) : dist(me, {lon:loc[0], lat:loc[1]});
   $('navDist').textContent = fmtDist(d); $('navText').textContent = txt;
   $('navArrow').innerHTML = `<path d="${arrowFor(s)}"/>`;
   if(d <= far && d > near*1.5 && !nav.spoke[nav.i+'f']){ nav.spoke[nav.i+'f'] = 1; speak(`In ${fmtDist(d).replace(' m',' metres').replace(' km',' kilometres')}, ${txt}`) }
   if(d <= near*1.5 && !nav.spoke[nav.i+'n']){ nav.spoke[nav.i+'n'] = 1; nav.spoke[nav.i+'f'] = 1; speak(txt) }
   // remaining
-  let rem = d; for(let j = nav.i; j < st.length; j++) rem += st[j].distance;
+  let rem = d; if(onIt && st[nav.i]._at != null) rem = Math.max(0, pr.total - nav.at); else for(let j = nav.i; j < st.length; j++) rem += st[j].distance;
   const speed = nav.mode === 'walk' ? 1.35 : 4.5, mins = Math.max(1, Math.round(rem/speed/60));
   const eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
   $('navSum').innerHTML = `${mins} min · ${esc(fmtDist(rem))}<small>${nav.mode === 'walk' ? 'Walking' : 'Cycling'} · arrive ${eta}${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}</small>`;
-  // off route? recalculate
-  const offD = distToLine(me, nav.route.geometry.coordinates), lim = nav.mode === 'walk' ? 25 : 30;
+  // off route? adapt to you: if you're riding one of the pink ways, that becomes your route; otherwise a new route
+  // that starts the way you're heading (no U-turns back to the old line)
+  const offD = pr.off, lim = nav.mode === 'walk' ? 25 : 30;
   if(offD > lim && me.acc < 35){
     if(offD > nav.lastOff + 1.5 || offD > lim * 2) nav.off++; // only count it when you're really moving away
     nav.lastOff = offD;
-    if((nav.off >= 2 || offD > 70) && !nav.rerouting && Date.now() - nav.lastReroute > 6000){
+    const k = onAlt();
+    if(k >= 0 && !nav.rerouting){ rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode, own:true}); switchAlt(k, true); return }
+    if((nav.off >= 2 || offD > 70) && !nav.rerouting && Date.now() - nav.lastReroute > 12000){
       nav.rerouting = true; nav.lastReroute = Date.now(); nav.off = 0;
-      // 3 reroutes within 4 minutes = you're riding your own way: stop pulling you back and follow your direction instead
-      nav.rr = (nav.rr || []).filter(t => Date.now() - t < 240000); nav.rr.push(Date.now());
-      if(!nav.ownWay && !nav.via && nav.rr.length >= 3){ nav.ownWay = true; speak('Following your way'); try{ pill('own', 'Following your way', 3500) }catch(e){} }
-      else if(!nav.ownWay) speak('Rerouting');
+      const own = !nav.via && me.course != null && me.speed > 1.5;
+      speak(own ? 'Following your way' : 'Rerouting');
       try{
-        const pts = [me, ...viaFrom(me)]; let r;
-        if(nav.ownWay) r = await getRoute(pts, nav.mode, true, 0, me.course).catch(() => getRoute(pts, nav.mode));
-        else if(nav.pref === 'flat' && pts.length === 2){
-          const rs = await getRoute(pts, nav.mode, true, 3).catch(async () => [await getRoute(pts, nav.mode)]);
-          await Promise.all(rs.map(async x => { x.hills = await routeHills(x.geometry.coordinates).catch(() => ({climb:null})) }));
-          r = rs.reduce((a, b) => (b.hills.climb ?? 1e9) < (a.hills.climb ?? 1e9) ? b : a);
-        } else r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.pref === 'car' ? 'car' : nav.mode);
-        rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode, own:!!nav.ownWay});
-        if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0, alts:[]}); clearAlts(); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards() }
+        const pts = [me, ...viaFrom(me)];
+        const r = await routeFromHere(pts);
+        rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode, own});
+        if(nav){ nav.alts = []; clearAlts(); setNavRoute(r); refreshAlts(true) }
       }catch(e){}
       if(nav) nav.rerouting = false;
     }
@@ -2341,7 +2445,7 @@ async function routeToDoor(place){
   if(nav && !nav.via && me){ // riding: swap the route for one that ends at this door
     toast('Door saved · rerouting to it', 2500); nav.rerouting = true;
     try{ const pts = [me, dest.door || dest], r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.pref === 'car' ? 'car' : nav.mode);
-      if(nav){ Object.assign(nav, {route:r, steps:flatSteps(r), i:1, spoke:{}, lastOff:0, off:0, near:false, lastReroute:Date.now(), alts:[]}); clearAlts(); map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}}); prepHazards();
+      if(nav){ nav.alts = []; clearAlts(); setNavRoute(r, {near:false}); refreshAlts(true);
         if(dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
         speak('Route updated to the door') }
     }catch(e){ toast('Route service is busy. Try again in a moment') }
@@ -3098,40 +3202,78 @@ $('sFollow').onclick = () => {
    ===================================================================== */
 const routePref = () => S.get('routePref', 'quiet');
 function stepsFromLine(coords){
-  // our own turn-by-turn from the shape of the line, used when street names aren't available
-  const pts = [coords[0]]; for(const c of coords){ const l = pts[pts.length-1]; if(dist({lon:l[0], lat:l[1]}, {lon:c[0], lat:c[1]}) >= 12) pts.push(c) }
-  if(pts[pts.length-1] !== coords[coords.length-1]) pts.push(coords[coords.length-1]);
-  const brg = (a, b) => { const k = Math.cos(a[1]*Math.PI/180); return (Math.atan2((b[0]-a[0])*k, b[1]-a[1])*180/Math.PI + 360) % 360 };
-  const man = [{type:'depart', loc:pts[0]}];
-  for(let i = 1; i < pts.length - 1; i++){
-    const d = ((brg(pts[i], pts[i+1]) - brg(pts[i-1], pts[i]) + 540) % 360) - 180, a = Math.abs(d);
-    if(a < 35) continue;
-    const side = d < 0 ? 'left' : 'right', mod = a > 150 ? 'uturn' : a > 115 ? 'sharp ' + side : a < 60 ? 'slight ' + side : side;
-    const last = man[man.length-1]; if(dist({lon:last.loc[0], lat:last.loc[1]}, {lon:pts[i][0], lat:pts[i][1]}) < 15 && last.type !== 'depart') continue;
-    man.push({type:'turn', modifier:mod, loc:pts[i]});
+  // our own turn-by-turn from the shape of the line, used until street names arrive (or if they can't be found).
+  // The line is resampled every 5 m and each turn is measured over ~25 m either side, so gentle bends and
+  // GPS-style wiggles in the line don't become fake "slight left"/U-turn calls; one call per bend, at its sharpest point.
+  const P = [coords[0]]; let carry = 0;
+  for(let i = 1; i < coords.length; i++){
+    const a = coords[i-1], b = coords[i], L = dist({lon:a[0], lat:a[1]}, {lon:b[0], lat:b[1]}); if(!L) continue;
+    let d = 5 - carry; while(d <= L){ const t = d / L; P.push([a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t]); d += 5 }
+    carry = L - (d - 5);
   }
-  man.push({type:'arrive', loc:pts[pts.length-1]});
+  const last = coords[coords.length-1]; if(P.length < 2 || dist({lon:P[P.length-1][0], lat:P[P.length-1][1]}, {lon:last[0], lat:last[1]}) > 0.5) P.push(last);
+  const brg = (a, b) => { const k = Math.cos(a[1]*Math.PI/180); return (Math.atan2((b[0]-a[0])*k, b[1]-a[1])*180/Math.PI + 360) % 360 };
+  const W = 5; // 5 points = 25 m
+  const turn = P.map((p, i) => i < 1 || i >= P.length - 1 ? 0 : ((brg(P[Math.max(0, i-W)], p) - brg(p, P[Math.min(P.length-1, i+W)]) + 540) % 360 - 180) * -1);
+  const man = [{type:'depart', loc:P[0]}];
+  for(let i = 1; i < P.length - 1; i++){
+    const a = Math.abs(turn[i]); if(a < 40) continue;
+    let peak = true; for(let j = Math.max(1, i-4); j <= Math.min(P.length-2, i+4); j++) if(Math.abs(turn[j]) > a || (Math.abs(turn[j]) === a && j < i)){ peak = false; break }
+    if(!peak) continue;
+    const lm = man[man.length-1]; if(lm.type !== 'depart' && dist({lon:lm.loc[0], lat:lm.loc[1]}, {lon:P[i][0], lat:P[i][1]}) < 20) continue;
+    const side = turn[i] < 0 ? 'left' : 'right', mod = a > 165 ? 'uturn' : a > 120 ? 'sharp ' + side : a < 60 ? 'slight ' + side : side;
+    man.push({type:'turn', modifier:mod, loc:P[i]});
+  }
+  man.push({type:'arrive', loc:P[P.length-1]});
   return man.map((m, i) => ({maneuver:{type:m.type, modifier:m.modifier, location:m.loc}, name:'', distance: i < man.length-1 ? dist({lon:m.loc[0], lat:m.loc[1]}, {lon:man[i+1].loc[0], lat:man[i+1].loc[1]}) : 0}));
 }
-async function quietRoute(pts){
+async function quietRoute(pts, opt = {}){
   const u = `https://brouter.de/brouter?lonlats=${pts.map(p => p.lon.toFixed(6)+','+p.lat.toFixed(6)).join('|')}&profile=safety&alternativeidx=0&format=geojson`;
   let d; try{ d = await getJSON(u) }catch(e){ return null }
   const f = d && d.features && d.features[0]; if(!f) return null;
   const coords = f.geometry.coordinates.map(c => [c[0], c[1]]), pr = f.properties || {};
   const distance = +pr['track-length'] || coords.slice(1).reduce((a, c, i) => a + dist({lon:coords[i][0], lat:coords[i][1]}, {lon:c[0], lat:c[1]}), 0);
   const duration = Math.max(+pr['total-time'] || 0, distance / 4.5);
+  // turns from the line's shape straight away; street names are added in the background (nameSteps) so nothing waits on the busy matching server
   let steps = null;
-  // street names: match the quiet line to the street network
-  try{
-    const step = Math.max(1, Math.ceil(coords.length / 90)), sm = coords.filter((c, i) => i % step === 0 || i === coords.length-1);
-    const mu = rad => `https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&gaps=ignore&tidy=true&radiuses=${sm.map(() => rad).join(';')}`;
-    // quiet routes often use paths a little away from the street network: if 25 m doesn't match, try once at 50 m
-    const m = await getJSON(mu(25)).catch(e => String(e && e.message) === '400' ? getJSON(mu(50)) : null);
+  if(opt.match !== false) steps = await within(matchSteps(coords), 5000);
+  const r = {geometry:{type:'LineString', coordinates:coords}, distance, duration, legs:[{steps: steps || stepsFromLine(coords)}], quiet:true, named:!!steps};
+  return r;
+}
+/* street names for a quiet line: ONE small request to the matching server (it refused the old ~90-point ones as TooBig).
+   Points are spread evenly along the line; if the server still says TooBig, the size halves and is remembered on the phone.
+   The matched streets must run along the quiet line (both ways round), or we keep the shape-based turns. */
+async function matchSteps(coords){
+  if(!coords || coords.length < 2) return null;
+  const cum = [0]; for(let i = 1; i < coords.length; i++) cum[i] = cum[i-1] + dist({lon:coords[i-1][0], lat:coords[i-1][1]}, {lon:coords[i][0], lat:coords[i][1]});
+  const total = cum[cum.length-1]; if(total < 60) return null;
+  for(let tries = 0; tries < 2; tries++){
+    const N = S.get('matchMax', 40), gap = Math.max(30, total / (N - 1)), sm = [];
+    for(let d = 0, j = 0; d < total; d += gap){ while(j < cum.length - 2 && cum[j+1] < d) j++; const t = cum[j+1] > cum[j] ? (d - cum[j]) / (cum[j+1] - cum[j]) : 0;
+      sm.push([coords[j][0] + (coords[j+1][0] - coords[j][0]) * t, coords[j][1] + (coords[j+1][1] - coords[j][1]) * t]) }
+    sm.push(coords[coords.length-1]);
+    const u = `https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&gaps=ignore&tidy=true&radiuses=${sm.map(() => 20).join(';')}`;
+    let m; try{ m = await getJSON(u) }catch(e){
+      if(e && e.code === 'TooBig' && N > 12){ S.set('matchMax', Math.max(12, Math.floor(N / 2))); continue }
+      return null; // busy / no match: keep the shape-based turns, don't hammer the server
+    }
     const mt = m && m.matchings && m.matchings[0];
-    if(mt && m.matchings.length === 1 && mt.confidence > 0.3){ steps = flatSteps(mt); if(steps.length) steps[steps.length-1].maneuver.type = 'arrive' }
-  }catch(e){}
-  if(!steps) steps = stepsFromLine(coords);
-  return {geometry:{type:'LineString', coordinates:coords}, distance, duration, legs:[{steps}], quiet:true};
+    if(!mt || m.matchings.length !== 1 || mt.confidence < 0.3) return null;
+    const q = {geometry:{coordinates:coords}}, g = {geometry:mt.geometry};
+    if(overlap(g, q) < 0.85 || overlap(q, g) < 0.85) return null; // matched a different way round: its turns would be wrong
+    const steps = flatSteps(mt); if(!steps.length) return null;
+    steps[steps.length-1].maneuver.type = 'arrive';
+    return steps;
+  }
+  return null;
+}
+/* add street names to a quiet route already on screen, without losing your place */
+function nameSteps(r){
+  if(!r || !r.quiet || r.named || r.naming) return;
+  r.naming = matchSteps(r.geometry.coordinates).then(steps => {
+    if(!steps) return; r.legs = [{steps}]; r.named = true;
+    if(nav && nav.route === r){ nav.steps = steps; stepAts(r, steps); nav.i = nextStepIdx(steps, nav.at || 0); nav.spoke = {} }
+  }).catch(() => {});
 }
 async function routeFor(pts, mode){
   if(mode === 'bike' && routePref() === 'quiet'){ const q = await quietRoute(pts).catch(() => null); if(q) return q }
@@ -3143,7 +3285,7 @@ const within = (p, ms, fb = null) => Promise.race([Promise.resolve(p).catch(() =
 async function findChoices(pts, mode){
   const [rs0, q] = await Promise.all([
     getRoute(pts, mode, true, 3).catch(async () => [await getRoute(pts, mode)]),
-    mode === 'bike' ? within(quietRoute(pts), 6000) : null
+    mode === 'bike' ? within(quietRoute(pts, {match:false}), 6000) : null // street names are added once you press Go
   ]);
   const rs = [...rs0]; if(q) rs.push(q);
   rs.mainP = scoreMain(rs).catch(() => {});
