@@ -367,7 +367,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612130700';
+const VERSION = '202612130730';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1003,6 +1003,26 @@ async function osmAddr(num, street){
   const t = els[0].el.tags;
   return {lat:els[0].lat, lon:els[0].lon, street:t['addr:street'], pc:t['addr:postcode'] || '', hn:t['addr:housenumber']};
 }
+/* a house number that isn't mapped: estimate it from its neighbours on the same side (42 sits between 40 and 44),
+   instead of dropping you in the middle of the street */
+async function interpAddr(num, street, near){
+  const n = parseInt(num, 10), st = String(street).replace(/[^A-Za-z' -]/g, '').trim(); if(!n || st.length < 3) return null;
+  const c = near || {lat:map.getCenter().lat, lon:map.getCenter().lng};
+  const bb = [c.lat - 0.03, c.lon - 0.05, c.lat + 0.03, c.lon + 0.05].map(v => v.toFixed(4)).join(',');
+  const d = await overpass(`[out:json][timeout:12];nwr["addr:housenumber"]["addr:street"~"^${st}$",i](${bb});out center tags 300;`, 10000, 'address lookup');
+  const hs = (d.elements || []).map(el => ({h:parseInt(el.tags['addr:housenumber'], 10), lat:el.lat ?? el.center?.lat, lon:el.lon ?? el.center?.lon, pc:el.tags['addr:postcode'] || '', street:el.tags['addr:street']}))
+    .filter(x => x.h && x.lat != null && x.h % 2 === n % 2);
+  if(!hs.length) return null;
+  // the same street name can exist twice in the area: keep the stretch nearest where you're looking
+  hs.sort((a, b) => dist(a, c) - dist(b, c)); const home = hs[0], run = hs.filter(x => dist(x, home) < 800);
+  const lo = run.filter(x => x.h < n).sort((a, b) => b.h - a.h)[0], hi = run.filter(x => x.h > n).sort((a, b) => a.h - b.h)[0];
+  let at = null, how = '';
+  if(lo && hi && hi.h - lo.h <= 24 && dist(lo, hi) < 350){ const t = (n - lo.h) / (hi.h - lo.h); at = {lat:lo.lat + (hi.lat - lo.lat) * t, lon:lo.lon + (hi.lon - lo.lon) * t}; how = `between ${lo.h} and ${hi.h}` }
+  else { const one = [lo, hi].filter(Boolean).sort((a, b) => Math.abs(a.h - n) - Math.abs(b.h - n))[0]; if(one && Math.abs(one.h - n) <= 4){ at = {lat:one.lat, lon:one.lon}; how = `next to ${one.h}` } }
+  if(!at) return null;
+  const ref = lo || hi;
+  return {lat:at.lat, lon:at.lon, street:ref.street, pc:(lo && hi && lo.pc && lo.pc === hi.pc) ? lo.pc : '', est:how};
+}
 async function flatMatch(v){
   const m = String(v).trim().match(/^(?:flat\s*)?(\d+)\s*([a-z])?\b\s*,?\s+(.{3,})$/i); if(!m) return null;
   const [, num, letterRaw, rest] = m, letter = letterRaw || '', streetQ = rest.replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i, '').replace(/,?\s*london\b/i, '').trim().toLowerCase();
@@ -1016,6 +1036,8 @@ async function flatMatch(v){
   try{ const o = await osmAddr(num, streetQ.split(',')[0].trim());
     if(o) return {title:`${full} ${o.street}`, sub:`No. ${o.hn}${flatTxt}${o.pc ? ' · ' + o.pc : ''}`, lat:o.lat, lon:o.lon, pc:o.pc, num:full, street:o.street} }catch(e){}
   const st = fs.find(f => onStreet(f) && !f.properties.housenumber);
+  try{ const e = await within(interpAddr(num, st ? (st.properties.name || st.properties.street) : streetQ.split(',')[0].trim(), st ? {lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0]} : null), 9000);
+    if(e) return {title:`${full} ${e.street}`, sub:`Estimated: ${e.est}${flatTxt}${e.pc ? ' · ' + e.pc : ''}`, lat:e.lat, lon:e.lon, pc:e.pc, num:full, street:e.street, est:e.est} }catch(e){}
   if(st){ const p = st.properties;
     return {title:`${full} ${p.name || p.street || rest}`, sub:`Number ${num} isn't mapped yet, showing the street${p.postcode ? ' · ' + p.postcode : ''}`, lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0], pc:p.postcode || '', num:full, street:p.name || p.street || ''} }
   return null;
@@ -1062,7 +1084,16 @@ async function smartSearch(raw){
   toast('Finding address…', 1500);
   const want = {num, street: streetM ? streetM[2].trim() : '', pc}, centreP = pcCentre(pc);
   const exactNum = c => !num || String(c.num || '').toLowerCase() === num.toLowerCase();
-  const pick = (cands, centre) => { const ok = cands.filter(c => addrOk(c, want, centre)); return ok.find(exactNum) || ok[0] || null };
+  const here = me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
+  let ambiguous = false;
+  const pick = (cands, centre) => {
+    let ok = cands.filter(c => addrOk(c, want, centre)); if(!ok.length) return null;
+    if(!pc){ // no postcode: the same address can exist in several boroughs, so never guess between them
+      ok.sort((a, b) => dist(a, here) - dist(b, here));
+      if(ok.some(c => dist(c, ok[0]) > 1500)){ ambiguous = true; return null }
+    }
+    return ok.find(exactNum) || ok[0];
+  };
   const title = c => num && streetM ? `${num.toUpperCase()} ${c.street || streetM[2].trim()}` : c.title;
   if(mbxKey()){
     try{
@@ -1083,9 +1114,17 @@ async function smartSearch(raw){
       if(best){ showPlace({title:title(best), sub: sub || best.sub, lat:best.lat, lon:best.lon, pc: pc || best.pc, num: num || best.num, street: best.street || (streetM ? streetM[2] : '')}, true); return true }
     }catch(e){}
   }
+  if(ambiguous){ toast(`There's more than one ${streetM ? streetM[2].trim() : 'match'} in London. Pick the right one, or add the postcode`, 5000); $('q').value = text; suggest(text); return false }
   if(streetM && num){
     try{ const [o, centre] = await Promise.all([osmAddr(baseNum(num), streetM[2].trim()), centreP]);
       if(o && addrOk({lat:o.lat, lon:o.lon, pc:o.pc, num:o.hn, street:o.street}, want, centre)){ showPlace({title:`${num.toUpperCase()} ${o.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], o.pc || pc].filter(Boolean).join(' · '), lat:o.lat, lon:o.lon, pc:o.pc || pc, num, street:o.street}, true); return true } }catch(e){}
+  }
+  if(streetM && num){
+    try{ const centre = await centreP, e = await within(interpAddr(num, streetM[2].trim(), centre), 9000);
+      if(e && addrOk({lat:e.lat, lon:e.lon, pc:e.pc, num, street:e.street}, want, centre)){
+        showPlace({title:`${num.toUpperCase()} ${e.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], `Estimated ${e.est}`, pc].filter(Boolean).join(' · '), lat:e.lat, lon:e.lon, pc: pc || e.pc, num, street:e.street, est:e.est}, true);
+        try{ rlog('miss', {kind:'estimated ' + e.est, area:areaOf(pc || e.street)}) }catch(x){}
+        return true } }catch(e){}
   }
   if(pc){
     const c = await centreP;
