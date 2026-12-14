@@ -368,7 +368,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612131100';
+const VERSION = '202612141130';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -901,7 +901,12 @@ function photonLabel(p){
 async function photon(q){
   const c = map.getCenter();
   const u = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=${c.lat}&lon=${c.lng}&bbox=${LONDON.minLon},${LONDON.minLat},${LONDON.maxLon},${LONDON.maxLat}`;
-  const d = await getJSON(u); return d.features || [];
+  try{ const d = await getJSON(u); return d.features || [] }
+  catch(e){ // Photon unreachable (37 times on 13 Dec): ask OpenStreetMap's own search instead, one request
+    const n = await getJSON(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&addressdetails=1&limit=6&countrycodes=gb&viewbox=${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon},${LONDON.minLat}&bounded=1`);
+    return (n || []).map(r => { const a = r.address || {};
+      return {geometry:{type:'Point', coordinates:[+r.lon, +r.lat]}, properties:{name:r.name || a.road || '', housenumber:a.house_number || '', street:a.road || '', postcode:a.postcode || '', city:a.city || a.town || 'London', district:a.suburb || a.neighbourhood || '', osm_key:r.category, osm_value:r.type, type:r.addresstype === 'road' ? 'street' : (a.house_number ? 'house' : r.addresstype)}} });
+  }
 }
 $('q').addEventListener('input', () => {
   clearTimeout(sugT); const v = $('q').value.trim();
@@ -1825,7 +1830,8 @@ function rideSave(){
   if(m < 250) return;
   const all = S.get(RIDES_KEY, []); all.push({t:rr.t0, m:Math.round(m), p:rr.pts.map(q => [+q[0].toFixed(5), +q[1].toFixed(5), Math.round((q[2] - rr.t0) / 1000)])});
   while(all.length > 60) all.shift();
-  let ok = false; for(let n = all.length; n > 5 && !ok; n -= 10){ try{ localStorage.setItem('artemis.' + RIDES_KEY, JSON.stringify(all.slice(-n))); ok = true }catch(e){} }
+  // (was n > 5: the first rides were never saved, so nothing was learned)
+  let ok = false; for(let n = all.length; n > 0 && !ok; n = n > 10 ? n - 10 : n - 1){ try{ localStorage.setItem('artemis.' + RIDES_KEY, JSON.stringify(all.slice(-n))); ok = true }catch(e){} }
   learnRides();
 }
 function learnRides(){
@@ -2098,7 +2104,8 @@ function switchAlt(k, quiet){ // tap a light-pink way while riding to switch ont
   nav.alts = nav.alts.filter(x => x !== a);
   if(distToLine(me, old.geometry.coordinates) < 40) nav.alts.push(old);
   setNavRoute(a, {pref: a.car ? 'car' : a.quiet ? 'quiet' : (a.pref || nav.pref)});
-  drawNavAlts(); speak(quiet ? 'Following your way' : 'Switched route'); navTick();
+  if(!quiet){ speak('Switched route') } else if(Date.now() - (nav.saidOwn || 0) > 120000){ nav.saidOwn = Date.now(); speak('Following your way') } else chime();
+  drawNavAlts(); navTick();
 }
 
 /* ---------- route choice: fastest, flattest and alternatives ---------- */
@@ -2290,16 +2297,18 @@ async function navTick(){
   $('navSum').innerHTML = `${mins} min · ${esc(fmtDist(rem))}<small>${nav.mode === 'walk' ? 'Walking' : 'Cycling'} · arrive ${eta}${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}</small>`;
   // off route? adapt to you: if you're riding one of the pink ways, that becomes your route; otherwise a new route
   // that starts the way you're heading (no U-turns back to the old line)
-  const offD = pr.off, lim = nav.mode === 'walk' ? 25 : 30;
+  // GPS-aware limit (15 m accuracy -> ~38 m), and higher once you've clearly been riding your own way (3+ times in 5 min)
+  nav.ownT = (nav.ownT || []).filter(t => Date.now() - t < 300000);
+  const offD = pr.off, lim = (nav.mode === 'walk' ? 25 : Math.max(30, (me.acc || 10) * 1.5 + 15)) + (nav.ownT.length >= 3 ? 15 : 0);
   if(offD > lim && me.acc < 35){
     if(offD > nav.lastOff + 1.5 || offD > lim * 2) nav.off++; // only count it when you're really moving away
     nav.lastOff = offD;
     const k = onAlt();
-    if(k >= 0 && !nav.rerouting){ rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode, own:true}); switchAlt(k, true); return }
+    if(k >= 0 && !nav.rerouting && nav.off >= 2 && Date.now() - nav.lastReroute > 15000){ nav.ownT.push(Date.now()); rlog('reroute', {lat:+me.lat.toFixed(3), lon:+me.lon.toFixed(3), off:Math.round(offD), mode:nav.mode, own:true}); switchAlt(k, true); return }
     if((nav.off >= 2 || offD > 70) && !nav.rerouting && Date.now() - nav.lastReroute > 12000){
       nav.rerouting = true; nav.lastReroute = Date.now(); nav.off = 0;
-      const own = !nav.via && me.course != null && me.speed > 1.5;
-      speak(own ? 'Following your way' : 'Rerouting');
+      const own = !nav.via && me.course != null && me.speed > 1.5; if(own) nav.ownT.push(Date.now());
+      if(Date.now() - (nav.saidOwn || 0) > 120000){ nav.saidOwn = Date.now(); speak(own ? 'Following your way' : 'Rerouting') } else chime(); // say it once, then just a soft tone
       try{
         const pts = [me, ...viaFrom(me)];
         const r = await routeFromHere(pts);
@@ -3440,13 +3449,14 @@ async function matchSteps(coords){
   const cum = [0]; for(let i = 1; i < coords.length; i++) cum[i] = cum[i-1] + dist({lon:coords[i-1][0], lat:coords[i-1][1]}, {lon:coords[i][0], lat:coords[i][1]});
   const total = cum[cum.length-1]; if(total < 60) return null;
   for(let tries = 0; tries < 2; tries++){
-    const N = S.get('matchMax', 40), gap = Math.max(30, total / (N - 1)), sm = [];
+    const N = 40, gap = Math.max(30, total / (N - 1)), sm = [], noRad = S.get('matchNoRad', false);
     for(let d = 0, j = 0; d < total; d += gap){ while(j < cum.length - 2 && cum[j+1] < d) j++; const t = cum[j+1] > cum[j] ? (d - cum[j]) / (cum[j+1] - cum[j]) : 0;
       sm.push([coords[j][0] + (coords[j+1][0] - coords[j][0]) * t, coords[j][1] + (coords[j+1][1] - coords[j][1]) * t]) }
     sm.push(coords[coords.length-1]);
-    const u = `https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&gaps=ignore&tidy=true&radiuses=${sm.map(() => 20).join(';')}`;
+    // the server refuses a search radius over its limit with "TooBig"; points taken from the quiet line sit on the streets, so its default radius works
+    const u = `https://routing.openstreetmap.de/routed-bike/match/v1/driving/${sm.map(c => c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')}?steps=true&geometries=geojson&overview=full&gaps=ignore&tidy=true` + (noRad ? '' : `&radiuses=${sm.map(() => 20).join(';')}`);
     let m; try{ m = await getJSON(u) }catch(e){
-      if(e && e.code === 'TooBig' && N > 12){ S.set('matchMax', Math.max(12, Math.floor(N / 2))); continue }
+      if(e && e.code === 'TooBig' && !noRad){ S.set('matchNoRad', true); continue }
       return null; // busy / no match: keep the shape-based turns, don't hammer the server
     }
     const mt = m && m.matchings && m.matchings[0];
@@ -3704,6 +3714,11 @@ function showPickupLine(p){
    PICKUP WAIT TIMER: buzz at 6 minutes, remember each restaurant's average
    ===================================================================== */
 let waitS = null, waitI = null;
+let chimeA = null;
+function chime(){ // one soft short tone (new route, nothing to say)
+  try{ chimeA = chimeA || new (window.AudioContext || window.webkitAudioContext)(); const A = chimeA, o = A.createOscillator(), g = A.createGain(); o.frequency.value = 660; o.connect(g); g.connect(A.destination);
+    g.gain.setValueAtTime(0.0001, A.currentTime); g.gain.exponentialRampToValueAtTime(0.25, A.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, A.currentTime + 0.22); o.start(); o.stop(A.currentTime + 0.25) }catch(e){}
+}
 function beep(){ try{ const A = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.35, 0.7].forEach(t => { const o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; o.connect(g); g.connect(A.destination); g.gain.setValueAtTime(0.0001, A.currentTime + t); g.gain.exponentialRampToValueAtTime(0.5, A.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, A.currentTime + t + 0.25); o.start(A.currentTime + t); o.stop(A.currentTime + t + 0.3) }) }catch(e){} try{ navigator.vibrate?.([300, 150, 300]) }catch(e){} }
 function startWait(name){
   if(waitS) return; const k = pkKey(name), st = pickupStats(name);
@@ -4111,7 +4126,7 @@ function askPickup(){
   if(!dest || dlJob) return; // on a job, a new address is the drop
   const p = dest;
   askShow({kind:'pick', title:'Picking up here?', sub:p.title,
-    btns:[{t:'Yes, pickup', cls:'y', fn:() => { pkPlan = {name:p.pickup || p.title, lat:p.lat, lon:p.lon, t:Date.now(), near:null}; S.set('pkPlan', pkPlan); p.pickup = p.pickup || p.title; toast("Got it. I'll ask when you leave with the food", 2500) }},
+    btns:[{t:'Yes, pickup', cls:'y', fn:() => { pkPlan = {name:p.pickup || p.title, lat:p.lat, lon:p.lon, t:Date.now(), near:null, r:p.rough ? 250 : 70}; S.set('pkPlan', pkPlan); p.pickup = p.pickup || p.title; toast("Got it. I'll ask when you leave with the food", 2500) }},
           {t:'No, a drop', fn:() => {}}],
     until:() => dest === p && !dlJob});
 }
@@ -4140,8 +4155,9 @@ function askTick(){
   if(pkPlan && !dlJob){
     if(now - pkPlan.t > 90 * 60000){ pkPlan = null; S.set('pkPlan', null) }
     else { const d = dist(me, pkPlan);
-      if(good && d < 70){ pkPlan.near = {t:now, lat:me.lat, lon:me.lon}; pkPlan.left = false }
-      else if(pkPlan.near && !pkPlan.left && d > 90 && ((me.speed || 0) > 2 || dlRideN > 0)){
+      const R = pkPlan.r || 70;
+      if(good && d < R){ pkPlan.near = {t:now, lat:me.lat, lon:me.lon}; pkPlan.left = false }
+      else if(pkPlan.near && !pkPlan.left && d > R + 20 && ((me.speed || 0) > 2 || dlRideN > 0)){
         pkPlan.left = true; const pk = pkPlan, at = pk.near;
         speak('Picked up from ' + pk.name + '?');
         askShow({kind:'picked', title:`Picked up from ${pk.name}?`, sub:`Left at ${hhmm(at.t)}`,
