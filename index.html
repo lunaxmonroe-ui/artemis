@@ -187,6 +187,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 /* Google-style labels on the light-pink alternative routes */
 .altTag{position:relative;margin-bottom:7px;background:#fff;color:#1f2430;border:2px solid #F7A6CF;border-radius:12px;padding:4px 9px;font-weight:700;font-size:13px;line-height:1.15;text-align:center;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}
 .altTag small{display:block;font-weight:500;font-size:10.5px;color:#5b6470}
+.altTag b{display:block;font-size:15px}.altTag.on{border-color:#e2007a}.altTag .d{font-weight:800}.altTag .d.f{color:#14894a}.altTag .d.s{color:#b3261e}
 .altTag:after{content:'';position:absolute;left:50%;bottom:-8px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#F7A6CF}
 .altTag.on{background:#FF1A8C;color:#fff;border-color:#fff;cursor:default}.altTag.on small{color:#ffe3f1}.altTag.on:after{border-top-color:#FF1A8C}
 </style>
@@ -368,7 +369,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612141130';
+const VERSION = '202612141145';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1912,10 +1913,20 @@ function altTag(r, cur){
   if(r.distance < cur.distance - 50) return 'Shorter';
   return 'Other way';
 }
-function altLabel(r, cur, sel, rem){
-  if(sel) return `${Math.max(1, Math.round(rem(r) / 60))} min<small>${altMainTxt(r)}</small>`;
-  const m = Math.round((rem(r) - rem(cur)) / 60);
-  return m === 0 ? 'Same ETA' : m > 0 ? '+' + m + ' min' : -m + ' min faster';
+function altLabel(r, cur, sel, rem){ // every route: its own arrival time and minutes, then how it compares and its main-road share
+  const sec = rem(r), mins = Math.max(1, Math.round(sec / 60)), eta = new Date(Date.now() + sec * 1000).toTimeString().slice(0, 5);
+  if(sel) return `<b>${eta}</b>${mins} min<small>${altMainTxt(r)}</small>`;
+  const m = Math.round((sec - rem(cur)) / 60), diff = m === 0 ? '<span class="d">same</span>' : m > 0 ? `<span class="d s">+${m}</span>` : `<span class="d f">${m}</span>`;
+  return `<b>${eta}</b>${mins} min · ${diff}<small>${altTag(r, cur)} · ${altMainTxt(r)}</small>`;
+}
+/* while riding the map is zoomed in: keep each label on the part of its route you can see (where it splits off, if that's on screen) */
+function labelSpot(coords, others){
+  let bounds = null; try{ bounds = map.getBounds() }catch(e){}
+  if(bounds){
+    const inView = coords.filter(c => bounds.contains(c));
+    if(inView.length) return farPoint(inView, others);
+  }
+  return farPoint(coords, others);
 }
 function farPoint(coords, others){ // the spot on this line furthest from the others, so the label sits where it splits off
   let best = coords[Math.floor(coords.length / 2)], bd = -Infinity; const step = Math.max(1, Math.floor(coords.length / 60));
@@ -1935,14 +1946,15 @@ function drawAlts(cur, items, onTap, rem, showSel){
     const el = document.createElement('div'); el.className = 'altTag' + (sel ? ' on' : '');
     el.innerHTML = altLabel(r, cur, sel, rem);
     if(!sel) el.addEventListener('click', ev => { ev.stopPropagation(); onTap(i) });
-    const m = new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat(farPoint(lines[k], lines.filter((_, j) => j !== k))).addTo(map);
-    altMarks.push({m, el, r, sel});
+    const m = new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat(labelSpot(lines[k], lines.filter((_, j) => j !== k))).addTo(map);
+    altMarks.push({m, el, r, sel, k});
   };
   if(showSel) mk(cur, 0, true);
   items.forEach((o, k) => mk(o.r, k + 1, false, o.i));
-  altMarks.cur = cur; altMarks.rem = rem;
+  altMarks.cur = cur; altMarks.rem = rem; altMarks.lines = lines;
 }
-function relabelAlts(){ const cur = altMarks.cur; if(cur) altMarks.forEach(a => { a.el.innerHTML = altLabel(a.r, cur, a.sel, altMarks.rem) }) }
+function relabelAlts(){ const cur = altMarks.cur; if(cur) altMarks.forEach(a => { a.el.innerHTML = altLabel(a.r, cur, a.sel, altMarks.rem);
+  try{ const L = altMarks.lines; a.m.setLngLat(labelSpot(L[a.k], L.filter((_, j) => j !== a.k))) }catch(e){} }) } // times tick down and labels follow the screen
 /* while riding: seconds left on a route from where you are now */
 function remSec(r){
   const c = r.geometry.coordinates; if(!me || c.length < 2) return r.duration;
@@ -2087,7 +2099,7 @@ async function routeFromHere(pts){
   }
   return getRoute(pts, mode, true, 0, brg).catch(() => getRoute(pts, mode));
 }
-function drawNavAlts(){ if(nav && nav.alts?.length) drawAlts(nav.route, nav.alts.map((r, i) => ({r, i})), switchAlt, remSec, false); else clearAlts() }
+function drawNavAlts(){ if(nav && nav.alts?.length) drawAlts(nav.route, nav.alts.map((r, i) => ({r, i})), switchAlt, remSec, true); else clearAlts() }
 function altTick(){ // keep the labels fresh; drop a way once you've ridden past where it splits off; new ones every 2 min
   if(!nav || !me) return;
   if(!nav.alts?.length){ if(!nav.near) refreshAlts(); return }
