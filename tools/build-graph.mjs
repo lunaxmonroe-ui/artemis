@@ -109,6 +109,16 @@ if(failed){
   throw new Error(failed + ' cells failed and there is no previous graph');
 }
 
+// signed cycle routes (Cycleways, Quietways, local cycle routes) = the ways other riders use. One small extra request;
+// if it fails the graph is still published, just without these flags this week.
+const cycWays = new Set();
+try{
+  const bb = [AREA.s, AREA.w, AREA.n, AREA.e].map(v => v.toFixed(4)).join(',');
+  const d = await ask(`[out:json][timeout:120];rel["route"="bicycle"](${bb});way(r);out ids;`);
+  for(const el of d.elements || []) if(el.type === 'way') cycWays.add(el.id);
+  console.log(`${cycWays.size} ways on signed cycle routes`);
+}catch(e){ console.log('cycle routes: failed, skipping this week') }
+
 // keep the ways that are usable, and the nodes they use
 const idx = new Map(), N = [], names = [], nameIdx = new Map(), W = [];
 const nid = id => { let i = idx.get(id); if(i == null){ const c = nodes.get(id); if(!c) return -1; i = N.length / 2; idx.set(id, i); N.push(Math.round(c[0] * 1e6), Math.round((c[1] - 51) * 1e6)) } return i };
@@ -119,7 +129,7 @@ for(const w of ways.values()){
   const ids = (w.nodes || []).map(nid);
   // split where a node is missing (outside every cell): keep the joined-up pieces
   let run = [];
-  const cls = classOf(t), fl = flagsOf(t, cls), n = nm(t);
+  const cls = classOf(t), fl = flagsOf(t, cls) | (cycWays.has(w.id) ? 128 : 0), n = nm(t); // 128 = on a signed cycle route
   const flush = () => { if(run.length > 1) W.push([cls, fl, n, ...run]); run = [] };
   for(const i of ids){ if(i < 0) flush(); else run.push(i) }
   flush();

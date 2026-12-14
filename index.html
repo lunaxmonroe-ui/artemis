@@ -237,7 +237,7 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
   <button class="fab" id="locBtn" aria-label="Follow my location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 20 4l-7 16-2-7z" fill="#ff8a1f" stroke="#1f2430" stroke-width="2" stroke-linejoin="round"/></svg></button>
 </div>
 <div class="hide" aria-hidden="true">
-  <button id="dlHist">Drops</button><button id="holeList">Potholes</button><button id="nearBtn">Bays</button><button id="d3Btn">3D</button>
+  <button id="dlHist">Drops</button><button id="learnBtn">Learn</button><button id="holeList">Potholes</button><button id="nearBtn">Bays</button><button id="d3Btn">3D</button>
 </div>
 
 <div class="sheet hide" id="card">
@@ -365,11 +365,11 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612131100"></script>
+<script src="router.js?v=202612141230"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612141145';
+const VERSION = '202612141230';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1808,7 +1808,7 @@ async function localChoices(pts, brg = null){
   try{
     const rs = AR.routes(pts[0], pts[1], {shift:!!shift, ms:cruiseMs(), brg, alts:3, mainSave:120, dark:isDarkNow()});
     if(!rs || !rs.length) return null;
-    rs.forEach(r => { r.pref = r.kind === 'quiet' ? 'quiet' : 'fast'; if(r.kind === 'quiet') r.quiet = true });
+    rs.forEach(r => { r.pref = r.kind === 'quiet' || r.kind === 'yours' ? 'quiet' : 'fast'; if(r.kind === 'quiet') r.quiet = true });
     return rs;
   }catch(e){ try{ rlog('error', 'own routes: ' + (e.message || e)) }catch(x){} return null }
 }
@@ -1835,10 +1835,90 @@ function rideSave(){
   let ok = false; for(let n = all.length; n > 0 && !ok; n = n > 10 ? n - 10 : n - 1){ try{ localStorage.setItem('artemis.' + RIDES_KEY, JSON.stringify(all.slice(-n))); ok = true }catch(e){} }
   learnRides();
 }
+/* Artemis learns from: rides with directions on (on the phone), the GPS traces of your past drops (from your drop history),
+   your Google Maps Timeline (imported once, sparse points), and the streets you keep riding round. Nothing needs you to ride with it on. */
+const TL_KEY = 'tl1', AVOID_KEY = 'avoid1', DROPTR_KEY = 'droptr1';
 function learnRides(){
   if(!AR || !AR.ready()) return;
-  try{ const all = S.get(RIDES_KEY, []); AR.learn(all.map(r => r.p.map(q => [q[0], q[1], r.t + q[2] * 1000]))) }catch(e){}
+  try{
+    const rides = S.get(RIDES_KEY, []).map(r => r.p.map(q => [q[0], q[1], r.t + q[2] * 1000]));
+    const drops = S.get(DROPTR_KEY, []).map(d => d.p.map(q => [q[0], q[1], d.t + q[2] * 1000]));
+    AR.learn([...rides, ...drops]);
+    if(AR.learnSparse) AR.learnSparse(S.get(TL_KEY, []));
+    if(AR.learnAvoid) AR.learnAvoid(S.get(AVOID_KEY, []));
+  }catch(e){}
 }
+/* past drops' GPS traces from your drop history (once a day) */
+async function pullDropTraces(force){
+  try{
+    if(!force && Date.now() - S.get('droptrT', 0) < 20 * 3600000) return 0;
+    const tok = await sbToken(); if(!tok || !navigator.onLine) return 0;
+    const r = await sbFetch('/rest/v1/jobs?select=client_id,created_at,picked_up_at,trace&trace=not.is.null&order=created_at.desc&limit=400', {}, tok);
+    if(!r.ok) return 0;
+    const rows = await r.json(), out = [];
+    for(const j of rows){ const tr = Array.isArray(j.trace) ? j.trace : null; if(!tr || tr.length < 5) continue;
+      const t0 = Date.parse(j.picked_up_at || j.created_at); if(!t0) continue;
+      out.push({t:t0, p:tr.filter(q => Array.isArray(q) && q.length >= 3).map(q => [+q[0], +q[1], +q[2]])}) }
+    try{ S.set(DROPTR_KEY, out) }catch(e){ S.set(DROPTR_KEY, out.slice(0, 150)) }
+    S.set('droptrT', Date.now()); learnRides(); return out.length;
+  }catch(e){ return 0 }
+}
+setTimeout(() => pullDropTraces(), 8000);
+/* Google Maps Timeline export (Settings › Location & privacy › Export Timeline data on iPhone; or Google Takeout).
+   Reads both the newer on-phone format and the older Takeout one; keeps only bike-speed trips inside the map area. */
+function parseTimeline(j){
+  const traces = [];
+  const geo = v => { if(!v) return null;
+    if(typeof v === 'string'){ const m = v.match(/(-?\d+(?:\.\d+)?)[^\d-]+(-?\d+(?:\.\d+)?)/); return m ? [+m[2], +m[1]] : null } // "51.55°, -0.12°" -> [lon, lat]
+    if(v.latE7 != null) return [v.lngE7 / 1e7, v.latE7 / 1e7];
+    if(v.latitudeE7 != null) return [v.longitudeE7 / 1e7, v.latitudeE7 / 1e7];
+    return null };
+  const add = (pts) => { const p = pts.filter(q => q && q[2] && q[1] > 51.4 && q[1] < 51.7 && q[0] > -0.35 && q[0] < 0.1).sort((a, b) => a[2] - b[2]); if(p.length >= 2) traces.push(p) };
+  // newer: {semanticSegments:[{timelinePath:[{point, time}], activity:{topCandidate:{type}}}], rawSignals:[...]}
+  for(const sg of j.semanticSegments || []){
+    if(sg.timelinePath) add(sg.timelinePath.map(x => { const g = geo(x.point); return g ? [g[0], g[1], Date.parse(x.time)] : null }));
+  }
+  // older Takeout: {timelineObjects:[{activitySegment:{waypointPath:{waypoints:[...]}, simplifiedRawPath:{points:[{latE7,lngE7,timestamp}]}, duration}}]}
+  for(const o of j.timelineObjects || []){ const a = o.activitySegment; if(!a) continue;
+    const pts = (a.simplifiedRawPath?.points || []).map(x => { const g = geo(x); return g ? [g[0], g[1], Date.parse(x.timestamp || x.timestampMs && +x.timestampMs)] : null });
+    if(pts.length) add(pts) }
+  // Takeout Records.json: {locations:[{latitudeE7, longitudeE7, timestamp}]}: split into trips where there's a long gap
+  if(Array.isArray(j.locations)){ let cur = [];
+    for(const x of j.locations){ const g = geo(x), t = Date.parse(x.timestamp || '') || +x.timestampMs; if(!g || !t) continue;
+      const L = cur[cur.length-1]; if(L && t - L[2] > 5 * 60000){ add(cur); cur = [] } cur.push([g[0], g[1], t]) }
+    add(cur) }
+  // keep the hops that look like cycling (the route-maker checks each hop again)
+  return traces.map(tr => tr.filter((q, i) => { if(!i) return true; const p = tr[i-1], d = dist({lon:p[0], lat:p[1]}, {lon:q[0], lat:q[1]}), s = d / Math.max(1, (q[2] - p[2]) / 1000); return s > 1.5 && s < 12 }))
+    .filter(tr => tr.length >= 2);
+}
+function openLearn(){
+  const st = AR && AR.stats ? AR.stats() : null, tl = S.get(TL_KEY, []), dr = S.get(DROPTR_KEY, []), rides = S.get(RIDES_KEY, []), av = S.get(AVOID_KEY, []);
+  modal(`<h3>What Artemis has learned</h3>
+    <p style="margin:0 0 8px">${st ? `${st.ridden} streets you ride · ${st.timed || 0} timed at your speed · ${st.shortcuts} shortcuts · ${st.avoided || 0} you ride round` : 'Map not loaded yet'}</p>
+    <p style="margin:0 0 10px;color:#59645e;font-size:13px">From ${rides.length} rides with directions on, ${dr.length} past drops, ${tl.length} Google Timeline trips and ${av.length} times you left the route. Your way shows as its own labelled route, next to Artemis's.</p>
+    <label for="tlFile">Google Maps Timeline</label>
+    <p style="margin:0 0 6px;font-size:13px;color:#59645e">On your iPhone: Settings › Apps › Google Maps (or Google Maps › You › Settings › Location & privacy) › <b>Export Timeline data</b>, save it to Files, then pick it here.</p>
+    <input type="file" id="tlFile" accept=".json,application/json">
+    <div class="row"><button class="btn p" id="lnDrops">Update from my drops</button><button class="btn" id="lnC">Close</button></div>
+    ${tl.length || av.length ? '<div class="row"><button class="btn" id="lnClear" style="color:#b3261e">Forget Timeline + avoided streets</button></div>' : ''}`);
+  $('lnC').onclick = closeModal;
+  $('lnDrops').onclick = async () => { toast('Fetching your drops…', 2000); const n = await pullDropTraces(true); closeModal(); toast(n ? `Learned from ${n} past drops` : 'No drop traces found (sign in to the drop logger?)', 3500) };
+  if($('lnClear')) $('lnClear').onclick = () => { S.set(TL_KEY, []); S.set(AVOID_KEY, []); learnRides(); closeModal(); toast('Forgotten') };
+  $('tlFile').onchange = async ev => {
+    const f = ev.target.files && ev.target.files[0]; if(!f) return;
+    toast('Reading your Timeline…', 3000);
+    try{
+      const tr = parseTimeline(JSON.parse(await f.text()));
+      const keep = tr.map(t => t.map(q => [+q[0].toFixed(5), +q[1].toFixed(5), q[2]]));
+      let n = keep.length; while(n > 0){ try{ S.set(TL_KEY, keep.slice(-n)); break }catch(e){ n = Math.floor(n * 0.7) } }
+      if(!AR.ready()) await within(loadGraph(), 8000, false);
+      learnRides(); closeModal();
+      const st2 = AR.stats ? AR.stats() : null;
+      toast(n ? `Learned ${n} trips from your Timeline${st2 ? ' · ' + st2.ridden + ' streets you ride' : ''}` : 'No bike trips found in that file', 4500);
+    }catch(e){ toast("Couldn't read that file. Is it the Timeline export (.json)?", 4500) }
+  };
+}
+$('learnBtn').onclick = openLearn;
 /* after each ride: Artemis's ETA vs how long you actually took, so its times match your speed */
 function learnSpeed(plan, actual, metres, own){
   if(!own || !(plan > 120) || !(actual > 60) || !(metres > 800)) return;
@@ -1902,6 +1982,7 @@ function pickAlts(routes, cur){ // up to 3 others: a quieter one first (if there
 }
 const altMainTxt = r => r.mainPct == null ? 'main roads …' : r.mainPct < 3 ? 'no main roads' : r.mainPct + '% main';
 function altTag(r, cur){
+  if(r.yours) return 'Your way';
   if(r.car) return 'Main roads';
   if(r.mainPct != null && cur.mainPct != null){
     if(r.mainPct <= cur.mainPct - 5) return r.mainPct < 10 ? 'Backroads' : 'Fewer main roads';
@@ -2320,6 +2401,12 @@ async function navTick(){
     if((nav.off >= 2 || offD > 70) && !nav.rerouting && Date.now() - nav.lastReroute > 12000){
       nav.rerouting = true; nav.lastReroute = Date.now(); nav.off = 0;
       const own = !nav.via && me.course != null && me.speed > 1.5; if(own) nav.ownT.push(Date.now());
+      if(own && nav.route.local){ try{ // the bit of Artemis's route you skipped: 20-120 m past where you left it
+        const c = nav.route.geometry.coordinates, cum = routeCum(nav.route), from = nav.at || 0, av = S.get(AVOID_KEY, []);
+        for(let i = 1; i < c.length; i++){ if(cum[i] < from + 20) continue; if(cum[i] > from + 120) break;
+          const kk = Math.cos(c[i][1]*Math.PI/180), b = (Math.atan2((c[i][0]-c[i-1][0])*kk, c[i][1]-c[i-1][1])*180/Math.PI + 360) % 360;
+          av.push([+((c[i][0]+c[i-1][0])/2).toFixed(5), +((c[i][1]+c[i-1][1])/2).toFixed(5), Math.round(b)]); }
+        S.set(AVOID_KEY, av.slice(-800)); } catch(e){} }
       if(Date.now() - (nav.saidOwn || 0) > 120000){ nav.saidOwn = Date.now(); speak(own ? 'Following your way' : 'Rerouting') } else chime(); // say it once, then just a soft tone
       try{
         const pts = [me, ...viaFrom(me)];
@@ -3599,7 +3686,7 @@ function rideReport(only){
     if(d.movSec > 60) L.push(`Moving speed: ${(d.movM / d.movSec * 3.6).toFixed(1)} km/h over ${Math.round(d.movSec / 60)} min`);
     if(d.trips.length){ L.push(`Trips (${d.trips.length}):`); d.trips.forEach(t => L.push(`  ${new Date(t.t).toTimeString().slice(0,5)} ${t.mode} ${t.pref || ''} · ${(t.dist/1000).toFixed(2)} km · planned ${Math.round(t.plan/60)} min · actual ${Math.round(t.actual/60)} min${t.mainPct != null ? ' · main roads ' + t.mainPct + '%' : ''}${t.own ? ' · own route' + (t.shortcuts ? ' · ' + t.shortcuts + ' learned shortcut' + (t.shortcuts > 1 ? 's' : '') : '') : ''}`)) }
     if(k === ks[ks.length-1]){ const st = AR && AR.stats ? AR.stats() : null, nr = S.get(RIDES_KEY, []).length;
-      L.push(`Own routes: ${st ? 'map ' + (st.built || '').slice(0, 10) + ' · ' + st.shortcuts + ' learned shortcuts · ' + st.ridden + ' ridden stretches' : 'map not loaded'} · ${nr} recorded rides · your speed ${(cruiseMs() * 3.6).toFixed(1)} km/h`) }
+      L.push(`Own routes: ${st ? 'map ' + (st.built || '').slice(0, 10) + ' · ' + st.shortcuts + ' learned shortcuts · ' + st.ridden + ' ridden stretches · ' + (st.timed || 0) + ' timed · ' + (st.avoided || 0) + ' avoided · ' + S.get(TL_KEY, []).length + ' timeline trips · ' + S.get(DROPTR_KEY, []).length + ' drop traces' : 'map not loaded'} · ${nr} recorded rides · your speed ${(cruiseMs() * 3.6).toFixed(1)} km/h`) }
     if(d.reroutes.length){ L.push(`Reroutes (${d.reroutes.length}):`); d.reroutes.forEach(r => L.push(`  ${new Date(r.t).toTimeString().slice(0,5)} near ${r.lat},${r.lon} · ${r.off} m off · ${r.mode}${r.own ? ' · following your way' : ''}`)) }
     if(d.arrivals.length){ L.push(`Arrivals (${d.arrivals.length}):`); d.arrivals.forEach(a => L.push(`  ${new Date(a.t).toTimeString().slice(0,5)} door: ${a.door || 'none'} · ${a.walk != null ? a.walk + ' m from door on arrival' : ''}${a.toDoor != null ? ' · reached door in ' + a.toDoor + 's' : ''}${a.side ? ' · side ' + a.side : ''}`)) }
     if(d.misses.length){ L.push(`Search problems (${d.misses.length}):`); d.misses.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} ${m.kind} · area ${m.area}`)) }

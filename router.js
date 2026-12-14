@@ -17,7 +17,7 @@ const DISMOUNT_S = 12;                 // getting off to walk, and back on
 const BARRIER_S = 20;                  // lifting the bike through a kissing gate/stile
 const TURN_S = 4, SHARP_S = 9;          // slowing down for a turn / a sharp turn
 // edge bits
-const E_WALK = 1, E_ROUGH = 2, E_STEPS = 4, E_AGAINST = 8, E_VIRTUAL = 16, E_UNLIT = 32;
+const E_WALK = 1, E_ROUGH = 2, E_STEPS = 4, E_AGAINST = 8, E_VIRTUAL = 16, E_UNLIT = 32, E_CYC = 64; // E_CYC: on a signed cycle route (Cycleway/Quietway/LCN) that other riders use
 
 const toRad = Math.PI / 180;
 function hav(lon1, lat1, lon2, lat2){
@@ -40,11 +40,11 @@ R.load = function(j){
   const deg = new Int32Array(n + 1), list = [];
   for(let w = 0; w < j.ways.length; w++){
     const way = j.ways[w], cls = way[0], fl = way[1], nm = way[2];
-    const walkAll = (fl & 16) !== 0, steps = cls === 7, rough = (fl & 8) !== 0, both = (fl & 4) !== 0, unlit = (fl & 32) !== 0, rb = (fl & 64) !== 0;
+    const walkAll = (fl & 16) !== 0, steps = cls === 7, rough = (fl & 8) !== 0, both = (fl & 4) !== 0, unlit = (fl & 32) !== 0, rb = (fl & 64) !== 0, cyc = (fl & 128) !== 0;
     for(let k = 3; k < way.length - 1; k++){
       const a = way[k], b = way[k+1]; if(a === b) continue;
       const len = hav(lon[a], lat[a], lon[b], lat[b]);
-      const base = (walkAll ? E_WALK : 0) | (steps ? E_STEPS | E_WALK : 0) | (rough ? E_ROUGH : 0) | (unlit ? E_UNLIT : 0);
+      const base = (walkAll ? E_WALK : 0) | (steps ? E_STEPS | E_WALK : 0) | (rough ? E_ROUGH : 0) | (unlit ? E_UNLIT : 0) | (cyc ? E_CYC : 0);
       // forward
       if(!(fl & 2) || both) list.push(a, b, len, cls, base, nm, w);
       else if(!rb) list.push(a, b, len, cls, base | E_WALK | E_AGAINST, nm, w);
@@ -78,7 +78,7 @@ R.load = function(j){
   const GS = 0.002, grid = new Map();
   for(let i = 0; i < n; i++){ if(deg[i+1] === deg[i]) continue; const k = Math.floor(lon[i] / GS) + ':' + Math.floor(lat[i] / GS); let a = grid.get(k); if(!a) grid.set(k, a = []); a.push(i) }
   G = {n, m, lon, lat, off:deg, linked, from, to, len, cls, bits, name, way, names:j.names, sig, bar, blk, rideable, grid, GS, area:j.area, built:j.built,
-       ridden:new Map(), virt:new Map(), virtList:[]};
+       ridden:new Map(), virt:new Map(), virtList:[], spd:new Map(), avoid:new Map()};
   return {nodes:n, edges:m};
 };
 R.ready = () => !!G;
@@ -121,7 +121,7 @@ function edgeGrid(){
 }
 R.learn = function(traces){
   if(!G) return {ridden:0, shortcuts:0};
-  G.ridden = new Map(); G.virt = new Map(); G.virtList = [];
+  G.ridden = new Map(); G.virt = new Map(); G.virtList = []; G.spd = new Map();
   const EG = edgeGrid();
   const near = p => { // nearest directed edge within 20 m: [edge, metres]
     let best = -1, bd = 20;
@@ -162,11 +162,48 @@ R.learn = function(traces){
             shortcuts++;
           }
         }
+        // your speed on this street: distance and time between consecutive readings on it (stops at lights count)
+        if(lastE === e && lastI === i - 1){ const q = tr[i-1], d = hav(q[0], q[1], p[0], p[1]), dt = (p[2] - q[2]) / 1000;
+          if(dt > 0 && dt < 120 && d / dt < 14){ const v = G.spd.get(e) || [0, 0, 0]; v[0] += d; v[1] += dt; G.spd.set(e, v) } }
+        if(lastE !== e){ const v = G.spd.get(e); if(v) v[2]++; else G.spd.set(e, [0, 0, 1]) }
         gap = null; offN = 0; G.ridden.set(e, (G.ridden.get(e) || 0) + 1); lastE = e; lastI = i;
       } else if(lastE >= 0){ gap = true; if(off === 20) offN++ }
     }
   }
   return {ridden:G.ridden.size, shortcuts};
+};
+/* sparse traces (Google Timeline: a point every few hundred metres): fill each gap with the most likely streets.
+   Adds to "ridden" only (no shortcuts or speeds from sparse data). Call after learn(). */
+R.learnSparse = function(traces, maxPairs = 4000){
+  if(!G) return 0; let pairs = 0, added = 0;
+  for(const tr of traces || []){
+    for(let i = 1; i < (tr || []).length && pairs < maxPairs; i++){
+      const a = tr[i-1], b = tr[i], d = hav(a[0], a[1], b[0], b[1]), dt = (b[2] - a[2]) / 1000;
+      if(d < 40 || d > 900 || !(dt > 0) || d / dt < 1.8 || d / dt > 12) continue; // only bike-speed hops
+      if(!R.covers({lon:a[0], lat:a[1]}) || !R.covers({lon:b[0], lat:b[1]})) continue;
+      const s = snap({lon:a[0], lat:a[1]}, true), t = snap({lon:b[0], lat:b[1]}, true); if(s < 0 || t < 0 || s === t) continue;
+      pairs++; const path = search(s, t, {mode:'fast', ms:5.4, plain:true}); if(!path) continue;
+      let L = 0; for(const q of path) if(q.e != null) L += G.len[q.e]; if(L > d * 1.6 + 80) continue; // not plausible between those two points
+      for(const q of path) if(q.e != null){ G.ridden.set(q.e, (G.ridden.get(q.e) || 0) + 1); added++ }
+    }
+  }
+  return added;
+};
+/* streets you keep riding round: points just past where you left Artemis's route, [lon, lat, bearing] */
+R.learnAvoid = function(pts){
+  if(!G) return 0; G.avoid = new Map(); const EG = edgeGrid();
+  for(const p of pts || []){
+    const cell = EG.get(Math.floor(p[0] / EGS) * 1000000 + Math.floor(p[1] / EGS)); if(!cell) continue;
+    const k = Math.cos(p[1] * toRad) * 111320, K = 110540; let best = -1, bd = 15;
+    for(const e of cell){ const i = G.from[e], j = G.to[e];
+      if(Math.abs(angDiff(p[2], bearing(G.lon[i], G.lat[i], G.lon[j], G.lat[j]))) > 45) continue;
+      const ax = (G.lon[i]-p[0])*k, ay = (G.lat[i]-p[1])*K, ex = (G.lon[j]-G.lon[i])*k, ey = (G.lat[j]-G.lat[i])*K, L = ex*ex + ey*ey;
+      const t = L ? Math.max(0, Math.min(1, -(ax*ex + ay*ey) / L)) : 0, d = Math.hypot(ax + t*ex, ay + t*ey); if(d < bd){ bd = d; best = e } }
+    if(best >= 0) G.avoid.set(best, (G.avoid.get(best) || 0) + 1);
+  }
+  // a street you also ride often isn't one you avoid
+  for(const [e, n] of G.avoid) if((G.ridden.get(e) || 0) >= n * 2) G.avoid.delete(e);
+  return G.avoid.size;
 };
 function addVirtual(a, b, coords, ms){
   const len = coords.slice(1).reduce((s, c, k) => s + hav(coords[k][0], coords[k][1], c[0], c[1]), 0);
@@ -188,16 +225,21 @@ Heap.prototype.pop = function(){ const k = this.k, v = this.v, top = v[0], lk = 
   return top };
 Object.defineProperty(Heap.prototype, 'size', {get(){ return this.k.length }});
 
+function learnedSec(e, ms){ // your own time along this street (lights and hills included), once ridden at least twice
+  const v = G.spd.get(e); if(!v || v[2] < 2 || v[1] <= 0) return null;
+  const sp = Math.max(ms * 0.3, Math.min(ms * 1.4, v[0] / v[1])); return G.len[e] / sp;
+}
 function edgeSec(e, ms){
   const b = G.bits[e];
   if(b & E_STEPS) return G.len[e] / STEPS_MS;
   if(b & E_WALK) return G.len[e] / WALK_MS;
+  const ls = learnedSec(e, ms); if(ls != null) return ls;
   return G.len[e] / (ms * CLS_SPEED[G.cls[e]] * (b & E_ROUGH ? 0.75 : 1));
 }
 function search(s, t, o){
   const n = G.n, ms = o.ms, mm = MAIN_MULT[o.mode] || 1, pen = o.pen, brg = o.brg;
   const g = new Float64Array(n).fill(Infinity), prevE = new Int32Array(n).fill(-1), prevV = new Int32Array(n).fill(-1), walkIn = new Uint8Array(n), done = new Uint8Array(n);
-  const tl = G.lon[t], ta = G.lat[t], hk = 0.85 / ms;
+  const tl = G.lon[t], ta = G.lat[t], hk = 0.7 / ms; // (learned speeds can be a bit quicker than the default)
   const h = i => hav(G.lon[i], G.lat[i], tl, ta) * hk;
   const H = new Heap(); g[s] = 0; H.push(h(s), s);
   let pops = 0;
@@ -215,7 +257,8 @@ function search(s, t, o){
       if(G.sig[v] && !isWalk) c += SIGNAL_S;
       if(G.bar[v]) c += BARRIER_S;
       if(isWalk && !walkIn[u] && u !== s) c += DISMOUNT_S;
-      if(G.ridden.has(e)) c *= 0.9;
+      if(o.own){ const rn = G.ridden.get(e) || 0; if(rn) c *= rn >= 3 ? 0.65 : 0.8; const av = G.avoid.get(e) || 0; if(av) c *= 1 + 0.35 * Math.min(av, 3) }
+      if((b & E_CYC) && !isWalk && o.mode !== 'fast' && !o.plain) c *= 0.88; // signed cycle routes other riders use
       if(pen && pen.has(e)) c *= pen.get(e);
       const pe = prevE[u];
       if(pe >= 0){ const ta = Math.abs(angDiff(bearing(G.lon[G.from[pe]], G.lat[G.from[pe]], G.lon[u], G.lat[u]), bearing(G.lon[u], G.lat[u], G.lon[v], G.lat[v])));
@@ -330,7 +373,7 @@ R.routes = function(from, to, o = {}){
   const ms = o.ms || 5.6, mainSave = o.mainSave ?? 120;
   const s = snap(from, true), t = snap(to, false);
   if(s < 0 || t < 0 || s === t) return null;
-  const run = (mode, pen) => { const p = search(s, t, {mode, ms, pen, brg:o.brg, dark:o.dark}); return p ? build(p, from, to, ms) : null };
+  const run = (mode, pen, own) => { const p = search(s, t, {mode, ms, pen, brg:o.brg, dark:o.dark, own}); return p ? build(p, from, to, ms) : null };
   const fast = run('fast'), quiet = run('quiet'), calm = o.shift ? run('nomain') : null;
   if(!fast && !quiet) return null;
   if(fast) fast.kind = 'fast'; if(quiet) quiet.kind = 'quiet'; if(calm) calm.kind = 'quiet';
@@ -356,6 +399,14 @@ R.routes = function(from, to, o = {}){
     if(r.duration > primary.duration * 1.6 + 120) break; // silly detours
     r.kind = 'alt'; out.push(r);
   }
+  // your way: what you've ridden before (and not the streets you ride round), shown beside Artemis's own choices
+  if(G.ridden.size || G.virtList.length){
+    const y = run(o.shift ? 'fast' : 'quiet', null, true);
+    if(y && y.duration < primary.duration * 1.5 + 120){
+      const dup = out.find(x => same(y, x));
+      if(dup) dup.yours = true; else { y.kind = 'yours'; y.yours = true; out.push(y) }
+    }
+  }
   return out;
 };
 function overlapE(a, b){ // share of a's length on edges b also uses
@@ -363,7 +414,7 @@ function overlapE(a, b){ // share of a's length on edges b also uses
   for(const e of a.edges){ const l = e >= 0 ? G.len[e] : G.virtList[-1 - e].len; tot += l; if(set.has(e)) on += l }
   return tot ? on / tot : 1;
 }
-R.stats = () => G ? {nodes:G.n, edges:G.m, shortcuts:G.virtList.length, ridden:G.ridden.size, built:G.built} : null;
+R.stats = () => G ? {nodes:G.n, edges:G.m, shortcuts:G.virtList.length, ridden:G.ridden.size, timed:[...G.spd.values()].filter(v => v[2] >= 2).length, avoided:G.avoid.size, built:G.built} : null;
 
 if(typeof module !== 'undefined' && module.exports) module.exports = R; else root.ArtemisRouter = R;
 })(typeof window !== 'undefined' ? window : globalThis);
