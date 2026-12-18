@@ -444,7 +444,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612181500';
+const VERSION = '202612181600';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1095,7 +1095,7 @@ async function interpAddr(num, street, near){
   const bb = [c.lat - 0.03, c.lon - 0.05, c.lat + 0.03, c.lon + 0.05].map(v => v.toFixed(4)).join(',');
   const d = await packStreet(st).catch(() => null) || await overpass(`[out:json][timeout:12];nwr["addr:housenumber"]["addr:street"~"^${st}$",i](${bb});out center tags 300;`, 10000, 'address lookup');
   const hs = (d.elements || []).map(el => ({h:parseInt(el.tags['addr:housenumber'], 10), lat:el.lat ?? el.center?.lat, lon:el.lon ?? el.center?.lon, pc:el.tags['addr:postcode'] || '', street:el.tags['addr:street']}))
-    .filter(x => x.h && x.lat != null && x.h % 2 === n % 2);
+    .filter((x, i) => x.h && x.lat != null && x.h % 2 === n % 2 && !/[-–]/.test((d.elements[i].tags || {})['addr:housenumber']));
   if(!hs.length) return null;
   // the same street name can exist twice in the area: keep the stretch nearest where you're looking
   hs.sort((a, b) => dist(a, c) - dist(b, c)); const home = hs[0], run = hs.filter(x => dist(x, home) < 800);
@@ -1159,16 +1159,16 @@ function addrPack(){
   addrP.catch(() => { setTimeout(() => { addrP = null }, 30000) }); return addrP;
 }
 /* does "12", "12-16", "12;14" or "1-9" (a mapped label) cover this number? */
-function numIn(label, num){
+function numIn(label, num, house){ // house: 22-36 on a street means the even side only, so 31 is not in it
   const n = parseInt(num, 10), want = String(num).toLowerCase().replace(/\s/g, '');
   return String(label).toLowerCase().split(/[;,]/).some(part => { const p = part.replace(/\s/g, ''); if(p === want) return true;
-    const m = p.match(/^(\d+)[a-z]?[-–](\d+)[a-z]?$/); return !!m && n >= +m[1] && n <= +m[2] });
+    const m = p.match(/^(\d+)[a-z]?[-–](\d+)[a-z]?$/); return !!m && n >= +m[1] && n <= +m[2] && !(house && m[1] % 2 === m[2] % 2 && n % 2 !== m[1] % 2) });
 }
 /* the house itself: same street, same number, and the postcode has to agree */
 async function packAddr(num, street, pc, centre){
   const A = await within(addrPack(), 6000); if(!A || !num) return [];
   let rows = A.by.get(streetNorm(street)) || [];
-  const exact = rows.filter(r => numIn(r.num, num)), base = exact.length ? exact : rows.filter(r => baseNum(r.num) === baseNum(num)); // 31c with only 31 mapped
+  const exact = rows.filter(r => numIn(r.num, num, true)), base = exact.length ? exact : rows.filter(r => baseNum(r.num) === baseNum(num)); // 31c with only 31 mapped
   // a range like 1-15 on one side of a street only covers that side's numbers unless the exact number isn't mapped by itself
   const own = base.filter(r => baseNum(r.num) === baseNum(num) && !/[-–]/.test(r.num)), L = own.length ? own : base;
   return L.map(r => ({...r, num, title:`${num} ${r.street}`})).filter(r => !pc || r.pc === pc || (centre ? dist(r, centre) < (r.pc ? 250 : 600) : !r.pc))
@@ -1183,6 +1183,11 @@ async function packBlock(name, pc, centre){
 }
 /* the same records in the shape the live address servers use */
 async function packStreet(st){ const A = await within(addrPack(), 6000), rows = A && A.by.get(streetNorm(st)); return rows && rows.length ? {elements:rows.map(r => ({lat:r.lat, lon:r.lon, tags:{'addr:housenumber':r.num, 'addr:street':r.street, 'addr:postcode':r.pc}}))} : null }
+/* number not mapped but its neighbours are (31 sits between 25 and 33): work it out on the phone */
+async function packBetween(num, street, pc, centre){
+  const A = await within(addrPack(), 6000), rows = A && A.by.get(streetNorm(street)); if(!rows || (!centre && rows.some(r => dist(r, rows[0]) > 1500))) return null;
+  const e = await interpAddr(num, street, centre || rows[0]); return e && (!centre || dist(e, centre) < 600) ? e : null;
+}
 /* only a postcode pasted: offer the mapped house numbers in it */
 async function pickNumber(p){
   const box = $('cNums'); box.classList.add('hide'); if(!p.rough || !p.pc) return;
@@ -1233,6 +1238,8 @@ async function smartSearch(raw){
     if(bl){ showPlace({title:bl.name, sub, lat:bl.lat, lon:bl.lon, pc:pc || bl.pc, num:'', street: streetM ? streetM[2].trim() : '', flat, block:true}, true); return true }
     const A = streetM ? await packAddr(num, streetM[2].trim(), pc, centre) : [];
     if(A.length && (pc || A.every(a => dist(a, A[0]) < 300))){ const a = A[0]; showPlace({title:`${num.toUpperCase()} ${a.street}`, sub, lat:a.lat, lon:a.lon, pc:pc || a.pc, num, street:a.street, flat}, true); return true }
+    if(num && streetM && !A.length && !mbxKey()){ const e = await packBetween(num, streetM[2].trim(), pc, centre);
+      if(e){ showPlace({title:`${num.toUpperCase()} ${e.street}`, sub:[sub, 'Estimated ' + e.est].filter(Boolean).join(' · '), lat:e.lat, lon:e.lon, pc:pc || e.pc, num, street:e.street, flat, est:e.est}, true); return true } }
     if(pc && !num && !blockM && centre && !/[a-z]{3}/i.test(text.replace(/\b(london|uk|united kingdom)\b/gi, ''))){ // only a postcode: it covers a whole street, so ask which door
       showPlace({title:pc, sub:'', lat:centre.lat, lon:centre.lon, pc, num:'', street:'', rough:true}, true); return 'rough' }
   }catch(e){}
