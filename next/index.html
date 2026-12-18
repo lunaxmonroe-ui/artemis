@@ -454,7 +454,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612181830';
+const VERSION = '202612181900';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -4050,27 +4050,26 @@ function maxMinFor(pay, zoneOk){
 }
 /* Uber's miles per minute on her own jobs: 79 miles in 662 minutes (Shift log, Nov-Dec 2026), counting the ride to the pickup, the wait and the drop */
 const OFFER_MI = 79 / 661.5;
+/* 3 is £3, 5.4 is £5.40, and 540 with no point is £5.40 too (no offer is ever £100+) */
+function offerPay(t){ const v = parseFloat(t) || 0; return !t.includes('.') && v >= 100 ? v / 100 : v }
 function openOffer(){
   const autoZone = dest ? inZone(dest) : null, zoneOk = autoZone !== false;
   modal(`<h3>Offer</h3>
-    <label for="ofPay">Amount £</label><input id="ofPay" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0.00">
+    <label for="ofPay">Amount £</label><input id="ofPay" type="text" inputmode="decimal" autocomplete="off" placeholder="3">
     <div id="ofRes" aria-live="polite"></div>
     <label for="ofMin">Uber's minutes (optional)</label><input id="ofMin" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 22">
     <div class="row"><button class="btn p" id="ofTook">Took it</button><button class="btn" id="ofSkip">Skipped</button><button class="btn" id="ofC">Close</button></div>`);
-  const run = () => { const min = +$('ofMin').value, pay = +$('ofPay').value, r = $('ofRes'), most = maxMinFor(pay, false), far = maxMinFor(pay, true), mi = m => (m * OFFER_MI).toFixed(1);
+  const run = () => { const min = +$('ofMin').value, pay = offerPay($('ofPay').value), r = $('ofRes'), most = maxMinFor(pay, false), far = maxMinFor(pay, true), mi = m => (m * OFFER_MI).toFixed(1);
     r.className = '';
-    if(!(pay > 0)){ r.innerHTML = '<small>Type 540 for £5.40</small>'; return }
-    if(pay < 1){ r.innerHTML = '<small>Keep going: 540 is £5.40</small>'; return }
-    if(!most){ r.className = 'no'; r.innerHTML = '<p>Skip it</p><small>Under your £3 minimum</small>'; return }
+    if(!(pay > 0)){ r.innerHTML = '<small>3 is £3. For £5.40, type 5.4 or 540</small>'; return }
+    if(!most){ r.className = 'no'; r.innerHTML = `<p>Skip it</p><small>£${pay.toFixed(2)} is under your £3 minimum</small>`; return }
     let v = ''; if(min > 0){ const o = offerVerdict(min, pay, zoneOk); r.className = o.ok ? 'yes' : 'no'; v = `<p>${o.ok ? 'Take it' : 'Skip it'}</p><small>${esc(o.why)} · £${o.perHour.toFixed(2)}/hour</small>` }
-    r.innerHTML = `${v}<div class="of2"><span><small>Up to</small><b>${most} min</b></span><span><small>About</small><b>${mi(most)} miles</b></span></div>${far > most ? `<small>Drop in your zone: up to ${far} min, about ${mi(far)} miles</small>` : ''}` };
+    r.innerHTML = `${v}<div class="of2"><span><small>£${pay.toFixed(2)}: up to</small><b>${most} min</b></span><span><small>About</small><b>${mi(most)} miles</b></span></div>${far > most ? `<small>Drop in your zone: up to ${far} min, about ${mi(far)} miles</small>` : ''}` };
   $('ofMin').oninput = () => { const el = $('ofMin'); el.value = el.value.replace(/\D/g, '').slice(0, 3); run() };
-  /* auto decimal: typing 5 4 0 shows 5.40 */
-  $('ofPay').oninput = () => { const el = $('ofPay'), d = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 5);
-    el.value = d ? (d / 100).toFixed(2) : ''; run() };
+  $('ofPay').oninput = () => { const el = $('ofPay'), v = el.value.replace(/,/g, '.').replace(/[^\d.]/g, '').replace(/^(\d*\.?\d{0,2}).*$/, (m, x) => m.includes('.') ? x : m.slice(0, 4)); if(v !== el.value) el.value = v; run() };
   run(); $('ofPay').focus();
   const logOffer = took => {
-    const pay = +$('ofPay').value; if(!(pay > 0)) return toast('Enter the pay to log it');
+    const pay = offerPay($('ofPay').value); if(!(pay > 0)) return toast('Enter the pay to log it');
     const min = +$('ofMin').value || null, pickup = waitS ? waitS.name : dest && (dest.food || dest.pickup) ? (dest.pickup || dest.title) : '';
     const save = () => {
       if(took){ addShiftJob({t:Date.now(), pay, min, miles:null, pickup}); toast(`Took it · £${pay.toFixed(2)} logged`) }
