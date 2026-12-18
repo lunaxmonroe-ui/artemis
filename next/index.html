@@ -262,6 +262,14 @@ body:has(#navTop:not(.hide)) #ask{top:calc(var(--st) + 112px)}
 body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag small{display:none}
 .ropt .tg{background:#f0f0f0!important;color:#000!important}.ropt .tg.f{background:#000!important;color:#fff!important}
 .li .ib{border-radius:10px}
+/* offer: amount in, most minutes and miles out */
+#top:not(.open):not(.typing) #offerTab{order:1}
+#ofPay{font-size:30px;font-weight:700}
+#ofRes{margin:12px 0;padding:14px 16px;border-radius:12px;background:#f5f5f5;min-height:88px;display:flex;flex-direction:column;justify-content:center}
+#ofRes small{display:block;font-size:14px;color:#5e5e5e;line-height:1.35}#ofRes p{margin:0;font-size:24px;font-weight:700;color:#000}
+#ofRes .of2{display:flex;gap:16px}#ofRes .of2 span{flex:1}#ofRes .of2 b{font-size:28px;font-weight:700;color:#000;line-height:1.2;white-space:nowrap}
+#ofRes p~.of2{margin-top:10px}#ofRes p~.of2 b{font-size:20px}#ofRes .of2+small{margin-top:8px}
+#ofRes.yes{background:#dff3e4}#ofRes.no{background:#fbe3e1}#ofRes.yes small,#ofRes.no small{color:#333}
 </style>
 </head>
 <body>
@@ -288,6 +296,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
     <button class="qb" id="qkHome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11v9h14v-9" fill="#ffe3c4" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M2.5 12 12 3.5l9.5 8.5" fill="#ff6b4a" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M10 20v-5.5h4V20" fill="#c26a2e" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/></svg>Home</button>
     <button class="qb" id="qkWork"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7.5" width="18" height="12.5" rx="2.5" fill="#e0893a" stroke="#1f2430" stroke-width="1.8"/><path d="M9 7.5V5.5h6v2" fill="none" stroke="#1f2430" stroke-width="1.8"/><path d="M3 12.5h18" stroke="#1f2430" stroke-width="1.5"/><rect x="10.3" y="11" width="3.4" height="3.2" rx="1" fill="#ffd23f" stroke="#1f2430" stroke-width="1.5"/></svg>Work</button>
     <button class="qb" id="scanBtn" aria-label="Scan a screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="6.5" width="10" height="11" rx="2" fill="#4cc3ff" stroke="#1f2430" stroke-width="1.7"/><path d="M9.5 10h5M9.5 13h3.5" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" fill="none" stroke="#1f2430" stroke-width="2" stroke-linecap="round"/></svg>Scan</button>
+    <button class="qb" id="offerTab">Offer</button>
     <button class="qb" id="pasteBtn" aria-label="Paste address"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="17" rx="2.5" fill="#d9a066" stroke="#1f2430" stroke-width="1.8"/><rect x="7" y="7.5" width="10" height="11.5" rx="1" fill="#fff" stroke="#1f2430" stroke-width="1.4"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.5" fill="#b8c2c9" stroke="#1f2430" stroke-width="1.6"/><path d="M9 11.5h6M9 14.5h4" stroke="#1f2430" stroke-width="1.4" stroke-linecap="round"/></svg>Paste</button>
   </div>
   <div id="recent"></div>
@@ -374,6 +383,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <div id="navJob"></div>
     <button class="nb hide" id="nextBtn" style="background:var(--g);color:#fff">Next stop</button>
   <div id="navXtra"><div class="nrow">
+    <button class="nb" id="navOffer">Offer</button>
     <button class="nb" id="navAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s-6.5-6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 15.5 12 21.5 12 21.5z" fill="#ff3d9a" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6.8v6.4M8.8 10h6.4" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>Stop</button>
     <button class="nb" id="doorFab" aria-label="Look around at the door"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2.5" width="13" height="19" rx="2" fill="#3ddc84" stroke="#1f2430" stroke-width="1.8"/><rect x="8" y="5" width="8" height="6" rx="1" fill="#bff3d6" stroke="#1f2430" stroke-width="1.4"/><circle cx="15" cy="14" r="1.4" fill="#ffd23f" stroke="#1f2430" stroke-width="1.2"/></svg>Door</button>
     <button class="nb" id="navMore" aria-label="More options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.2" fill="#1f2430"/><circle cx="12" cy="12" r="2.2" fill="#1f2430"/><circle cx="18.5" cy="12" r="2.2" fill="#1f2430"/></svg></button>
@@ -444,7 +454,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612181600';
+const VERSION = '202612181830';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -4028,7 +4038,7 @@ function offerVerdict(min, pay, zoneOk){
     if(pay >= Math.max(9, floor) && zoneOk) return {ok:true, perHour, why: pay >= good ? 'Long, but well paid and in your zone' : 'Long job: £9+ and in your zone'};
     return {ok:false, perHour, why: !zoneOk && pay >= 9 ? 'Over 35 min and the drop is outside your zone' : `Over 35 min needs £${Math.max(9, floor).toFixed(2)}+ and a drop in your zone`};
   }
-  if(pay >= floor) return {ok:true, perHour, why: pay >= good ? 'Good job: £15+/hour' : `Takes it: at least £${floor.toFixed(2)} for ${Math.round(min)} min`};
+  if(pay >= floor) return {ok:true, perHour, why: pay >= good ? 'Good job: £15+/hour' : `Your minimum is £${floor.toFixed(2)} for ${Math.round(min)} min`};
   return {ok:false, perHour, why:`Needs £${floor.toFixed(2)}+ for ${Math.round(min)} min`};
 }
 /* pay-first: longest job worth taking for this pay */
@@ -4038,38 +4048,27 @@ function maxMinFor(pay, zoneOk){
   if(m <= 35) return m;
   return pay >= 9 && zoneOk ? m : 35;
 }
-function offerFloor(min, zoneOk){
-  const floor = min < 15 ? 3 : Math.max(3, min / 5);
-  if(min > 35) return zoneOk ? {pay:Math.max(9, floor), ok:true, why:'Long job: only because the drop is in your zone'} : {pay:null, ok:false, why:'Over 35 min and the drop is outside your zone'};
-  return {pay:floor, ok:true, why: min < 15 ? 'Short job: never under £3' : `${Math.round(min)} min ÷ 5`};
-}
+/* Uber's miles per minute on her own jobs: 79 miles in 662 minutes (Shift log, Nov-Dec 2026), counting the ride to the pickup, the wait and the drop */
+const OFFER_MI = 79 / 661.5;
 function openOffer(){
-  const autoZone = dest ? inZone(dest) : null;
-  modal(`<h3>Offer checker</h3>
-    <label for="ofMin">Minutes</label><input id="ofMin" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 22" style="font-size:26px;font-weight:800">
-    <div id="ofRes" style="margin-top:12px;border-radius:16px;padding:16px;text-align:center;background:#eef3f0;font-weight:800;font-size:22px">Type the minutes</div>
-    <label>Drop in your zone?</label><div class="chips" id="ofZone"><button class="chip${autoZone !== false ? ' on' : ''}" data-z="1">In zone</button><button class="chip${autoZone === false ? ' on' : ''}" data-z="0">Outside</button></div>
-    ${autoZone != null ? `<p style="color:var(--mut);font-size:13px;margin:6px 0 0">Set from the address on screen: ${autoZone ? 'inside' : 'outside'} your zone.</p>` : ''}
-    <label for="ofPay">Pay £ (optional, to check it and log it)</label><input id="ofPay" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0.00">
-    <div class="row"><button class="btn p" id="ofTook">✓ Took it</button><button class="btn" id="ofSkip">✕ Skipped</button></div>
-    <p style="color:var(--mut);font-size:13px">Your rule: minutes ÷ 5 = lowest £ (about £12/h). Under 15 min: £3+. Over 35 min: only £9+ and in your zone.</p>
-    <div class="row"><button class="btn" id="ofC">Close</button></div>`);
-  $('ofMin').focus();
-  let zoneOk = autoZone !== false;
-  const run = () => { const min = +$('ofMin').value, pay = +$('ofPay').value, r = $('ofRes');
-    if(!(min > 0)){ r.style.background = '#eef3f0'; r.style.color = ''; r.innerHTML = 'Type the minutes'; return }
-    const f = offerFloor(min, zoneOk);
-    if(pay > 0){ const v = offerVerdict(min, pay, zoneOk);
-      r.style.background = v.ok ? '#14B85A' : '#d32f2f'; r.style.color = '#fff';
-      r.innerHTML = `${v.ok ? '✓ Take it' : '✕ Skip it'}<div style="font-size:15px;font-weight:600;margin-top:4px">${f.pay ? 'Accept from £' + f.pay.toFixed(2) + ' · ' : ''}£${v.perHour.toFixed(2)}/hour</div>`; return }
-    r.style.background = f.ok ? '#14B85A' : '#d32f2f'; r.style.color = '#fff';
-    r.innerHTML = f.ok ? `Accept £${f.pay.toFixed(2)} or more<div style="font-size:15px;font-weight:600;margin-top:4px">${esc(f.why)}</div>`
-      : `✕ Skip it<div style="font-size:15px;font-weight:600;margin-top:4px">${esc(f.why)}</div>` };
+  const autoZone = dest ? inZone(dest) : null, zoneOk = autoZone !== false;
+  modal(`<h3>Offer</h3>
+    <label for="ofPay">Amount £</label><input id="ofPay" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0.00">
+    <div id="ofRes" aria-live="polite"></div>
+    <label for="ofMin">Uber's minutes (optional)</label><input id="ofMin" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 22">
+    <div class="row"><button class="btn p" id="ofTook">Took it</button><button class="btn" id="ofSkip">Skipped</button><button class="btn" id="ofC">Close</button></div>`);
+  const run = () => { const min = +$('ofMin').value, pay = +$('ofPay').value, r = $('ofRes'), most = maxMinFor(pay, false), far = maxMinFor(pay, true), mi = m => (m * OFFER_MI).toFixed(1);
+    r.className = '';
+    if(!(pay > 0)){ r.innerHTML = '<small>Type 540 for £5.40</small>'; return }
+    if(pay < 1){ r.innerHTML = '<small>Keep going: 540 is £5.40</small>'; return }
+    if(!most){ r.className = 'no'; r.innerHTML = '<p>Skip it</p><small>Under your £3 minimum</small>'; return }
+    let v = ''; if(min > 0){ const o = offerVerdict(min, pay, zoneOk); r.className = o.ok ? 'yes' : 'no'; v = `<p>${o.ok ? 'Take it' : 'Skip it'}</p><small>${esc(o.why)} · £${o.perHour.toFixed(2)}/hour</small>` }
+    r.innerHTML = `${v}<div class="of2"><span><small>Up to</small><b>${most} min</b></span><span><small>About</small><b>${mi(most)} miles</b></span></div>${far > most ? `<small>Drop in your zone: up to ${far} min, about ${mi(far)} miles</small>` : ''}` };
   $('ofMin').oninput = () => { const el = $('ofMin'); el.value = el.value.replace(/\D/g, '').slice(0, 3); run() };
   /* auto decimal: typing 5 4 0 shows 5.40 */
   $('ofPay').oninput = () => { const el = $('ofPay'), d = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 5);
     el.value = d ? (d / 100).toFixed(2) : ''; run() };
-  $('ofZone').onclick = e => { const b = e.target.closest('[data-z]'); if(!b) return; zoneOk = b.dataset.z === '1'; $('ofZone').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); run() };
+  run(); $('ofPay').focus();
   const logOffer = took => {
     const pay = +$('ofPay').value; if(!(pay > 0)) return toast('Enter the pay to log it');
     const min = +$('ofMin').value || null, pickup = waitS ? waitS.name : dest && (dest.food || dest.pickup) ? (dest.pickup || dest.title) : '';
@@ -4087,7 +4086,7 @@ function openOffer(){
   $('ofTook').onclick = () => logOffer(true); $('ofSkip').onclick = () => logOffer(false);
   $('ofC').onclick = closeModal;
 }
-$('offerBtn').onclick = openOffer;
+$('offerBtn').onclick = $('offerTab').onclick = $('navOffer').onclick = openOffer;
 
 /* =====================================================================
    SHIFT MODE: live timer and running £/hour
@@ -4181,7 +4180,7 @@ Object.keys(DRAWN).forEach(k => { if(k !== 'comp' && k !== 'hole') ICO[k] = DRAW
   const old = document.getElementById(id)?.querySelector('svg'); if(old) old.outerHTML = DRAWN[k] });
 { const sv = document.querySelector('#top .bar > svg'); if(sv) sv.outerHTML = DRAWN.search }
 const PILL_IC = {own:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#4cc3ff" stroke="#1f2430" stroke-width="1.8"/><path d="M7 15.5 16.5 7l-2.2 10-2.6-4.1z" fill="#ff8a1f" stroke="#1f2430" stroke-width="1.6" stroke-linejoin="round"/></svg>', lane:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6" fill="#3ddc84" stroke="#1f2430" stroke-width="1.8"/><circle cx="7.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><circle cx="16.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><path d="M7.5 15 10 10h4.5l2 5M10 10l2 5H7.5" fill="none" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>', laneEnd:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6" fill="#fff" stroke="#1f2430" stroke-width="1.8"/><circle cx="7.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><circle cx="16.5" cy="15" r="3" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><path d="M7.5 15 10 10h4.5l2 5M10 10l2 5H7.5" fill="none" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 20 20 4" stroke="#ff3b5c" stroke-width="2.6" stroke-linecap="round"/></svg>', cobble:'<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="7.5" cy="8" rx="4.5" ry="3.5" fill="#b9a58c" stroke="#1f2430" stroke-width="1.7"/><ellipse cx="16.5" cy="9" rx="4.5" ry="3.5" fill="#cbb89c" stroke="#1f2430" stroke-width="1.7"/><ellipse cx="11" cy="16" rx="5" ry="3.8" fill="#a8927a" stroke="#1f2430" stroke-width="1.7"/></svg>', rough:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19c2-5 4-5 6 0 2-6 5-6 7 0 2-4 4-4 7 0z" fill="#c98a4b" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7" cy="9" r="1.6" fill="#c98a4b" stroke="#1f2430" stroke-width="1.3"/><circle cx="15" cy="7" r="1.6" fill="#c98a4b" stroke="#1f2430" stroke-width="1.3"/></svg>', unlit:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3.5a8.5 8.5 0 1 0 5.5 14.6A7 7 0 0 1 15 3.5z" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><circle cx="19" cy="6" r="1" fill="#1f2430"/></svg>', warn:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2z" fill="#ffd23f" stroke="#1f2430" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v5" stroke="#1f2430" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.3" fill="#1f2430"/></svg>'};
-const TOOLS = [['searchOpen', ICO.search, 'Search'], ['offerBtn', ICO.coin, 'Offer checker'], ['shiftBtn', ICO.timer, 'Shift'], ['pinBtn', ICO.pin, 'Pin a spot'], ['nearBtn', ICO.bike, 'Bike bays'], ['d3Btn', ICO.cube, '3D view'], ['doorFab', ICO.door, 'Door view']];
+const TOOLS = [['searchOpen', ICO.search, 'Search'], ['offerBtn', ICO.coin, 'Offer'], ['shiftBtn', ICO.timer, 'Shift'], ['pinBtn', ICO.pin, 'Pin a spot'], ['nearBtn', ICO.bike, 'Bike bays'], ['d3Btn', ICO.cube, '3D view'], ['doorFab', ICO.door, 'Door view']];
 // bottom UI height, so buttons, toasts and alerts sit just above whatever is open at the bottom
 const BOT = ['top', 'navBot', 'card', 'routeSheet', 'drawBar', 'shapeCard'];
 function setPH(){ let h = 0; for(const id of BOT){ const el = $(id); if(el && el.getClientRects().length && !(id === 'top' && el.classList.contains('typing'))) h = Math.max(h, el.offsetHeight) } document.documentElement.style.setProperty('--ph', h + 'px') }
@@ -5129,8 +5128,8 @@ swipeOn($('navBot')); swipeOn($('jobIdle'));
 
 /* plain line icons, and everything that left the screen goes in the menu */
 $('menuBtn').innerHTML = LINE.menu; $('locBtn').innerHTML = LINE.loc;
-$('navAdd').innerHTML = LINE.pin + 'Add stop'; $('doorFab').innerHTML = LINE.door + 'See door'; $('navMore').innerHTML = LI('<path d="M6 12v.1M12 12v.1M18 12v.1" stroke-width="3.5"/>');
-$('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.scan + 'Scan';
+$('navAdd').innerHTML = LINE.pin + 'Stop'; $('doorFab').innerHTML = LINE.door + 'Door'; $('navMore').innerHTML = LI('<path d="M6 12v.1M12 12v.1M18 12v.1" stroke-width="3.5"/>');
+$('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.scan + 'Scan'; $('offerTab').innerHTML = LINE.coin + 'Offer'; $('navOffer').innerHTML = LINE.coin + 'Offer';
 { const M = {searchOpen:'search', offerBtn:'coin', dlHist:'list', holeList:'warn', shiftBtn:'clock', pinBtn:'pin', nearBtn:'bike', d3Btn:'cube', doorFab:'door', learnBtn:'learn'};
   for(const t of TOOLS) t[1] = LINE[M[t[0]] || 'pin'];
   TOOLS.splice(1, 0, ['qkHome', LINE.home, 'Home'], ['qkWork', LINE.work, 'Work'], ['recBtn', LINE.clock, 'Recent']);
