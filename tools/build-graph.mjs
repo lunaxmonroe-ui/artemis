@@ -109,6 +109,34 @@ if(failed){
   throw new Error(failed + ' cells failed and there is no previous graph');
 }
 
+// parks that are locked at night: a route through one at 5am ends at a locked gate. From opening hours on the map,
+// plus the ones the councils say they lock (Islington's locked-parks list, Hackney's Clissold and Springfield, Waterlow, Highgate Wood)
+const LOCKED = /^(arlington square|battishill street|biddestone park|caledonian park|colebrooke row|compton terrace|dalmeny park|dartmouth park|duncan terrace|elthorne park|foxham gardens|gillespie park|graham street|granville square|isledon (road )?garden|islington green|joseph grimaldi|king square|kinloch gardens|landseer gardens?|rosemary gardens|whittington park|clissold park|springfield park|abney park|waterlow park|highgate wood|victoria park|haggerston park)/i;
+const parks = [];
+try{
+  const bb = [AREA.s, AREA.w, AREA.n, AREA.e].map(v => v.toFixed(4)).join(',');
+  const d = await ask(`[out:json][timeout:180];(nwr["leisure"~"^(park|garden|nature_reserve)$"]["name"](${bb});nwr["landuse"="cemetery"](${bb}););out geom;`);
+  for(const el of d.elements || []){
+    const t = el.tags || {}, oh = t.opening_hours || '';
+    if(!(LOCKED.test(t.name || '') || (oh && !/24\/7/.test(oh)) || t.landuse === 'cemetery')) continue;
+    const rings = el.geometry ? [el.geometry] : (el.members || []).filter(m => m.role !== 'inner' && m.geometry).map(m => m.geometry);
+    for(const g of rings) if(g.length > 3) parks.push({name:t.name || 'cemetery', c:g.map(q => [q.lon, q.lat]), x0:Math.min(...g.map(q => q.lon)), x1:Math.max(...g.map(q => q.lon)), y0:Math.min(...g.map(q => q.lat)), y1:Math.max(...g.map(q => q.lat))});
+  }
+  console.log(`${parks.length} park areas locked at night: ${[...new Set(parks.map(q => q.name))].join(', ').slice(0, 1500)}`);
+}catch(e){ console.log('parks: failed, skipping this week') }
+const shutAt = (lon, lat) => parks.some(q => { if(lon < q.x0 || lon > q.x1 || lat < q.y0 || lat > q.y1) return false; let inR = false; for(let i = 0, j = q.c.length - 1; i < q.c.length; j = i++){ const [xi, yi] = q.c[i], [xj, yj] = q.c[j]; if((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inR = !inR } return inR });
+
+// banned turns (no left, no right, no U-turn, only straight on) that apply to bikes
+const bans = [];
+try{
+  const bb = [AREA.s, AREA.w, AREA.n, AREA.e].map(v => v.toFixed(4)).join(',');
+  const d = await ask(`[out:json][timeout:180];rel["type"="restriction"](${bb});out body;`);
+  for(const el of d.elements || []){ const t = el.tags || {}, k = t.restriction || ''; if(!/^(no|only)_/.test(k) || /bicycle/.test(t.except || '')) continue;
+    const f = el.members.find(m => m.role === 'from' && m.type === 'way'), v = el.members.find(m => m.role === 'via' && m.type === 'node'), o = el.members.find(m => m.role === 'to' && m.type === 'way');
+    if(f && v && o) bans.push([k, f.ref, v.ref, o.ref]) }
+  console.log(`${bans.length} banned turns`);
+}catch(e){ console.log('banned turns: failed, skipping this week') }
+
 // signed cycle routes (Cycleways, Quietways, local cycle routes) = the ways other riders use. One small extra request;
 // if it fails the graph is still published, just without these flags this week.
 const cycWays = new Set();
@@ -129,7 +157,9 @@ for(const w of ways.values()){
   const ids = (w.nodes || []).map(nid);
   // split where a node is missing (outside every cell): keep the joined-up pieces
   let run = [];
-  const cls = classOf(t), fl = flagsOf(t, cls) | (cycWays.has(w.id) ? 128 : 0), n = nm(t); // 128 = on a signed cycle route
+  const cls = classOf(t), mid = nodes.get((w.nodes || [])[Math.floor((w.nodes || []).length / 2)]);
+  const shut = cls >= 2 && mid && !/24\/7/.test(t.opening_hours || '') && (shutAt(mid[0], mid[1]) || /\d/.test(t.opening_hours || ''));
+  const fl = flagsOf(t, cls) | (cycWays.has(w.id) ? 128 : 0) | (shut ? 256 : 0), n = nm(t); // 128 = on a signed cycle route, 256 = inside a park that's locked at night
   const flush = () => { if(run.length > 1) W.push([cls, fl, n, ...run]); run = [] };
   for(const i of ids){ if(i < 0) flush(); else run.push(i) }
   flush();
@@ -137,7 +167,14 @@ for(const w of ways.values()){
 const sig = [...signals].map(id => idx.get(id)).filter(i => i != null);
 const bar = [...barriers].filter(([, t]) => WALK_BARRIER.test(t.barrier) && t.bicycle !== 'yes').map(([id]) => idx.get(id)).filter(i => i != null);
 const blk = [...barriers].filter(([, t]) => /^(gate|lift_gate)$/.test(t.barrier) && (NO.test(t.access || '') || t.locked === 'yes') && !YES.test(t.foot || '') && !YES.test(t.bicycle || '')).map(([id]) => idx.get(id)).filter(i => i != null);
+// banned turns as [k, node before, junction, node after]: k 0 = not allowed, 1 = the only way allowed
+const res = [];
+for(const [k, f, v, o] of bans){
+  const fw = ways.get(f)?.nodes, tw = ways.get(o)?.nodes, V = idx.get(v); if(!fw || !tw || V == null) continue;
+  const adj = ns => ns.flatMap((id, i) => id === v ? [ns[i-1], ns[i+1]] : []).filter(x => x != null).map(id => idx.get(id)).filter(x => x != null);
+  for(const a of adj(fw)) for(const b of adj(tw)) if(a !== b || /u_turn/.test(k)) res.push([/^only/.test(k) ? 1 : 0, a, V, b]);
+}
 mkdirSync('pack', {recursive:true});
-const out = {v:1, built:new Date().toISOString(), area:AREA, scale:1e6, lat0:51, nodes:N, ways:W, names, sig, bar, blk};
+const out = {v:1, built:new Date().toISOString(), area:AREA, scale:1e6, lat0:51, nodes:N, ways:W, names, sig, bar, blk, res};
 writeFileSync('pack/graph.json', JSON.stringify(out));
-console.log(`done: ${W.length} ways, ${N.length / 2} nodes, ${names.length} names, ${sig.length} signals, ${bar.length} walk barriers, ${blk.length} locked gates, ${skipped} ways skipped`);
+console.log(`done: ${W.length} ways, ${N.length / 2} nodes, ${names.length} names, ${sig.length} signals, ${bar.length} walk barriers, ${blk.length} locked gates, ${res.length} banned turns, ${W.filter(w => w[1] & 256).length} ways shut at night, ${skipped} ways skipped`);
