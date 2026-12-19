@@ -459,12 +459,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612190630"></script>
-<script src="address.js?v=202612190630"></script>
+<script src="router.js?v=202612190700"></script>
+<script src="address.js?v=202612190700"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612190630';
+const VERSION = '202612190700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1168,8 +1168,8 @@ const AD = window.ArtemisAddress || null; let addrP = null;
 function addrPack(){
   if(!AD) return Promise.reject(new Error('address.js missing')); if(AD.ready()) return Promise.resolve(AD); if(addrP) return addrP;
   addrP = (async () => {
-    const wk = Math.floor(Date.now() / 6048e5), k = 'pack:addr3:' + wk; let d = await OVC.get(k).catch(() => null);
-    if(!d){ const r = await fetch('../pack/addr.json?w=3.' + wk); if(!r.ok) throw new Error('addr ' + r.status); d = await r.json(); OVC.put(k, d) }
+    const wk = Math.floor(Date.now() / 6048e5), k = 'pack:addr4:' + wk; let d = await OVC.get(k).catch(() => null);
+    if(!d){ const r = await fetch('../pack/addr.json?w=4.' + wk); if(!r.ok) throw new Error('addr ' + r.status); d = await r.json(); OVC.put(k, d) }
     await loadGraph(); const has = AR && AR.ready(); AD.load(d, has ? AR.names() : [], has ? AR.lines : null);
     Promise.resolve(packNameList()).then(() => { const had = new Set(NAMES_L.map(n => n.k + n.x[2].toFixed(3) + n.x[3].toFixed(3))); for(const [name, lat, lon, num, street, pc, kind] of d.places || []) if(!had.has(nameKey(name) + lat.toFixed(3) + lon.toFixed(3))) NAMES_L.push({x:[name, '', lat, lon, num, street, pc, kind, ''], k:nameKey(name), kb:''}) }).catch(() => {}); return AD;
   })();
@@ -4975,7 +4975,7 @@ async function nameSearch(v){
   const sp = await within(areaSplit(q), 3000); if(sp){ q = sp.name; key = nameKey(q); c = sp.at; near = sp.at } // nearest to that place, not to you
   const out = [...dlLearnedPickups(q)], have = new Set(out.map(x => nameKey(x.title) + x.lat.toFixed(3)));
   const row = (name, lat, lon, num, street, pc, cat, cuisine) => { const d = dist(c, {lat, lon});
-    return {ico:placeIco(name, cat, cuisine), title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d)].filter(Boolean).join(', '), lat, lon, pc, num:'', street, food:true, pickup:name, d} };
+    return {ico:placeIco(name, cat, cuisine), title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d)].filter(Boolean).join(', '), lat, lon, pc, num:'', street, d, ...(/^(fitness_centre|sports_centre|hotel|hostel|guest_house|apartment|office|hospital|clinic|doctors|dentist|school|college|university|library|police|community_centre|theatre|cinema|bank|post_office|student_accommodation)$/.test(cat) ? {} : {food:true, pickup:name})} }; // you drop off at these, not collect
   let L = [];
   const list = await (packNameList() || Promise.resolve(null)).catch(() => null);
   // short names like "kfc" or "pho": match a whole word, so "pho" doesn't pull up every phone shop
