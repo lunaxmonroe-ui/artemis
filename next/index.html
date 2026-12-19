@@ -236,7 +236,7 @@ body.following #locBtn{display:none}
 .nb{border:0;border-radius:12px;background:#f0f0f0;font-weight:600;min-height:48px}.nb svg{width:22px;height:22px}
 #nextBtn{margin-top:10px;width:100%;background:#000!important}
 /* job card */
-.swipe{touch-action:pan-y;transition:transform .2s}
+.pk{width:30px;height:30px;border-radius:8px;background:#1558d6;color:#fff;font-weight:800;font-size:19px;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 #navJob:not(:empty){border-top:1px solid #e8e8e8;margin-top:12px;padding-top:12px}
 #job .bars{display:flex;gap:6px;margin-bottom:10px}#job .bars i{flex:1;height:4px;border-radius:2px;background:#e2e2e2}#job .bars i.on{background:#000}
 #job .jm{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:0}
@@ -248,6 +248,7 @@ body.following #locBtn{display:none}
 #jobMore .chips{flex:1 1 100%}#jobMore .chips button{flex:0 0 auto;min-height:40px}
 /* one quiet pop-up is left: a route that's 2+ minutes quicker */
 #ask{left:10px;right:10px;border:0;border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.24)}#ask .ar button{border:0;border-radius:12px;background:#f0f0f0}#ask .ar button.y{background:#000;color:#fff}
+#ask{padding:14px 16px}#ask b{font-size:21px;font-weight:800;color:#000}#ask small{font-size:15px;font-weight:500;color:#444}#ask .ar button{min-height:56px;font-size:18px;font-weight:700}#ask .ar button.y{flex:1.6}
 body:has(#navTop:not(.hide)) #ask{top:calc(var(--st) + 112px)}
 #pill{border:0;border-radius:16px;font-size:17px;font-weight:600}
 /* route labels and picker */
@@ -260,6 +261,7 @@ body:has(#navTop:not(.hide)) #ask{top:calc(var(--st) + 112px)}
 #tipSave,#lkMark{background:#000!important}
 .altTag{position:absolute;width:max-content}
 body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag small{display:none}
+.altTag{padding:7px 12px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.32);border:2px solid #F58CC0}.altTag b{font-size:18px;font-weight:800;line-height:1.15;color:#000}.altTag b.f{color:#0b7a3b}.altTag span{display:block;font-size:14px;font-weight:600;color:#333}.altTag small{font-size:12px}.altTag.on b,.altTag.on span{color:#fff}.altTag.on{border-color:#000}
 .ropt .tg{background:#f0f0f0!important;color:#000!important}.ropt .tg.f{background:#000!important;color:#fff!important}
 .li .ib{border-radius:10px}
 /* offer: amount in, most minutes and miles out */
@@ -459,12 +461,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612190700"></script>
-<script src="address.js?v=202612190700"></script>
+<script src="router.js?v=202612190800"></script>
+<script src="address.js?v=202612190800"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612190700';
+const VERSION = '202612190800';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1602,7 +1604,7 @@ function updateDoor(p){
       const d = dist(c, at) + (lines.length ? 1.5 * Math.min(60, streetDist(c, lines)) : 0) - (f.properties.ent === 'main' ? 12 : 0); if(d < best){ best = d; hit = {...c, t:f.properties.t} } }
     if(hit) door = {lat:hit.lat, lon:hit.lon, kind:'mapped', t:hit.t, shop: shop ? shop.name : ''} }
   if(!door) door = guessDoor(p, shop);
-  if(door && door.kind !== 'mine' && dist(door, p) > 60) door = null; // a guessed/mapped door that far off is the wrong building
+  if(door && door.kind !== 'mine' && dist(door, p) > (door.kind === 'hist' ? 160 : 60)) door = null; // a guessed/mapped door that far off is the wrong building
   p.door = door; doorMarker?.remove();
   if(!door){ $('cDoor').classList.add('hide'); return }
   const label = door.kind === 'mine' ? 'Your entrance' : door.kind === 'hist' ? 'Your last door' : door.kind === 'mapped' ? (door.shop ? door.shop + ' door' : door.t && door.t !== 'Entrance' ? door.t : 'Entrance') : door.shop ? door.shop + ' front' : 'Likely entrance';
@@ -1897,12 +1899,14 @@ function frame(now){
 function updateCone(){ updateGlow() }
 /* keep the arrow two thirds down the bit of map you can see above the card */
 function navPad(){ if(!nav) return {top:0, bottom:0, left:0, right:0}; const h = window.innerHeight, c = $('navBot').offsetHeight || 0, y = (h - c) * 0.7; return {top:Math.max(0, Math.round(2 * y - h + c)), bottom:c, left:0, right:0} }
+const NAV_Z = 16; // wide enough to see the other ways and the next few turns. Pinch to change it: your zoom is kept for the ride
+map.on('zoomend', e => { if(nav && !nav.near && e.originalEvent) nav.userZ = Math.max(13.5, Math.min(18.5, map.getZoom())) });
 function recenter(zoom){
   if(!me) return; const h = dispH ?? heading(), c = disp || me;
   const opts = {center:[c.lon, c.lat], duration:650, padding:navPad()};
   if(headingUp && h != null) opts.bearing = h;
-  if(zoom) opts.zoom = zoom; else if(map.getZoom() < 16) opts.zoom = nav ? 17.5 : 17;
-  if(nav) opts.pitch = 52; // satellite tilts while navigating
+  if(zoom) opts.zoom = zoom; else if(nav) opts.zoom = nav.near ? Math.max(17.4, map.getZoom()) : nav.userZ || NAV_Z; else if(map.getZoom() < 16) opts.zoom = 17;
+  if(nav) opts.pitch = 48; // satellite tilts while navigating
   camUntil = performance.now() + 700; map.easeTo(opts);
 }
 $('locBtn').onclick = () => { startGPS(); follow = true; $('locBtn').classList.add('on'); if(me) recenter(); else toast('Finding you…') };
@@ -1928,7 +1932,15 @@ $('compBtn').onclick = async () => {
 let voiceOn = S.get('voice', true), voice = null;
 function pickVoice(){ const v = speechSynthesis.getVoices(); voice = v.find(x => x.lang === 'en-GB' && /Daniel|Serena|Kate|Arthur|Martha/.test(x.name)) || v.find(x => x.lang === 'en-GB') || null }
 if('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice }
-function speak(t){ if(!voiceOn || !('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; if(voice) u.voice = voice; u.rate = 1.02; speechSynthesis.speak(u) }
+function speak(t, after){ // after = say it once the current sentence is finished, instead of cutting it off
+  if(!voiceOn || !('speechSynthesis' in window)) return; if(!after) speechSynthesis.cancel(); try{ speechSynthesis.resume() }catch(e){} // iPhones leave the voice paused after a call or a locked screen
+  const u = new SpeechSynthesisUtterance(t), t0 = Date.now(); u.lang = 'en-GB'; if(voice) u.voice = voice; u.rate = 1.05;
+  if(t && !after) u.onstart = () => { const s = (Date.now() - t0) / 1000; if(s > 1.5) try{ rlog('error', 'voice started ' + s.toFixed(1) + ' s late') }catch(e){} };
+  speechSynthesis.speak(u) }
+/* an iPhone stays silent until the voice has been used during a tap: do that on the very first tap, and again after coming back from another app */
+let voicePrimed = false;
+function primeVoice(){ if(voicePrimed || !voiceOn || !('speechSynthesis' in window)) return; voicePrimed = true; try{ if(speechSynthesis.speaking) return; speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u) }catch(e){} }
+document.addEventListener('click', primeVoice, true); document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') voicePrimed = false });
 $('muteBtn').onclick = () => { voiceOn = !voiceOn; S.set('voice', voiceOn); $('muteBtn').textContent = voiceOn ? 'Voice on' : 'Voice off'; if(voiceOn) speak('Voice on') };
 
 /* ---------- routing & navigation ---------- */
@@ -2203,21 +2215,26 @@ function altTag(r, cur){
   if(r.distance < cur.distance - 50) return 'Shorter';
   return 'Other way';
 }
-function altLabel(r, cur, sel, rem){ // every route: its own arrival time and minutes, then how it compares and its main-road share
+function altLabel(r, cur, sel, rem){ // the difference first and big, the way Google does it, then its arrival time
   const sec = rem(r), mins = Math.max(1, Math.round(sec / 60)), eta = new Date(Date.now() + sec * 1000).toTimeString().slice(0, 5);
-  if(sel) return `<b>${eta}</b>${mins} min<small>${altMainTxt(r)}</small>`;
-  const m = Math.round((sec - rem(cur)) / 60), diff = m === 0 ? '<span class="d">same</span>' : m > 0 ? `<span class="d s">+${m}</span>` : `<span class="d f">${m}</span>`;
-  return `<b>${eta}</b>${mins} min · ${diff}<small>${altTag(r, cur)} · ${altMainTxt(r)}</small>`;
+  if(sel) return `<b>${mins} min</b><span>${eta}</span><small>${altMainTxt(r)}</small>`;
+  const m = Math.round((sec - rem(cur)) / 60);
+  return `<b class="${m < 0 ? 'f' : m > 0 ? 's' : ''}">${m === 0 ? 'Similar ETA' : Math.abs(m) + ' min ' + (m > 0 ? 'slower' : 'faster')}</b><span>${eta}</span><small>${altMainTxt(r)}</small>`;
 }
-/* while riding the map is zoomed in: keep each label on the part of its route you can see (where it splits off, if that's on screen) */
-function labelSpot(coords, others){
-  let bounds = null; try{ bounds = map.getBounds() }catch(e){}
-  if(bounds){
-    const inView = coords.filter(c => bounds.contains(c));
-    if(inView.length) return farPoint(inView, others);
-  }
-  return farPoint(coords, others);
+/* each label sits at the START of its route: just past where it leaves the one you're on, clear of your arrow and the other labels */
+function labelSpot(coords, main, taken = []){
+  const c = coords; let from = 0;
+  if(nav && me){ let bd = Infinity; c.forEach((x, i) => { const d = dist(me, {lon:x[0], lat:x[1]}); if(d < bd){ bd = d; from = i } }) }
+  let split = -1; for(let i = from; i < c.length; i++) if(distToLine({lon:c[i][0], lat:c[i][1]}, main) > 18){ split = i; break }
+  if(split < 0) return farPoint(c, [main]);
+  let first = null, n = 0;
+  for(let i = split; i < c.length && n < 400; i++){ const a = c[i], b = c[i + 1] || a, parts = Math.max(1, Math.min(40, Math.ceil(dist({lon:a[0], lat:a[1]}, {lon:b[0], lat:b[1]}) / 25)));
+    for(let j = 0; j < parts; j++, n++){ const q = [a[0] + (b[0] - a[0]) * j / parts, a[1] + (b[1] - a[1]) * j / parts]; if(distToLine({lon:q[0], lat:q[1]}, main) < 15) continue; first = first || q;
+      const s = map.project(q); if(taken.every(t => Math.abs(t.x - s.x) > 128 || Math.abs(t.y - s.y) > 56)) return q } }
+  return first || farPoint(c, [main]);
 }
+function placeAlts(){ const L = altMarks.lines; if(!L) return; const a = nav && me && map.project([me.lon, me.lat]), taken = a ? [a] : [];
+  for(const t of altMarks){ try{ const q = t.sel ? farPoint(L[0], L.slice(1)) : labelSpot(L[t.k], L[0], taken); t.m.setLngLat(q); taken.push(map.project(q)) }catch(e){} } }
 function farPoint(coords, others){ // the spot on this line furthest from the others, so the label sits where it splits off
   let best = coords[Math.floor(coords.length / 2)], bd = -Infinity; const step = Math.max(1, Math.floor(coords.length / 60));
   for(let i = 0; i < coords.length; i += step){
@@ -2236,15 +2253,14 @@ function drawAlts(cur, items, onTap, rem, showSel){
     const el = document.createElement('div'); el.className = 'altTag' + (sel ? ' on' : '');
     el.innerHTML = altLabel(r, cur, sel, rem);
     if(!sel) el.addEventListener('click', ev => { ev.stopPropagation(); onTap(i) });
-    const m = new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat(labelSpot(lines[k], lines.filter((_, j) => j !== k))).addTo(map);
+    const m = new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat(lines[k][0]).addTo(map);
     altMarks.push({m, el, r, sel, k});
   };
   if(showSel) mk(cur, 0, true);
   items.forEach((o, k) => mk(o.r, k + 1, false, o.i));
-  altMarks.cur = cur; altMarks.rem = rem; altMarks.lines = lines;
+  altMarks.cur = cur; altMarks.rem = rem; altMarks.lines = lines; placeAlts();
 }
-function relabelAlts(){ const cur = altMarks.cur; if(cur) altMarks.forEach(a => { a.el.innerHTML = altLabel(a.r, cur, a.sel, altMarks.rem);
-  try{ const L = altMarks.lines; a.m.setLngLat(labelSpot(L[a.k], L.filter((_, j) => j !== a.k))) }catch(e){} }); clearArrow() } // times tick down and labels follow the screen
+function relabelAlts(){ const cur = altMarks.cur; if(cur) altMarks.forEach(a => { a.el.innerHTML = altLabel(a.r, cur, a.sel, altMarks.rem) }); placeAlts(); clearArrow() } // times tick down and labels stay at the start of each way
 /* while riding: seconds left on a route from where you are now */
 function remSec(r){
   const c = r.geometry.coordinates; if(!me || c.length < 2) return r.duration;
@@ -2489,7 +2505,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
   if(!dest) return;
   clearUndo();
   const pick = !via && !direct && !trip.active;
-  if(!pick) speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); // unlocks voice on iPhone
+  if(!pick) speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route', true); // unlocks voice on iPhone
   else speak(''); // unlock voice now, the real announcement comes on Go
   startGPS(); enableCompass();
   if(!me){ toast('Waiting for your location…'); for(let i=0; i<40 && !me; i++) await new Promise(r => setTimeout(r, 250)) }
@@ -2520,17 +2536,34 @@ async function startNav(mode, via, fromHere=true, direct=false){
   $('navTop').classList.remove('hide'); $('navBot').classList.remove('hide'); $('fabs').style.bottom = '';
   $('muteBtn').textContent = voiceOn ? 'Voice on' : 'Voice off';
   follow = true; headingUp = true; $('locBtn').classList.add('on'); $('compBtn').classList.add('on');
-  try{ wake = await navigator.wakeLock?.request('screen') }catch(e){}
+  wakeOn();
   try{ paintJob() }catch(e){}
   recenter(); navTick();
+  try{ // say the first turn straight away, however far off it is
+    const s = nav && !nav.arrived && !nav.near && !nav.spoke[nav.i + 'f'] && !nav.spoke[nav.i + 'n'] && nav.steps[nav.i];
+    if(s && s._at != null){ const d = Math.max(0, s._at - nav.at); speak(`In ${spokenDist(d)}, ${stepText(s)}`, true) } }catch(e){}
 }
 $('goWalk').onclick = () => startNav('walk');
 $('goBike').onclick = () => startNav('bike');
 let keepAwake = S.get('awake', false);
-async function wakeOn(){ try{ if(!wake || wake.released) wake = await navigator.wakeLock?.request('screen') }catch(e){} }
-function wakeOff(){ try{ wake?.release() }catch(e){} wake = null }
-document.addEventListener('visibilitychange', () => { if((nav || keepAwake) && document.visibilityState === 'visible') wakeOn() });
-if(keepAwake) document.addEventListener('click', function once(){ wakeOn(); document.removeEventListener('click', once) });
+/* keep the screen on for the whole job, not just while directions run. An iPhone can refuse or drop this without saying so,
+   so Artemis asks again on every tap and every few seconds, and falls back to a silent 2-second video if it keeps refusing */
+const needAwake = () => !!nav || keepAwake || (typeof flow !== 'undefined' && ['pickup','drop','door'].includes(flow.stage));
+let wakeBusy = false, wakeNo = 0, wakeVid = null;
+async function wakeOn(){
+  if(document.visibilityState !== 'visible' || wakeBusy || (wake && !wake.released)) return; wakeBusy = true;
+  try{ if(!navigator.wakeLock) throw 0; wake = await navigator.wakeLock.request('screen'); wakeNo = 0; wakeVid?.pause() }catch(e){ wake = null; wakeNo++ } finally{ wakeBusy = false }
+  if(!needAwake()) wakeOff();
+}
+function wakeVideo(){ // only ever from a tap: an iPhone won't start it otherwise
+  if(!wakeVid){ wakeVid = document.createElement('video'); wakeVid.setAttribute('playsinline', ''); wakeVid.title = 'Artemis'; wakeVid.src = 'awake.mp4'; wakeVid.style.cssText = 'position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none;bottom:0;left:0';
+    wakeVid.addEventListener('timeupdate', () => { if(wakeVid.currentTime > 1) wakeVid.currentTime = 0.1 }); document.body.appendChild(wakeVid) }
+  if(wakeVid.paused) wakeVid.play().catch(() => {});
+}
+function wakeOff(){ if(needAwake()) return; try{ wake?.release() }catch(e){} wake = null; wakeVid?.pause() }
+const wakeTick = tap => { if(!needAwake()){ if(wake || (wakeVid && !wakeVid.paused)) wakeOff(); return } if(wake && !wake.released) return; if(tap && (!navigator.wakeLock || wakeNo > 1)) wakeVideo(); wakeOn() };
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') wakeTick() });
+document.addEventListener('click', () => wakeTick(true), true); setInterval(() => wakeTick(), 4000);
 
 function distToLine(p, coords){
   let best = Infinity; const k = Math.cos(p.lat*Math.PI/180)*111320, K = 110540;
@@ -2541,18 +2574,23 @@ function distToLine(p, coords){
   }
   return best;
 }
+const spokenDist = d => fmtDist(d).replace(' m', ' metres').replace(' km', ' kilometres').replace(' mi', ' miles');
+/* how early to speak: by seconds, not metres, so it's as early on a fast e-bike as on a slow one. GPS runs about a second behind you */
+function sayDist(){ const walk = nav.mode === 'walk', v = walk ? 1.3 : Math.max(4, Math.min(14, me.speed || 0));
+  return {far: walk ? 70 : Math.max(150, Math.min(320, v * 25)), now: walk ? 22 : Math.max(38, Math.min(95, v * 7 + 10)), lag: v * (1 + Math.min(2, (Date.now() - me.t) / 1000))} }
 async function navTick(){
   if(!nav || !me) return;
-  const st = nav.steps, near = nav.mode === 'walk' ? 15 : 25, far = nav.mode === 'walk' ? 70 : 150;
+  const st = nav.steps, near = nav.mode === 'walk' ? 15 : 25;
   // arrival
   const toDest = dist(me, nav.via ? dest : (dest.door || dest));
   if(!nav.via && !nav.near && toDest < (nav.mode === 'walk' ? 60 : 110)){
     nav.near = true; try{ plainMap() }catch(e){} if(dest.door?.kind !== 'mine') try{ updateDoor(dest) }catch(e){} nav.side = destSide(); // close enough for the buildings to be loaded: look again
     const sideTxt = nav.side === 'left' ? 'on your left' : nav.side === 'right' ? 'on your right' : 'ahead';
     if(dest.door){ const c = nav.route.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
-    recenter(18.3); // zoom in so the door path is in view
+    recenter(17.8); // zoom in so the door path is in view
     speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : '') + (dest.door?.tip ? `. Your tip: ${dest.door.tip}` : dest.door?.gate ? `. There's a ${dest.door.gate.t.toLowerCase()} close by, the way in may be through it` : ''));
   }
+  try{ if(!nav.arrived) parkTick(toDest) }catch(e){ console.warn('park', e) }
   if(toDest < (nav.mode === 'walk' ? 15 : 25) && !nav.arrived){
     nav.arrived = true; const n = findNote(dest); if(!nav.via) logDrop();
     try{
@@ -2561,6 +2599,7 @@ async function navTick(){
       if(nav.mode === 'bike') learnSpeed(nav.plan, act, nav.dist0, own0);
       rideSave(); setTimeout(() => { try{ dlReportUp() }catch(e){} }, 1500);
       const door = dest.door; rlog('arrival', {door: door ? door.kind : null, walk: door ? Math.round(dist(me, door)) : null, side: nav.side || null});
+      if(flow.stage === 'idle' && !nav.via && !findDoorMark(dest)){ const p0 = dest; askShow({kind:'door', title:'Is this the right spot?', sub:'Tap when you’re at the door and Artemis will bring you here next time', until:() => me && dist(me, p0) < 200, btns:[{t:'Save this spot', cls:'y', fn:() => { if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); const m = saveDoor(p0, me.lat, me.lon); askTip(m) }}, {t:'No'}]}) }
       if(door && dist(me, door) > 10) arriveWatch = {t:Date.now(), door, day: rday().arrivals.length - 1};
       const pk = dest.pickup || nearPickup(dest) || (dest.food ? dest.title : null); if(pk && !waitS) startWait(pk);
     }catch(e){}
@@ -2569,7 +2608,7 @@ async function navTick(){
     const sd = nav.side || destSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
     speak('You have arrived' + sideTxt + walk + (dest.door?.tip ? '. ' + dest.door.tip : '') + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
     $('navDist').textContent = sd === 'left' ? 'Arrived · ◀ left' : sd === 'right' ? 'Arrived · right ▶' : 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
-    $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; $('navSum').innerHTML = '<b>Arrived</b>'; return;
+    $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; $('navSum').innerHTML = '<b>Arrived</b>'; try{ parkTick(toDest) }catch(e){} return;
   }
   if(nav.arrived && toDest < 80) return; // stay on 'Arrived' instead of going back to the last turn
   hazardTick(); try{ laneTick() }catch(e){} try{ altTick() }catch(e){}
@@ -2584,8 +2623,14 @@ async function navTick(){
   const d = onIt && s._at != null ? Math.max(0, s._at - nav.at) : dist(me, {lon:loc[0], lat:loc[1]});
   $('navDist').textContent = fmtDist(d); $('navText').textContent = txt;
   $('navArrow').innerHTML = `<path d="${arrowFor(s)}"/>`;
-  if(d <= far && d > near*1.5 && !nav.spoke[nav.i+'f']){ nav.spoke[nav.i+'f'] = 1; speak(`In ${fmtDist(d).replace(' m',' metres').replace(' km',' kilometres')}, ${txt}`) }
-  if(d <= near*1.5 && !nav.spoke[nav.i+'n']){ nav.spoke[nav.i+'n'] = 1; nav.spoke[nav.i+'f'] = 1; speak(txt) }
+  const say = sayDist(), ds = Math.max(0, d - say.lag);
+  if(s.maneuver.type === 'arrive') nav.spoke[nav.i+'f'] = nav.spoke[nav.i+'n'] = 1; // arriving has its own words, said when you're really there
+  if(/^Continue/.test(txt)) nav.spoke[nav.i+'f'] = 1; // straight on: once is enough
+  if(ds <= say.far && ds > say.now * 1.4 && !nav.spoke[nav.i+'f']){ nav.spoke[nav.i+'f'] = 1; speak(`In ${spokenDist(ds)}, ${txt}`) }
+  if(ds <= say.now && !nav.spoke[nav.i+'n']){ nav.spoke[nav.i+'n'] = 1; nav.spoke[nav.i+'f'] = 1;
+    const nx = st[nav.i + 1], gap = nx && nx._at != null && s._at != null ? nx._at - s._at : 999; let then = '';
+    if(gap < say.now + 15 && !/^Continue/.test(stepText(nx)) && nx.maneuver.type !== 'arrive'){ const t = stepText(nx); then = ', then ' + t[0].toLowerCase() + t.slice(1); nav.spoke[(nav.i + 1) + 'f'] = 1 } // two quick turns: say both together
+    speak(txt + then) }
   // walk-the-bike stretches: warn before you get there
   if(nav.route.walks?.length && onIt && nav.mode === 'bike') for(const w of nav.route.walks){
     const ahead = w.at - nav.at, key = 'w' + Math.round(w.at);
@@ -2643,11 +2688,12 @@ function destSide(){
   return cross > 0 ? 'left' : 'right';
 }
 function endNav(switching){
+  clearPark();
   if(!switching) window.nav_active = false;
   if(!switching && nav && !nav.arrived){ try{ rideSave(); setTimeout(() => { try{ dlReportUp() }catch(e){} }, 1500) }catch(e){} }
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
-  const wasShape = nav && nav.via; nav = null; try{ applySat() }catch(e){} if(wasShape){ dest = null; destMarker?.remove() } if(!keepAwake) wakeOff(); speechSynthesis?.cancel();
+  const wasShape = nav && nav.via; nav = null; try{ applySat() }catch(e){} if(wasShape){ dest = null; destMarker?.remove() } wakeOff(); speechSynthesis?.cancel();
   map.getSource('route')?.setData({type:'FeatureCollection', features:[]}); clearDoorPath(); try{ clearAlts() }catch(e){}
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
   headingUp = false; $('compBtn').classList.remove('on'); camUntil = performance.now() + 500; satTilt = false; map.easeTo({bearing:0, pitch: is3d ? 48 : 0, padding:{top:0, bottom:0, left:0, right:0}, duration:400});
@@ -3271,6 +3317,71 @@ function plainMap(force){
   vis('a-housenum', full || L.places);
 }
 map.on('zoomend', () => { try{ plainMap() }catch(e){} });
+
+/* ---------- traffic lights: from the street graph already on the phone, shown while riding and when zoomed in ---------- */
+async function showLights(){
+  try{ if(map.getLayer('lights') || !(await loadGraph()) || !AR.signals) return;
+    if(!map.hasImage('lights-i')){ const c = document.createElement('canvas'); c.width = 44; c.height = 84; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.beginPath(); x.roundRect(0, 0, 44, 84, 15); x.fill(); x.fillStyle = '#1b1b1b'; x.beginPath(); x.roundRect(4, 4, 36, 76, 12); x.fill();
+      [['#ff4d42', 18], ['#ffb31a', 42], ['#2fce62', 66]].forEach(([f, y]) => { x.fillStyle = f; x.beginPath(); x.arc(22, y, 9, 0, 7); x.fill() }); map.addImage('lights-i', x.getImageData(0, 0, 44, 84), {pixelRatio:3}) }
+    map.addSource('lights', {type:'geojson', data:{type:'FeatureCollection', features:AR.signals().map(c => ({type:'Feature', geometry:{type:'Point', coordinates:c}, properties:{}}))}});
+    map.addLayer({id:'lights', type:'symbol', source:'lights', minzoom:14.6, layout:{'icon-image':'lights-i', 'icon-size':['interpolate',['linear'],['zoom'],14.6,0.75,16,1.15,18,1.3], 'icon-allow-overlap':true, 'icon-ignore-placement':true}}) }catch(e){ console.warn('lights', e) } }
+map.once('idle', () => setTimeout(showLights, 1200));
+
+/* ---------- parking: mapped cycle stands or motorcycle bays, and the places you leave yours ---------- */
+let veh = S.get('veh', 'cycle'), parkAll = null, parkMine = S.get('parks', []), parkBad = S.get('parksBad', []), parkMark = null;
+const PARK_NAME = () => veh === 'moto' ? 'Motorbike parking' : 'Cycle parking';
+async function loadParking(){ if(parkAll) return parkAll; const k = 'pack:park1:' + Math.floor(Date.now() / 6048e5);
+  try{ let d = await OVC.get(k).catch(() => null); if(!d){ const q = await fetch('../pack/parking.json?w=' + k.slice(-4)); if(!q.ok) return null; d = await q.json(); OVC.put(k, d) } parkAll = d.spots; return parkAll }catch(e){ return null } }
+const spotKey = q => q.lat.toFixed(4) + ',' + q.lon.toFixed(4);
+/* the best spot for this door: one you've used before beats a mapped one that's a bit closer */
+function parkFor(p){ const R = veh === 'moto' ? 250 : 130, out = [];
+  for(const q of parkMine) if(q.v === veh){ const d = dist(q, p); if(d < R) out.push({...q, d, yours:true, score:d - 60 - Math.min(5, q.n) * 5}) }
+  for(const q of parkAll || []) if((q[2] ? 'moto' : 'cycle') === veh){ if(Math.abs(q[0] - p.lat) > 0.003) continue; const o = {lat:q[0], lon:q[1]}, d = dist(o, p); if(d < R && !parkBad.includes(spotKey(o))) out.push({...o, d, cap:q[3], note:q[4], score:d + (/customers|paid/.test(q[4]) ? 40 : 0)}) }
+  return out.sort((a, b) => a.score - b.score)[0] || null }
+/* left, right or ahead, from the way you're actually heading */
+function sideOf(q){ const c = me.course ?? (dispH != null ? dispH : null); if(c == null) return 'ahead'; const b = Math.atan2((q.lon - me.lon) * Math.cos(me.lat * Math.PI / 180), q.lat - me.lat) * 180 / Math.PI, a = ((b - c + 540) % 360) - 180;
+  return Math.abs(a) < 22 ? 'ahead' : Math.abs(a) > 140 ? 'behind you' : a < 0 ? 'on the left' : 'on the right' }
+function clearPark(){ parkMark?.remove(); parkMark = null; try{ askDone('park') }catch(e){} }
+function parkTick(toDest){
+  if(!nav || nav.via || nav.mode !== 'bike' || !me) return;
+  if(toDest < 400 && (!nav.park || nav.parkTo !== (dest.door || dest)) && !nav.parkSaid){ if(!parkAll){ loadParking(); if(!parkMine.length) return }
+    nav.parkTo = dest.door || dest; nav.park = parkFor(nav.parkTo); parkMark?.remove(); parkMark = null;
+    if(nav.park){ const el = document.createElement('div'); el.className = 'pk'; el.textContent = 'P'; parkMark = new maplibregl.Marker({element:el}).setLngLat([nav.park.lon, nav.park.lat]).addTo(map) } }
+  const q = nav.park; if(!q || nav.parkSaid) return; const d = dist(me, q), v = Math.max(4, me.speed || 0);
+  nav.parkMin = Math.min(nav.parkMin ?? 1e9, d);
+  if(d > Math.max(55, v * 9) && !nav.arrived) return;
+  nav.parkSaid = true; const side = sideOf(q), far = d > 25 ? Math.round(d / 10) * 10 : 0;
+  speak(`${q.yours ? 'Your parking spot' : PARK_NAME()} ${side}${far ? `, ${far} metres` : ''}`, true);
+  askShow({kind:'park', gone:true, ms:20000, title:`${q.yours ? 'Your parking spot' : PARK_NAME()} ${side}`, sub:[far ? far + ' m away' : '', q.cap ? q.cap + ' spaces' : '', q.note || '', q.tip || ''].filter(Boolean).join(' · '),
+    btns:[{t:'OK', cls:'y'}, {t:'Not there', fn:() => { if(q.yours){ parkMine = parkMine.filter(x => dist(x, q) > 5); S.set('parks', parkMine) } else { parkBad.push(spotKey(q)); S.set('parksBad', parkBad) } clearPark(); toast('Artemis won’t suggest that one again') }}]});
+}
+/* note where you leave it: you rode here, got off and walked away, close to where you were going */
+function learnPark(at, tip){ const q = parkMine.find(x => x.v === veh && dist(x, at) < 20);
+  if(q){ q.n++; q.t = Date.now(); if(tip) q.tip = tip; else { q.lat += (at.lat - q.lat) / q.n; q.lon += (at.lon - q.lon) / q.n } } else parkMine.push({lat:+at.lat.toFixed(6), lon:+at.lon.toFixed(6), v:veh, n:1, t:Date.now(), tip:tip || ''});
+  if(parkMine.length > 800) parkMine = parkMine.sort((a, b) => b.t - a.t).slice(0, 800); S.set('parks', parkMine) }
+let parkStop = null, parkFast = 0; // the first place you slowed to a stop after riding, forgotten if you ride off again (traffic lights)
+function parkWatch(){
+  if(!me || Date.now() - me.t > 5000 || (me.acc || 99) > 25) return; const now = Date.now(), v = me.speed || 0;
+  if(v >= 2.5){ parkFast = now; parkStop = null; return }
+  if(!parkFast) return; if(!parkStop){ if(v < 1.3) parkStop = {lat:me.lat, lon:me.lon}; return }
+  if(now - parkFast < 15000 || dist(parkStop, me) < 14 || v > 2.2) return; // walked away from it
+  const at = parkStop, tgt = [dest, flow.pickup, flow.drop].filter(Boolean).some(q => dist(q, at) < 250); parkStop = null; parkFast = 0; if(tgt) learnPark(at) }
+setInterval(() => { try{ parkWatch() }catch(e){} }, 1000); setTimeout(loadParking, 6000);
+function openParking(){
+  const L2 = parkMine.filter(q => q.v === veh).map(q => ({...q, d: me ? dist(me, q) : 0})).sort((a, b) => a.d - b.d).slice(0, 20);
+  modal(`<h3>Parking</h3><p class="sub" style="margin:0 0 8px">What are you riding? Artemis finds parking for it near each stop.</p>
+    <div class="chips" id="vehC"><button class="chip${veh === 'cycle' ? ' on' : ''}" data-v="cycle">Bicycle</button><button class="chip${veh === 'moto' ? ' on' : ''}" data-v="moto">Motorbike</button></div>
+    ${veh === 'moto' ? '<p style="font-weight:600;margin:10px 0 0">Parking only for now. Routes are still for a bicycle and can use cycle paths and one-way streets a motorbike can’t.</p>' : ''}
+    <label for="pkTip">Parked now? Save it with a note if you like</label><input id="pkTip" maxlength="80" placeholder="e.g. railings by the side gate"><div class="row"><button class="btn p" id="pkSave">Save where I’m parked</button></div>
+    <h3 style="margin-top:16px">Your spots</h3>${L2.length ? L2.map((q, i) => `<div class="li"><div>${esc(q.tip || 'Used ' + q.n + (q.n === 1 ? ' time' : ' times'))}<small>${me ? esc(fmtDist(q.d)) + ' away' : ''}</small></div><button class="ib" data-sh="${i}">Show</button><button class="ib" data-rm="${i}">Remove</button></div>`).join('') : '<p class="sub">None yet. Artemis notes where you leave it when you walk to a stop.</p>'}
+    <div class="row"><button class="btn" id="pkX">Close</button></div>`);
+  $('vehC').onclick = e => { const b = e.target.closest('[data-v]'); if(!b) return; veh = b.dataset.v; S.set('veh', veh); if(nav){ nav.park = null; nav.parkSaid = false } openParking() };
+  $('pkSave').onclick = () => { if(!me || Date.now() - me.t > 20000){ startGPS(); return toast('Waiting for GPS. Try again in a moment') } learnPark(me, $('pkTip').value.trim()); openParking(); toast('Parking spot saved') };
+  $('mbox').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const q = L2[+b.dataset.rm]; parkMine = parkMine.filter(x => !(x.t === q.t && dist(x, q) < 1)); S.set('parks', parkMine); openParking() });
+  $('mbox').querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const q = L2[+b.dataset.sh]; closeModal(); follow = false; map.flyTo({center:[q.lon, q.lat], zoom:18}) });
+  $('pkX').onclick = closeModal;
+}
+
 function applyLayers(){
   for(const [g, ids] of Object.entries(LGROUPS)) for(const id of ids){ try{ map.setLayoutProperty(id, 'visibility', L[g] ? 'visible' : 'none') }catch(e){} }
   try{ map.setFilter('a-poi', L.food && poiFilter ? ['all', poiFilter, ['!',['in',['get','class'],['literal',FOODC]]]] : poiFilter) }catch(e){}
@@ -4430,21 +4541,23 @@ setInterval(() => { try{ dlTrace() }catch(e){} }, 5000);
    Ignored for 40 s, a pop-up shrinks to a small dot at the top right; tap the dot to bring it back. */
 const ASK_FADE = 40000;
 let askCur = null, askWait = [], lastDrop = null;
-const ASK_IC = {pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪', faster:'⚡'};
+const ASK_IC = {park:'🅿️', sign:'☁️', pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪', faster:'⚡'};
 function askShow(a){ // a = {kind, title, sub, btns:[{t, cls, fn}], until: () => still relevant?}
-  if(askCur && askCur.kind !== a.kind) askPark(askCur);
+  if(askCur && askCur.kind !== a.kind && !askCur.gone) askPark(askCur);
   askWait = askWait.filter(x => x.kind !== a.kind);
   askCur = a; clearTimeout(askShow.t);
   const el = $('ask');
   el.innerHTML = `<b>${esc(a.title)}</b>${a.sub ? `<small>${esc(a.sub)}</small>` : ''}<div class="ar">${a.btns.map((b, i) => `<button class="${b.cls || ''}" data-i="${i}">${esc(b.t)}</button>`).join('')}</div>`;
   el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const fn = a.btns[+b.dataset.i].fn; askDone(a.kind); try{ fn && fn() }catch(e){} });
   el.classList.add('show'); navigator.vibrate?.(40);
-  askShow.t = setTimeout(() => { if(askCur === a){ askPark(a); askCur = null; el.classList.remove('show') } }, ASK_FADE);
+  if(!a.keep) askShow.t = setTimeout(() => { if(askCur === a){ if(!a.gone) askPark(a); askCur = null; el.classList.remove('show'); if(a.gone) askDone('') } }, a.ms || ASK_FADE);
   askDots();
 }
 function askPark(a){ if(!askWait.some(x => x.kind === a.kind)) askWait.push(a); askDots() }
 function askDone(kind){
   askWait = askWait.filter(x => x.kind !== kind);
+  askWait = askWait.filter(x => !x.until || x.until());
+  if(!askCur && !kind){ const nx = askWait.pop(); if(nx) askShow(nx) }
   if(askCur && askCur.kind === kind){ askCur = null; clearTimeout(askShow.t); $('ask').classList.remove('show'); const nx = askWait.pop(); if(nx) setTimeout(() => askShow(nx), 400) }
   askDots();
 }
@@ -4494,8 +4607,8 @@ function dlPickup(o = {}){ // o = {t, pos, name}: log it as of the moment you le
 function dlRememberPickupDoor(name, place){
   try{ if(!me || (me.acc || 99) > 30) return;
     const loc = place && place.lat != null ? place : {lat:me.lat, lon:me.lon};
-    const p = {title:name, lat:loc.lat, lon:loc.lon, pc:'', num:''};
-    if(!findDoorMark(p)) saveDoor(p, me.lat, me.lon) }catch(e){}
+    const p = {title:name, lat:loc.lat, lon:loc.lon, pc:'', num:''}, mk = findDoorMark(p);
+    if(!mk || mk.auto){ saveDoor(p, me.lat, me.lon).auto = true; S.set('doors', doors) } }catch(e){}
 }
 /* no name found: a quick optional "where from?" bar (hides by itself) */
 function dlAskName(){
@@ -4552,11 +4665,11 @@ function dlDeliver(o = {}){ // o = {t, pos, to}: logged as of when you stood at 
     miles: Math.round(miles * 100) / 100, avg_mph: rideH > 0.01 && miles > 0.05 ? r1(miles / rideH) : null,
     trace: j.trace.filter(p => p[2] * 1000 + j.pickedUp <= now + 2000)
   };
-  try{ if(to && !to.rough && dist(at, to) < 35 && !findDoorMark(to) && (at.acc || 99) <= 10){ saveDoor(to, at.lat, at.lon).auto = true; S.set('doors', doors) } }catch(e){}
+  try{ const mk = to && findDoorMark(to); if(to && !to.rough && (!mk || (mk.auto && o.tap)) && dist(at, to) < (o.tap ? 120 : 35) && (at.acc || 99) <= (o.tap ? 20 : 10)){ saveDoor(to, at.lat, at.lon).auto = true; S.set('doors', doors) } }catch(e){}
   dlLog.unshift({...row, synced:false}); if(dlLog.length > 1000) dlLog.length = 1000;
   dlQueue.push(row); dlJob = null; dlSave(); lastDrop = {row, t:now, to};
   dlFlash = Date.now() + 2500; dlPaint(); setTimeout(dlPaint, 2600); navigator.vibrate?.([30, 60, 30]);
-  // uploaded a few minutes later (dlSync), so a wrong Delivered can be swiped back first
+  // uploaded a few minutes later (dlSync), so a wrong Delivered can be undone first
 }
 function dlCancel(){
   if(!dlJob) return toast('No job running');
@@ -4602,7 +4715,7 @@ async function dlReportUp(){
     const drops = dropsOn(k).map(({trace, ...x}) => x);
     const t0 = new Date(k + 'T00:00:00').getTime(), rides = S.get(RIDES_KEY, []).filter(r => r.t >= t0);
       await sbFetch('/rest/v1/ride_reports?on_conflict=user_id,day', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
-      body:JSON.stringify({day:k, version:VERSION, report_text:rideReport([k]), raw:{ride:day, drops, holes:holes.length, rides}, updated_at:new Date().toISOString()})}, tok) }catch(e){}
+      body:JSON.stringify({day:k, version:VERSION, report_text:rideReport([k]), raw:{parks:S.get('parks', []), ride:day, drops, holes:holes.length, rides}, updated_at:new Date().toISOString()})}, tok) }catch(e){}
 }
 async function dlPull(){
   const tok = await sbToken(); if(!tok) return 0;
@@ -5007,7 +5120,7 @@ setTimeout(() => { packNameList()?.catch?.(() => {}); addrPack().catch(() => {})
 if(navigator.permissions?.query){ navigator.permissions.query({name:'geolocation'}).then(p => { if(p.state === 'granted'){ startGPS(); follow = true; $('locBtn').classList.add('on') } }).catch(() => {}) }
 
 /* =====================================================================
-   JOB CARD (18 Dec 2026): pickup → drop-off → delivered, moved on by GPS. Swipe right to go back a step, left to go on.
+   JOB CARD (18 Dec 2026): pickup → drop-off → delivered, moved on by GPS. Tap the pop-up at the top to move on sooner, or Undo to go back a step.
    flow = {stage:'idle'|'pickup'|'drop'|'door'|'done', pickup, drop, near, door, done}; saved on the phone, so it survives
    Artemis being closed or asleep while you're in the Uber app.
    ===================================================================== */
@@ -5017,7 +5130,7 @@ if(dlJob && !['drop','door'].includes(flow.stage)) flow = {stage:'drop', t:Date.
 let soft = null; // a takeaway you've been standing at with nothing pasted yet: only used once a drop is pasted
 const placeOf = p => p ? Object.fromEntries(['title','sub','lat','lon','pc','num','street','flat','food','pickup','rough','est','block','near','off','how'].filter(k => p[k] != null && p[k] !== '').map(k => [k, p[k]])) : null;
 const flowSave = () => S.set('flow', flow);
-function stage(s, o){ Object.assign(flow, o || {}, {stage:s, t:Date.now()}); flowSave(); navigator.vibrate?.(30); paintJob() }
+function stage(s, o){ Object.assign(flow, o || {}, {stage:s, t:Date.now()}); flowSave(); navigator.vibrate?.(30); paintJob(); try{ popJob() }catch(e){ console.warn('flow', e) } }
 const gpsOk = (ms = 6000) => me && Date.now() - me.t < ms;
 const riding = () => (me.speed || 0) > 2 || dlRideN > 0;
 const radius = p => p && p.rough ? 250 : 60;
@@ -5048,11 +5161,11 @@ function jobAddress(){
   if(flow.stage === 'done') flow = {stage:'idle'};
   if(flow.stage === 'idle' && isHome(p)) return; // going home isn't a job
   if(['drop','door'].includes(flow.stage)){ stage('drop', {drop:placeOf(p), door:null}); return }
-  if(isPickup(p)){ p.pickup = p.pickup || p.title; const d = flow.stage === 'pickup' ? flow.drop : null; flow = {}; stage('pickup', {pickup:placeOf(p), drop:d || null, near:null}); return }
+  if(isPickup(p) && !(flow.stage === 'pickup' && flow.near && dist(p, flow.pickup) > 60)){ p.pickup = p.pickup || p.title; const d = flow.stage === 'pickup' ? flow.drop : null; flow = {}; stage('pickup', {pickup:placeOf(p), drop:d || null, near:null}); return }
   const from = flow.stage === 'pickup' ? flow.pickup : soft && Date.now() - soft.t < 25 * 60000 ? {title:soft.name, pickup:soft.name, lat:soft.lat, lon:soft.lon} : null;
   const at = flow.stage === 'pickup' ? flow.near : soft && from ? {t:soft.t, lat:soft.at.lat, lon:soft.at.lon} : null;
   flow = {}; stage('drop', {pickup:from, drop:placeOf(p), near:at || null, door:null}); soft = null;
-  startJob();
+  startJob(); if(from && dlJob) popUndo('Picked up from ' + (from.pickup || from.title), 'Now to ' + p.title);
 }
 /* log the pickup (as of the moment you left it, when Artemis saw that) */
 function startJob(){
@@ -5062,17 +5175,20 @@ function startJob(){
   if(dlJob && !flow.pickup && dlJob.restaurant){ flow.pickup = {title:dlJob.restaurant, pickup:dlJob.restaurant, lat:dlJob.pkDoor.lat, lon:dlJob.pkDoor.lon}; flowSave() }
   paintJob();
 }
-function leftPickup(){
-  const next = flow.drop; stage('drop', {door:null}); startJob();
+function leftPickup(tap){
+  const next = flow.drop, pk = flow.pickup; if(tap && pk && (me.acc || 99) <= 20 && dist(me, pk) < 150) dlRememberPickupDoor(pk.pickup || pk.title, pk); // you're at the counter: that's the spot to aim for next time
+  stage('drop', {door:null}); startJob();
   speak('Picked up' + (flow.pickup ? ' from ' + (flow.pickup.pickup || flow.pickup.title) : '') + (next ? '' : '. Paste the drop-off'));
+  popUndo('Picked up' + (pk ? ' from ' + (pk.pickup || pk.title) : ''), next ? 'Now to ' + next.title : 'Paste or scan the drop-off');
   if(next) goTo(next); else clearTrip();
 }
-function finishDrop(){
+function finishDrop(tap){
   if(!dlJob) startJob(); if(!dlJob) return;
-  const job = dlJob, at = flow.door;
-  dlDeliver({t:at ? at.t : Date.now(), pos:at || undefined, to:flow.drop || undefined});
+  const job = dlJob, late = flow.door && Date.now() - flow.door.t > 600000, at = tap && !late && gpsOk() ? {t:Date.now(), lat:me.lat, lon:me.lon, acc:me.acc} : flow.door;
+  dlDeliver({t:at ? at.t : Date.now(), pos:at || undefined, to:flow.drop || undefined, tap: tap && !late}); // tapped long after leaving the door: keep the time and place Artemis saw
   if(dlJob) return; // no GPS yet
   stage('done', {done:{id:job.id, job, until:Date.now() + 180000, min:Math.round(((at ? at.t : Date.now()) - job.pickedUp) / 60000)}});
+  popUndo('Delivered', [flow.done.min ? flow.done.min + ' min' : '', flow.drop ? flow.drop.title : ''].filter(Boolean).join(' · ')); setTimeout(popSignIn, 16000);
 }
 
 /* what GPS says: every 2 s */
@@ -5086,6 +5202,7 @@ function flowTick(){
     else if(stoppedFor(20000)){ const f = dlFoodNear(me, 25); if(f) soft = {name:f.name, lat:f.lat, lon:f.lon, at:{lat:me.lat, lon:me.lon}, t:now} }
     return;
   }
+  if(flow.nope && now - flow.nope < 60000) return;
   if(flow.stage === 'pickup'){
     const d = toPlace(flow.pickup), R = flow.pickup.rough ? 250 : 70;
     if(flow.near && d < R){ flow.near = {t:now, lat:me.lat, lon:me.lon}; if(now - (flowTick.s || 0) > 10000){ flowTick.s = now; flowSave() } }
@@ -5105,7 +5222,7 @@ function flowTick(){
 }
 setInterval(() => { try{ flowTick() }catch(e){ console.warn('flow', e) } }, 2000);
 
-/* swipes */
+/* back a step, on a step */
 function stepBack(){
   if(flow.stage === 'done'){ // not delivered after all
     const x = flow.done; dlJob = x.job; dlLog = dlLog.filter(l => l.client_id !== x.id); dlQueue = dlQueue.filter(l => l.client_id !== x.id); dlSave();
@@ -5114,25 +5231,28 @@ function stepBack(){
     dlJob = null; dlSave(); if(waitS) stopWait(false);
     if(!flow.pickup){ if(!flow.drop){ flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob(); return } flow.pickup = {...flow.drop, pickup:flow.drop.title}; flow.drop = null } // the address was the pickup all along
     stage('pickup', {near:null, door:null}); toast('Back to the pickup'); goTo(flow.pickup); return }
-  if(flow.stage === 'pickup'){ const was = flow; if(waitS) stopWait(false); flow = {stage:'idle', prev:{...was, prev:null}}; flowSave(); clearTrip(); paintJob(); toast('Job cleared. Swipe left to bring it back', 3500) }
+  if(flow.stage === 'pickup'){ const was = flow; if(waitS) stopWait(false); flow = {stage:'idle', prev:{...was, prev:null}}; flowSave(); clearTrip(); paintJob(); askShow({kind:'undo', gone:true, ms:12000, title:'Job cleared', sub:'', btns:[{t:'OK', cls:'y'}, {t:'Bring it back', fn:() => stepOn()}]}) }
 }
-function stepOn(){
+function stepOn(tap){
   if(flow.stage === 'idle' && flow.prev){ flow = flow.prev; flow.t = Date.now(); flowSave(); paintJob(); goTo(flow.pickup); return }
-  if(flow.stage === 'pickup'){ if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); flow.near = {t:Date.now(), lat:me.lat, lon:me.lon}; leftPickup(); return }
-  if(['drop','door'].includes(flow.stage)){ if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); finishDrop(); if(flow.stage === 'done'){ clearTrip(); paintJob() } return }
+  if(flow.stage === 'pickup'){ if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); flow.near = {t:Date.now(), lat:me.lat, lon:me.lon}; leftPickup(tap); return }
+  if(['drop','door'].includes(flow.stage)){ if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); finishDrop(tap); if(flow.stage === 'done'){ clearTrip(); paintJob() } return }
   if(flow.stage === 'done'){ flow = {stage:'idle'}; flowSave(); paintJob(); dlSync() }
 }
-function swipeOn(el){
-  let x0 = null, y0 = 0, dx = 0, dir = 0; el.classList.add('swipe');
-  el.addEventListener('touchstart', e => { const t = e.touches[0]; if(e.touches.length > 1 || t.clientX < 22 || e.target.closest('.chips') || (flow.stage === 'idle' && !flow.prev)){ x0 = null; return } x0 = t.clientX; y0 = t.clientY; dx = 0; dir = 0 }, {passive:true});
-  el.addEventListener('touchmove', e => { if(x0 == null) return; const t = e.touches[0]; dx = t.clientX - x0; const dy = t.clientY - y0;
-    if(!dir && Math.hypot(dx, dy) > 10) dir = Math.abs(dx) > Math.abs(dy) * 1.4 ? 1 : -1;
-    if(dir === 1){ el.style.transition = 'none'; el.style.transform = `translateX(${dx * .5}px)` } }, {passive:true});
-  const end = e => { if(x0 == null) return; el.style.transition = ''; el.style.transform = ''; const go = dir === 1 && e.type === 'touchend' && Math.abs(dx) > 70; x0 = null;
-    if(go){ swipeOn.at = Date.now(); if(dx > 0) stepBack(); else stepOn() } };
-  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
-  el.addEventListener('click', e => { if(Date.now() - (swipeOn.at || 0) < 350){ e.stopPropagation(); e.preventDefault() } }, true);
+/* the pop-up at the top for whatever the job needs next. Artemis still moves on by itself if you ride off without tapping */
+function popJob(){
+  const s = flow.stage, pk = flow.pickup, dr = flow.drop, want = s === 'pickup' && flow.near ? 'picked' : s === 'door' ? 'deliver' : '';
+  for(const k of ['picked','deliver']) if(k !== want) askDone(k);
+  if(!want || (askCur && askCur.kind === want)) return;
+  if(want === 'picked') askShow({kind:'picked', keep:true, title:'At ' + (pk.pickup || pk.title), sub: dr ? 'Next: ' + dr.title : 'Then paste the drop-off', until:() => flow.stage === 'pickup' && !!flow.near,
+    btns:[{t:'Picked up', cls:'y', fn:() => stepOn(true)}, {t:'Not there yet', fn:() => { flow.near = null; flow.nope = Date.now(); flowSave(); if(waitS) stopWait(false); paintJob() }}]});
+  else askShow({kind:'deliver', keep:true, title:'At the door?', sub: dr ? dr.title : '', until:() => flow.stage === 'door',
+    btns:[{t:'Delivered', cls:'y', fn:() => stepOn(true)}, {t:'Not there yet', fn:() => { flow.nope = Date.now(); stage('drop', {door:null}) }}]});
 }
+const popUndo = (title, sub) => askShow({kind:'undo', gone:true, ms:15000, title, sub, btns:[{t:'OK', cls:'y'}, {t:'Undo', fn:stepBack}]});
+/* signed out on this phone: your drops are safe on it, but nobody else can check them */
+function popSignIn(){ if(dlSess || !dlQueue.length || Date.now() - S.get('signAsk', 0) < 12 * 3600000) return; S.set('signAsk', Date.now());
+  askShow({kind:'sign', title:`${dlQueue.length} ${dlQueue.length === 1 ? 'drop' : 'drops'} only on this phone`, sub:'Sign in to back up', btns:[{t:'Sign in', cls:'y', fn:dlAccount}, {t:'Later'}]}) }
 
 /* the card itself: under the arrival time while riding, above Paste and Scan when not */
 const LI = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -5145,7 +5265,7 @@ const LINE = {
   clock:LI('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'), lay:LI('<path d="m12 4 8 4.5-8 4.5-8-4.5zM4 13l8 4.5 8-4.5"/>'), coin:LI('<circle cx="12" cy="12" r="8"/><path d="M14.5 9.5a2.5 2.5 0 0 0-4.5 1.5v5M9 13h4M9 16h6"/>'),
   pin:LI('<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.500-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>'), bike:LI('<circle cx="6" cy="16" r="3.500"/><circle cx="18" cy="16" r="3.500"/><path d="m6 16 4-8h5l3 8M9 10l4 6M15 5h2"/>'),
   cube:LI('<path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>'), list:LI('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/>'),
-  warn:LI('<path d="M12 4 3 20h18zM12 10v4M12 17v.1"/>'), learn:LI('<path d="M4 18 9 8l5 7 2-4 4 7z"/>'), comp:LI('<circle cx="12" cy="12" r="8"/><path d="m14.500 9.500-1.500 4-4 1.500 1.500-4z"/>')
+  park:LI('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7.500h3a2.750 2.750 0 0 1 0 5.500h-3"/>'), warn:LI('<path d="M12 4 3 20h18zM12 10v4M12 17v.1"/>'), learn:LI('<path d="M4 18 9 8l5 7 2-4 4 7z"/>'), comp:LI('<circle cx="12" cy="12" r="8"/><path d="m14.500 9.500-1.500 4-4 1.500 1.500-4z"/>')
 };
 const jobEl = document.createElement('div'); jobEl.id = 'job';
 let jobOpen = false, jobSig = '';
@@ -5159,7 +5279,7 @@ function paintJob(){
   else if(s === 'drop' || s === 'door'){ ic = 'door'; bars = 2; title = dr ? (dr.flat && !/flat/i.test(dr.title) ? 'Flat ' + dr.flat + ', ' : '') + dr.title : 'Paste the drop-off address';
     lab = s === 'door' ? 'At the door' : 'Drop-off' + (nm ? ' · from ' + nm : ''); sub = s === 'door' ? 'Delivered when you ride off' : dr ? [dr.pc && !dr.title.includes(dr.pc) ? dr.pc : '', dr.rough ? 'postcode area only' : dr.near ? 'pin within ' + Math.ceil(dr.off / 10) * 10 + ' m' : ''].filter(Boolean).join(' · ') : '';
     if(s === 'door') btn = '<button data-j="savedoor">Save this door</button>'; else if(dr && !inNav) btn = '<button class="p" data-j="go">Go</button>' }
-  else if(s === 'done'){ ic = 'ok'; bars = 3; lab = 'Delivered' + (flow.done.min ? ` · ${flow.done.min} min` : ''); title = dr ? dr.title : 'Job done'; sub = 'Swipe right if that’s wrong' }
+  else if(s === 'done'){ ic = 'ok'; bars = 3; lab = 'Delivered' + (flow.done.min ? ` · ${flow.done.min} min` : ''); title = dr ? dr.title : 'Job done'; sub = '' }
   const html = !title ? (inNav && dest ? `<div class="jm" data-j="more"><span class="jt"><b>${esc(dest.title)}</b></span></div>` : '') :
     `<div class="bars"><i class="${bars > 0 ? 'on' : ''}"></i><i class="${bars > 1 ? 'on' : ''}"></i><i class="${bars > 2 ? 'on' : ''}"></i></div><div class="jr"><button class="jm" data-j="more" aria-label="More for this job"><span class="ji">${LINE[ic]}</span><span class="jt"><small>${esc(lab)}</small><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>${(s === 'pickup' && !pk.rough) || (['drop','door'].includes(s) && dr && !dr.rough) ? '<button class="jl" data-j="look" aria-label="See the door in Street View">' + LINE.eye + 'See door</button>' : ''}</div>${btn ? `<div class="jb">${btn}</div>` : ''}`;
   const more = jobOpen && title && s !== 'done' ? '<button data-j="back">Back a step</button><button data-j="on">Next step</button>' + (dest ? '<button data-j="note">Note</button>' : '') + (['drop','door'].includes(s) ? '<button data-j="from">Change restaurant</button>' : '') + '<button data-j="cancel">Cancel job</button>' : '';
@@ -5167,7 +5287,7 @@ function paintJob(){
   jobEl.innerHTML = html + (more ? `<div id="jobMore">${more}</div>` : '');
   if(more && s === 'door') $('jobMore').appendChild($tagChips);
   $('navBot').classList.toggle('full', jobOpen);
-  if(nav && follow && !document.hidden) recenter(map.getZoom()); // the card changed height
+  if(nav && follow && !document.hidden) recenter(); // the card changed height
 }
 const $tagChips = $('tagChips');
 jobEl.onclick = e => {
@@ -5181,9 +5301,10 @@ jobEl.onclick = e => {
   if(k === 'cancel'){ dlJob = null; dlSave(); if(waitS) stopWait(false); flow = {stage:'idle'}; flowSave(); jobOpen = false; clearTrip(); paintJob(); toast('Job cancelled') }
 };
 /* a route's time label never sits on top of your arrow */
-function clearArrow(){ const a = nav && me && map.project([me.lon, me.lat]); for(const t of altMarks){ const q = map.project(t.m.getLngLat()); t.el.style.visibility = a && Math.abs(q.x - a.x) < 75 && q.y - a.y > -35 && q.y - a.y < 80 ? 'hidden' : '' } }
+function clearArrow(){ const a = nav && me && map.project([me.lon, me.lat]), hits = t => { const q = map.project(t.m.getLngLat()); return a && Math.abs(q.x - a.x) < 75 && q.y - a.y > -35 && q.y - a.y < 80 };
+  if(altMarks.some(t => !t.sel && hits(t))) placeAlts(); for(const t of altMarks) t.el.style.visibility = hits(t) ? 'hidden' : '' } // move it along its route first, hide it only if there's no room
 setInterval(() => { try{ if(map.getLayer('b-fill')) plainMap(); clearArrow(); paintJob(); document.body.classList.toggle('following', follow && !!nav) }catch(e){} }, 1000);
-swipeOn($('navBot')); swipeOn($('jobIdle'));
+popJob(); setTimeout(popSignIn, 9000);
 
 /* plain line icons, and everything that left the screen goes in the menu */
 $('menuBtn').innerHTML = LINE.menu; $('locBtn').innerHTML = LINE.loc;
@@ -5193,7 +5314,8 @@ $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.sc
   for(const t of TOOLS) t[1] = LINE[M[t[0]] || 'pin'];
   TOOLS.splice(1, 0, ['qkHome', LINE.home, 'Home'], ['qkWork', LINE.work, 'Work'], ['recBtn', LINE.clock, 'Recent']);
   { const x = document.createElement('button'); x.id = 'osBtn'; x.className = 'hide'; x.onclick = osSetup; document.body.appendChild(x) }
-  TOOLS.push(['osBtn', LINE.pin, 'Exact addresses'], ['layBtn', LINE.lay, 'Layers'], ['holeBtn', LINE.warn, 'Mark pothole'], ['compBtn', LINE.comp, 'Turn with me']);
+  { const x = document.createElement('button'); x.id = 'parkBtn'; x.className = 'hide'; x.onclick = openParking; document.body.appendChild(x) }
+  TOOLS.push(['osBtn', LINE.pin, 'Exact addresses'], ['layBtn', LINE.lay, 'Layers'], ['parkBtn', LINE.park, 'Parking'], ['holeBtn', LINE.warn, 'Mark pothole'], ['compBtn', LINE.comp, 'Turn with me']);
   const open = $('menuBtn').onclick; $('menuBtn').onclick = () => { open(); for(const [id, k] of [['qkHome','home'],['qkWork','work']]){ const b = $('mbox').querySelector(`[data-tool="${id}"]`); if(b) onHold(b, () => { closeModal(); quickSet(k) }, () => { closeModal(); quickGo(k) }) } };
   { const x = document.createElement('button'); x.id = 'recBtn'; x.className = 'hide'; document.body.appendChild(x) }
   $('recBtn').onclick = () => { const R = recentList(); modal(`<h3>Recent</h3>${R.length ? R.map((r, i) => `<div class="li"><div>${esc(r.title)}<small>${esc(r.sub || r.pc || '')}</small></div><button class="ib" data-rc="${i}">Show</button></div>`).join('') : '<p class="sub">Places you go will show up here.</p>'}<div class="row"><button class="btn" id="rcC">Close</button></div>`);

@@ -93,6 +93,12 @@ R.names = () => G ? G.names : [];
 /* a street's shape, by name */
 R.lines = function(name){ if(!G) return []; if(!G.byName){ G.byName = new Map(); for(let e = 0; e < G.m; e++){ if(G.name[e] < 0 || G.from[e] > G.to[e]) continue; const k = G.nkey[G.name[e]]; if(!G.byName.has(k)) G.byName.set(k, []); G.byName.get(k).push([[G.lon[G.from[e]], G.lat[G.from[e]]], [G.lon[G.to[e]], G.lat[G.to[e]]]]) } } return G.byName.get(streetKey(name)) || [] };
 /* the spot on the road right outside a place: {lat, lon, d} */
+/* traffic lights: one dot per junction, not one per arm */
+R.signals = function(){ if(!G) return []; const seen = new Map(), out = [];
+  for(let v = 0; v < G.n; v++){ if(!G.sig[v]) continue; const a = Math.floor(G.lat[v] * 4000), b = Math.floor(G.lon[v] * 2500); let dup = false;
+    for(let i = -1; i < 2 && !dup; i++) for(let j = -1; j < 2 && !dup; j++) for(const q of seen.get((a + i) + ',' + (b + j)) || []) if(Math.hypot((q[0] - G.lon[v]) * 69200, (q[1] - G.lat[v]) * 110540) < 28){ dup = true; break }
+    if(dup) continue; const q = [G.lon[v], G.lat[v]], k = a + ',' + b; (seen.get(k) || seen.set(k, []).get(k)).push(q); out.push(q) }
+  return out };
 R.spot = function(p){ if(!G) return null; // a road a camera car drives down, on the address's own street if we know it: not an alley or a footpath
   const key = streetKey(p.street), all = edgesNear(p, 90).filter(x => G.cls[x[0]] <= 3 && !(G.bits[x[0]] & E_WALK)); if(!all.length) return null;
   const named = key ? all.filter(x => G.name[x[0]] >= 0 && G.nkey[G.name[x[0]]] === key) : [], b = (named.length ? named : all).map(x => [x, x[2] + (named.length ? 0 : (G.cls[x[0]] === 3 ? 30 : 0) + (G.name[x[0]] < 0 ? 20 : 0))]).sort((x, y) => x[1] - y[1])[0][0];
