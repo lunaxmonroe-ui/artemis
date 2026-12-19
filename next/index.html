@@ -461,12 +461,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612191800"></script>
-<script src="address.js?v=202612191800"></script>
+<script src="router.js?v=202612191830"></script>
+<script src="address.js?v=202612191830"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612191800';
+const VERSION = '202612191830';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -4833,7 +4833,8 @@ function dlAccount(){
     <label for="dlPw">Password (8+ characters)</label><input id="dlPw" type="password" autocomplete="current-password">
     <div id="dlMsg" style="margin-top:10px;font-weight:600"></div>
     <div class="row"><button class="btn p" id="dlIn">Sign in</button><button class="btn" id="dlAx">Close</button></div>
-    <div class="row"><button class="btn" id="dlLink">Email me a sign-in link</button><button class="btn" id="dlUp">New here? Create account</button></div>`);
+    <div class="row"><button class="btn" id="dlLink">Email me a sign-in link</button><button class="btn" id="dlUp">New here? Create account</button></div>
+    <label for="dlPaste">Email link opened a page that won’t load? Copy that page’s address and paste it here</label><input id="dlPaste" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste here">`);
   const msg = (t, bad) => { $('dlMsg').textContent = t; $('dlMsg').style.color = bad ? '#b3261e' : '#14B85A' };
   const creds = () => ({email:$('dlEm').value.trim(), password:$('dlPw').value});
   $('dlAx').onclick = closeModal;
@@ -4841,9 +4842,15 @@ function dlAccount(){
     try{ const r = await sbFetch('/auth/v1/token?grant_type=password', {method:'POST', body:JSON.stringify(c)}), j = await r.json();
       if(r.ok && sbKeep(j)){ msg('Signed in ✓'); dlSync(); setTimeout(dlReportUp, 2000); const n = await dlPull(); toast('Signed in' + (n ? ` · ${n} drops loaded from the cloud` : ''), 3000); setTimeout(openDropHist, 600) }
       else msg(/confirm/i.test(j.msg || j.error_description || '') ? 'Confirm your email first: tap the link Supabase sent you, then sign in' : (j.error_description || j.msg || 'Wrong email or password'), true) }catch(e){ msg('No signal. Try again in a moment', true) } };
+  const inNow = async () => { msg('Signed in ✓'); dlSync(); setTimeout(dlReportUp, 2000); const n = await dlPull(); toast('Signed in' + (n ? ` · ${n} drops loaded from the cloud` : ''), 3000); setTimeout(openDropHist, 600) };
+  $('dlPaste').oninput = async () => { const v = $('dlPaste').value.trim(); if(v.length < 40) return; $('dlPaste').value = ''; // holds a sign-in key: never left on screen
+    try{ const u = new URL(v), h = new URLSearchParams(u.hash.slice(1)), own = u.origin === SB_URL || u.hostname === 'localhost' || u.origin === location.origin; if(!own) return msg('That’s not the sign-in page. Copy the address of the page the email link opened', true);
+      if(h.get('access_token')){ msg('Signing in…'); if(sbKeep({access_token:h.get('access_token'), refresh_token:h.get('refresh_token'), expires_in:60})){ if(await sbToken()) return inNow(); return msg('That link has run out. Tap Email me a sign-in link for a new one', true) } } // swapped for a fresh key straight away
+      if(u.origin === SB_URL && u.searchParams.get('token')){ msg('Signing in…'); const r = await sbFetch('/auth/v1/verify', {method:'POST', body:JSON.stringify({type:u.searchParams.get('type') || 'magiclink', token_hash:u.searchParams.get('token')})}), j = await r.json(); if(r.ok && sbKeep(j)) return inNow() }
+      msg('That link has been used or has run out. Tap Email me a sign-in link for a new one', true) }catch(e){ msg(e instanceof TypeError && /URL/i.test(e.message) ? 'That isn’t a web address. Copy the whole address and try again' : 'No signal. Try again in a moment', true) } };
   $('dlLink').onclick = async () => { const c = creds(); if(!c.email) return msg('Enter your email first', true); msg('Sending…');
     try{ const r = await sbFetch('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), {method:'POST', body:JSON.stringify({email:c.email, create_user:false})}), j = await r.json().catch(() => ({}));
-      if(r.ok) msg('Link sent. Open it on this phone, in the same browser as Artemis, then come back here');
+      if(r.ok) msg('Link sent. Tap it in the email. If the page won’t load, copy its address and paste it in the box below');
       else msg(r.status === 429 ? 'Too many emails for now. Try again in an hour' : /signups not allowed|not found/i.test(j.msg || '') ? 'No account with that email yet. Tap Create account' : (j.msg || 'Could not send the link'), true) }catch(e){ msg('No signal. Try again in a moment', true) } };
   $('dlUp').onclick = async () => { const c = creds(); if(!c.email || c.password.length < 8) return msg('Enter your email and a password of 8+ characters', true); msg('Creating your account…');
     try{ const r = await sbFetch('/auth/v1/signup', {method:'POST', body:JSON.stringify(c)}), j = await r.json();
