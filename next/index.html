@@ -461,12 +461,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612191730"></script>
-<script src="address.js?v=202612191730"></script>
+<script src="router.js?v=202612191800"></script>
+<script src="address.js?v=202612191800"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612191730';
+const VERSION = '202612191800';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1785,7 +1785,7 @@ $('menuBtn').onclick = () => {
   $('dRoute').onclick = () => pickMode('route');
   $('mlyBtn').onclick = () => mlySetup();
   $('mbxBtn').onclick = () => mbxSetup();
-  $('rpChips').onclick = e => { const b = e.target.closest('[data-rp]'); if(!b) return; S.set('routePref', b.dataset.rp); $('rpChips').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); toast(b.dataset.rp === 'quiet' ? 'Routes will avoid main roads' : 'Routes will be the fastest') };
+  $('rpChips').onclick = e => { const b = e.target.closest('[data-rp]'); if(!b) return; S.set('p.routePref', b.dataset.rp); $('rpChips').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); toast(b.dataset.rp === 'quiet' ? 'Routes will avoid main roads' : 'Routes will be the fastest') };
   $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', false); S.set('zoneOn', on); try{ for(const l of ['zone-line', 'zone-shade']) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none') }catch(e){} $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
   $('rrBtn').onclick = async () => { const t = rideReport(); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
   $('gkBtn').onclick = () => gkeySetup();
@@ -2028,10 +2028,11 @@ async function localChoices(pts, brg = null){
   if(!AR.ready() && !(await within(loadGraph(), 5000, false))) return null;
   if(!AR.covers(pts[0]) || !AR.covers(pts[1])) return null;
   try{
-    const job = !!shift || ['pickup','drop','door'].includes(flow.stage), to = {...pts[1]}; // on a job the quickest way wins; a quieter one only if it's within 15 seconds
+    const job = !!shift || routePref() === 'fast' || ['pickup','drop','door'].includes(flow.stage), to = {...pts[1]}; // the quickest way wins, main road or not; on a job always
     const dp = dest && dist(pts[1], dest.door || dest) < 3 ? dest : null; if(dp && !to.street){ to.street = dp.street || ''; to.block = !!dp.block || ['mine','mapped'].includes(dp.door?.kind) } // your marked doors are trusted even round the corner
-    const rs = AR.routes(pts[0], to, {shift:job, ms:cruiseMs(), brg, alts:3, mainSave:15, dark:isDarkNow(), shut:parksShut()});
+    const rs = AR.routes(pts[0], to, {shift:job, ms:cruiseMs(), brg, alts:3, mainSave:0, dark:isDarkNow(), shut:parksShut()});
     if(!rs || !rs.length) return null;
+    if(job){ rs.sort((a, b) => a.duration - b.duration); rs.forEach((r, i) => { r.primary = i === 0 }) } // truly the quickest first, your own way included
     rs.forEach(r => { r.pref = r.kind === 'quiet' || r.kind === 'yours' ? 'quiet' : 'fast'; if(r.kind === 'quiet') r.quiet = true });
     return rs;
   }catch(e){ try{ rlog('error', 'own routes: ' + (e.message || e)) }catch(x){} return null }
@@ -2196,13 +2197,12 @@ function overlap(r, o){ // share of r's length that runs along o (within 25 m)
   return n ? on / n : 1;
 }
 const nearCopy = (r, o) => sameRoute(r, o) || overlap(r, o) > 0.92;
-function pickAlts(routes, cur){ // up to 3 others: a quieter one first (if there is one), then the quickest; near-copies skipped
-  const uniq = [];
-  for(const r of routes.filter(r => r !== cur && !nearCopy(r, cur)).sort((a, b) => a.duration - b.duration)) if(!uniq.some(u => nearCopy(r, u))) uniq.push(r);
-  const out = [], q = uniq.filter(r => !r.car && r.mainPct != null).sort((a, b) => a.mainPct - b.mainPct)[0];
-  if(q && cur.mainPct != null && q.mainPct <= cur.mainPct - 5) out.push(q);
-  for(const r of uniq){ if(out.length >= MAX_ALTS) break; if(!out.includes(r)) out.push(r) }
-  return out;
+const SLOWER_S = 30; // a way that's slower than this isn't worth showing (it would read "1 min slower")
+const altSec = r => nav && me && r.local ? remSec(r) : r.duration;
+function pickAlts(routes, cur){ // up to 3 others, quickest first, and only ones that are faster or about the same; near-copies skipped
+  const lim = altSec(cur) + SLOWER_S, uniq = [];
+  for(const r of routes.filter(r => r !== cur && altSec(r) < lim && !nearCopy(r, cur)).sort((a, b) => altSec(a) - altSec(b))) if(!uniq.some(u => nearCopy(r, u))) uniq.push(r);
+  return uniq.slice(0, MAX_ALTS);
 }
 const altMainTxt = r => r.mainPct == null ? 'main roads …' : r.mainPct < 3 ? 'no main roads' : r.mainPct + '% main';
 function altTag(r, cur){
@@ -2415,7 +2415,7 @@ function altTick(){ // keep the labels fresh; drop a way once you've ridden past
   if(nav.near){ nav.alts = []; clearAlts(); return }
   if(Date.now() - (nav.altT || 0) < 3000) return; nav.altT = Date.now();
   refreshAlts();
-  const keep = me.acc < 35 ? nav.alts.filter(a => distToLine(me, a.geometry.coordinates) < 40) : nav.alts;
+  const lim = altSec(nav.route) + SLOWER_S, keep = nav.alts.filter(a => (me.acc >= 35 || distToLine(me, a.geometry.coordinates) < 40) && altSec(a) < lim);
   if(keep.length !== nav.alts.length){ nav.alts = keep; drawNavAlts() } else relabelAlts();
 }
 function nearIdx(c, p){ let b = 0, bd = Infinity; c.forEach((x, i) => { const d = dist(p, {lon:x[0], lat:x[1]}); if(d < bd){ bd = d; b = i } }); return b }
@@ -2423,7 +2423,7 @@ function switchAlt(k, quiet){ // tap a light-pink way while riding to switch ont
   const a = nav?.alts?.[k]; if(!a || !me) return;
   const old = nav.route;
   nav.alts = nav.alts.filter(x => x !== a);
-  if(distToLine(me, old.geometry.coordinates) < 40) nav.alts.push(old);
+  if(distToLine(me, old.geometry.coordinates) < 40 && altSec(old) < altSec(a) + SLOWER_S) nav.alts.push(old);
   setNavRoute(a, {pref: a.car ? 'car' : a.quiet ? 'quiet' : (a.pref || nav.pref)});
   if(!quiet){ speak('Switched route') } else if(Date.now() - (nav.saidOwn || 0) > 120000){ nav.saidOwn = Date.now(); speak('Following your way') } else chime();
   drawNavAlts(); navTick();
@@ -3861,7 +3861,8 @@ $('sFollow').onclick = () => {
 /* =====================================================================
    QUIET ROUTES: stay off main roads (BRouter "safety" + main-road scoring)
    ===================================================================== */
-const routePref = () => S.get('routePref', 'quiet');
+if(!S.get('p.fastNow', false)){ S.set('p.fastNow', true); S.set('p.routePref', 'fast') } // Dec 2026: happy on main roads now, so quickest is the default (Quiet is still in the menu)
+const routePref = () => S.get('p.routePref', 'fast');
 function stepsFromLine(coords){
   // our own turn-by-turn from the shape of the line, used until street names arrive (or if they can't be found).
   // The line is resampled every 5 m and each turn is measured over ~25 m either side, so gentle bends and
