@@ -1,0 +1,176 @@
+/* Artemis's address brain. Turns messy text (pasted, or read off a screenshot) into one exact address, by checking every
+   guess against real postcodes, street names, house numbers and blocks in the zone, then finds that building on the map.
+   Used by index.html; also loads in Node for testing (module.exports). */
+(function(root){
+'use strict';
+const A = {};
+let D = null;
+const ABBR = {rd:'road', st:'street', str:'street', ave:'avenue', av:'avenue', ln:'lane', cl:'close', cls:'close', gdns:'gardens', gdn:'garden', gns:'gardens', sq:'square', sqr:'square', pl:'place', plc:'place', cres:'crescent', cr:'crescent', cresc:'crescent', ter:'terrace', terr:'terrace', dr:'drive', gr:'grove', gro:'grove', grv:'grove', ct:'court', crt:'court', pk:'park', hl:'hill', wy:'way', mws:'mews', est:'estate', bldgs:'buildings', bldg:'building', hse:'house', ho:'house', mans:'mansions', twr:'tower', saint:'st', upr:'upper', lwr:'lower', nth:'north', sth:'south'};
+const words = s => String(s || '').toLowerCase().replace(/[.'’`]/g, '').replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(Boolean);
+const key = s => words(s).map((w, i) => i === 0 && w === 'st' ? 'st' : ABBR[w] || w).join(''); // "St John St" = "stjohnstreet"
+const M = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180) * 111320, (a.lat - b.lat) * 110540);
+const STREETY = /(road|street|lane|avenue|close|grove|gardens?|way|place|terrace|crescent|square|hill|park|rise|mews|walk|row|drive|green|parade|yard|vale|view|approach|court|passage|villas|broadway|wharf|quay|end|gate|circus|path|alley|bank|corner|embankment|estate|buildings)$/;
+const BLOCKY = /(house|court|lodge|mansions|tower|towers|point|building|buildings|heights|apartments|wharf|works|studios|villas|block|estate)$/;
+
+/* addr: pack/addr.json. names: every street name on the map (from pack/graph.json). lines(name): that street's shape */
+A.load = function(addr, names, lines){
+  const street = new Map(), pc = new Map(), blocks = [], bkey = new Map();
+  const st = n => { const k = key(n); let s = street.get(k); if(!s) street.set(k, s = {k, name:n, rows:[]}); return s };
+  for(const n of names || []) if(/[a-z]{3}/i.test(n)) st(n);
+  for(const [n, rows] of Object.entries(addr.streets)){ const s = st(n); for(const [num, lat, lon, p] of rows){ const r = {num:String(num), lat, lon, pc:p < 0 ? '' : addr.pcs[p], street:s.name, k:s.k}; s.rows.push(r); if(r.pc){ if(!pc.has(r.pc)) pc.set(r.pc, []); pc.get(r.pc).push(r) } } }
+  for(const [name, lat, lon, p] of addr.blocks){ const b = {name, k:key(name), lat, lon, pc:p < 0 ? '' : addr.pcs[p]}; blocks.push(b); if(b.k.length >= 5){ if(!bkey.has(b.k)) bkey.set(b.k, []); bkey.get(b.k).push(b) } }
+  const byLen = new Map(); for(const k of street.keys()){ const l = k.length; if(!byLen.has(l)) byLen.set(l, []); byLen.get(l).push(k) }
+  const bLen = new Map(); for(const k of bkey.keys()){ const l = k.length; if(!bLen.has(l)) bLen.set(l, []); bLen.get(l).push(k) }
+  // any postcode missing from the official list: the middle of its mapped addresses
+  const pcc = {...(addr.pcc || {})}; for(const [p, L] of pc) if(!pcc[p]) pcc[p] = [L.reduce((t, r) => t + r.lat, 0) / L.length, L.reduce((t, r) => t + r.lon, 0) / L.length]; for(const b of blocks) if(b.pc && !pcc[b.pc]) pcc[b.pc] = [b.lat, b.lon];
+  D = {street, pc, blocks, bkey, byLen, bLen, pcc, flats:(addr.flats || []).map(([f, lat, lon]) => ({f, lat, lon})), lines:lines || (() => [])};
+  return {streets:street.size, postcodes:Object.keys(D.pcc).length, blocks:blocks.length};
+};
+A._rows = s => D.street.get(key(s)).rows;
+A.ready = () => !!D;
+A.key = key;
+A.flats = () => D ? D.flats : [];
+A.inPostcode = p => D && D.pc.get(p) || [];
+A.centre = p => { const c = D && D.pcc[p]; if(c) return {lat:c[0], lon:c[1]}; const L = D && D.pc.get(p); return L ? {lat:L.reduce((s, r) => s + r.lat, 0) / L.length, lon:L.reduce((s, r) => s + r.lon, 0) / L.length} : null };
+
+/* edit distance, stopping once it's over the limit; swaps that text readers make (0/o, 1/l/i, 5/s, 8/b, rn/m) count half */
+const LOOK = {'0':'o', 'o':'o', '1':'l', 'l':'l', 'i':'l', '5':'s', 's':'s', '8':'b', 'b':'b', '6':'g', 'g':'g', '2':'z', 'z':'z', 'u':'v', 'v':'v', 'e':'c', 'c':'c', 't':'f', 'f':'f'};
+function edits(a, b, max){
+  if(Math.abs(a.length - b.length) > max) return 99; let prev = Array.from({length:b.length + 1}, (_, i) => i);
+  for(let i = 1; i <= a.length; i++){ const cur = [i]; let lo = i; for(let j = 1; j <= b.length; j++){ const same = a[i-1] === b[j-1], near = !same && LOOK[a[i-1]] && LOOK[a[i-1]] === LOOK[b[j-1]];
+      cur[j] = Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (same ? 0 : near ? 0.5 : 1)); if(cur[j] < lo) lo = cur[j] } if(lo > max) return 99; prev = cur }
+  return prev[b.length];
+}
+const fuzzCache = new Map();
+function fuzzy(k, idx, id){ // closest real names to a misread one
+  if(k.length < 6) return []; const ck = id + k; if(fuzzCache.has(ck)) return fuzzCache.get(ck);
+  const max = k.length < 9 ? 1 : k.length < 14 ? 2 : 3, out = [];
+  for(let l = k.length - Math.floor(max); l <= k.length + max; l++) for(const c of idx.get(l) || []){ const e = edits(k, c, max); if(e <= max) out.push([c, e]) }
+  out.sort((a, b) => a[1] - b[1]); if(fuzzCache.size > 4000) fuzzCache.clear(); fuzzCache.set(ck, out); return out;
+}
+
+/* ---------- postcodes: every way a reader garbles them, kept only if the postcode really exists ---------- */
+const toD = c => ({O:'0', Q:'0', D:'0', I:'1', L:'1', '|':'1', T:'1', J:'1', Z:'2', S:'5', G:'6', B:'8', A:'4'})[c] || c, toL = c => ({'0':'O', '1':'I', '5':'S', '8':'B', '6':'G', '2':'Z', '4':'A', '|':'I'})[c] || c;
+const OUT = /^(EC[1-4][A-Z]?|WC[12][A-Z]?|[NEW]\d{1,2}[A-Z]?|NW\d{1,2}|SW\d{1,2}[A-Z]?|SE\d{1,2}[A-Z]?|[A-Z]{1,2}\d[A-Z\d]?)$/;
+function pcFix(out, inn){ // [postcode, how many letters had to be corrected]
+  out = out.toUpperCase(); inn = inn.toUpperCase(); if(inn.length !== 3 || out.length < 2 || out.length > 4) return null;
+  const tries = new Map(), add = (o, i) => { const p = o + ' ' + i, n = [...(out + inn)].reduce((s, c, j) => s + (c !== (o + i)[j] ? 1 : 0), 0); if(OUT.test(o) && /^\d[ABD-HJLNP-UW-Z]{2}$/.test(i) && !(tries.get(p) <= n)) tries.set(p, n) };
+  const i2 = toD(inn[0]) + toL(inn[1]) + toL(inn[2]);
+  for(const n of [1, 2]){ if(out.length <= n) continue; const a = [...out.slice(0, n)].map(toL).join(''), r = out.slice(n), all = [...r].map(toD).join(''); add(a + all, i2); if(r.length > 1) add(a + all.slice(0, -1) + toL(r[r.length-1]), i2); add(a + r, i2); if(/Q/.test(r)) add(a + r.replace(/Q/g, '9'), i2) }
+  const L = [...tries]; if(!L.length) return null; const real = L.filter(([p]) => D && D.pcc[p]);
+  const best = (real.length ? real : L).sort((x, y) => x[1] - y[1])[0]; return {pc:best[0], fixes:best[1], real:!!real.length};
+}
+
+/* ---------- reading ---------- */
+const SKIP = new Set(['london', 'england', 'uk', 'gb', 'emea', 'united', 'kingdom', 'greater', 'greaterlondon']);
+const FLAT = /^(flat|flt|fiat|apt|apartment|unit|studio|room|suite)$/i;
+/* a house number, allowing for misread digits: "l2" = 12, "3O" = 30 */
+function asNum(t, strict){
+  let m = t.match(/^(\d{1,4})([a-z]?)$/i); if(m) return {num:String(+m[1]) + m[2].toUpperCase(), fix:0};
+  m = t.match(/^(\d{1,4})[-–](\d{1,4})$/); if(m) return {num:t.replace('–', '-'), fix:0};
+  if(strict || t.length > 4 || !/\d/.test(t)) return null;
+  const f = [...t.toUpperCase()].map(toD).join(''); m = f.match(/^(\d{1,4})$/); return m ? {num:String(+m[1]), fix:1} : null;
+}
+A.parse = function(text){ const L = A.parseAll(text); return L[0] || null };
+/* every address that could be in this text, best first: {num, flat, street, block, pc, score, line} */
+A.parseAll = function(text){
+  if(!D) return [];
+  const lines = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.replace(/[|•·®©™_*~]+/g, ' ').trim()).filter(Boolean), toks = [];
+  lines.forEach((l, li) => { for(const m of l.matchAll(/[A-Za-z0-9][A-Za-z0-9'.]*(?:[-–][A-Za-z0-9']+)*|[,;:]/g)){ const raw = m[0]; if(/^[,;:]$/.test(raw)){ if(toks.length) toks[toks.length-1].cut = true } else toks.push({raw:raw.replace(/\.+$/, ''), li, cut:false}) } });
+  const n = toks.length, pcs = [], out = [];
+  // postcodes, joined, split by a space, or wrapped onto the next line
+  for(let i = 0; i < n; i++){ const a = toks[i].raw.replace(/[^A-Za-z0-9|]/g, '');
+    if(a.length >= 5 && a.length <= 7 && /\d/.test(a)){ const r = pcFix(a.slice(0, -3), a.slice(-3)); if(r && r.fixes <= 1) pcs.push({...r, i, j:i}) }
+    if(i + 1 < n && a.length >= 2 && a.length <= 4 && toks[i+1].li - toks[i].li <= 2){ const b = toks[i+1].raw.replace(/[^A-Za-z0-9|]/g, ''); if(b.length === 3 && /[\dOQILSBZGT]/i.test(b[0]) && /^[A-Za-z]/.test(a) ){ const r = pcFix(a, b), dig = /\d/.test(a) || /\d/.test(b); if(r && (dig || (r.real && a + b === (a + b).toUpperCase())) && r.fixes <= (r.real ? 3 : 1)) pcs.push({...r, i, j:i+1}) } } }
+  const used = new Set(pcs.flatMap(p => [p.i, p.j]));
+  const runs = []; // every run of 1 to 6 words, as a possible street or block
+  for(let i = 0; i < n; i++){ let k = ''; for(let j = i; j < Math.min(n, i + 6); j++){ if(used.has(j) || toks[j].li - toks[i].li > 1) break; const w = words(toks[j].raw); if(!w.length || (j > i && SKIP.has(w[0]))) break; k = key(toks.slice(i, j + 1).map(t => t.raw).join(' ')); if(k.length >= 4) runs.push({i, j, k}); if(toks[j].cut) break } }
+  const hits = [], bh = [];
+  for(const r of runs){
+    if(/^\d/.test(r.k) && !/^\d+(st|nd|rd|th)/.test(r.k)) continue;
+    if(D.street.has(r.k)) hits.push({...r, s:D.street.get(r.k), e:0}); else if(r.k.length >= 7 && /[a-z]{5}/.test(r.k)) for(const [c, e] of fuzzy(r.k, D.byLen, 's').slice(0, 6)) hits.push({...r, s:D.street.get(c), e});
+    if(D.bkey.has(r.k)) bh.push({...r, b:D.bkey.get(r.k), e:0}); else if(r.k.length >= 9 && BLOCKY.test(r.k)) for(const [c, e] of fuzzy(r.k, D.bLen, 'b').slice(0, 4)) bh.push({...r, b:D.bkey.get(c), e});
+  }
+  const pcFor = h => { let best = null; for(const p of pcs){ const gap = p.i - h.j, dl = toks[p.i].li - toks[h.j].li; if(gap < 1 || gap > 14 || dl > 3) continue; if(!best || gap < best.gap) best = {...p, gap} } return best };
+  const flatNear = (i, j) => { // "Flat 3" before or after the street, or a bare "3/24"
+    for(let q = Math.max(0, i - 6); q < Math.min(n - 1, j + 6); q++) if(FLAT.test(toks[q].raw) && Math.abs(toks[q].li - toks[i].li) <= 2 && !(q > i && pcs.some(p => p.i < q && p.i > j))){ const t = toks[q+1].raw; if(/^[A-Za-z]$/.test(t)) return {f:t.toUpperCase(), q:q+1}; if(q + 1 === i - 1 && !toks[q+1].cut && toks[q+1].li === toks[i].li && !/^(flat|flt|fiat)/i.test(toks[q].raw)) {} const v = asNum(t); if(v) return {f:v.num, q:q+1} } return null };
+  const near = (s, c, r) => s.rows.some(x => M(x, c) < r) || D.lines(s.name).some(l => l.some(q => M({lon:q[0], lat:q[1]}, c) < r));
+  for(const h of hits){
+    const fl = flatNear(h.i, h.j); let num = null, at = h.i - 1;
+    if(at >= 0 && toks[h.i].li - toks[at].li <= 1 && !(fl && fl.q === at)){ num = asNum(toks[at].raw) ; if(!num && at > 0 && /^[A-Za-z]$/.test(toks[at].raw)){ const v = asNum(toks[at-1].raw, true); if(v && !/[A-Z]$/.test(v.num)){ num = {num:v.num + toks[at].raw.toUpperCase(), fix:0} } } }
+    let pc = pcFor(h);
+    if(pc && num && !(pc.real && near(h.s, A.centre(pc.pc), 700))){ // the postcode doesn't go with this street: was one character misread?
+      const alt = h.s.rows.filter(r => r.pc && A.covers(r.num, num.num)).map(r => [r.pc, edits(r.pc.replace(' ', '').toLowerCase(), pc.pc.replace(' ', '').toLowerCase(), 2)]).sort((x, y) => x[1] - y[1])[0]; if(alt && alt[1] <= 1) pc = {...pc, pc:alt[0], real:true, fixes:pc.fixes + 1} }
+    const c = pc && A.centre(pc.pc), tail = STREETY.test(h.s.k); let score = 0;
+    if(num) score += 4 - num.fix; if(tail) score += 1; score -= h.e * 1.2;
+    if(pc){ score += pc.real ? 3 : 1; score -= pc.fixes * 0.3 + Math.max(0, pc.gap - 4) * 0.15; if(c){ if(near(h.s, c, 260)) score += 4; else if(h.s.rows.length || D.lines(h.s.name).length) score -= near(h.s, c, 700) ? 1 : 5 } }
+    if(num && h.s.rows.some(r => A.covers(r.num, num.num))) score += 1.5;
+    if(!num && !pc) score -= 4; score += Math.min(1.5, h.k.length * 0.06);
+    out.push({num:num ? num.num : '', flat:fl ? fl.f : '', street:h.s.name, block:'', pc:pc ? pc.pc : '', score, line:toks[h.i].li, i:h.i, j:h.j, e:h.e});
+  }
+  for(const h of bh){
+    const pc = pcFor(h), c = pc && A.centre(pc.pc), b = c ? h.b.slice().sort((x, y) => M(x, c) - M(y, c))[0] : h.b[0]; if(c && M(b, c) > 450) continue; if(!pc && h.b.length > 1) continue;
+    if(!BLOCKY.test(h.k) && h.k.length < 9) continue;
+    const fl = flatNear(h.i, h.j), p = h.i > 0 && !fl ? asNum(toks[h.i-1].raw, true) : null; // "12 Kestrel House" = flat 12
+    let score = 3.5 - h.e * 1.2 + (pc ? (pc.real ? 4 : 1) : 0) + (fl || p ? 2 : 0) + (BLOCKY.test(h.k) ? 1.5 : -2) + Math.min(1.5, h.k.length * 0.06);
+    const st = out.filter(o => o.num && o.j !== h.j && Math.abs(o.i - h.j) <= 6 && o.pc === (pc ? pc.pc : '')).sort((x, y) => y.score - x.score)[0]; if(st) score = Math.max(score, st.score + 0.5);
+    out.push({num:st ? st.num : '', flat:fl ? fl.f : p ? p.num : '', street:st ? st.street : '', block:b.name, pc:pc ? pc.pc : b.pc, score, line:toks[h.i].li, i:h.i, j:h.j, e:h.e, at:b});
+  }
+  // a number and street that isn't on our map at all (new streets, outside the zone), next to a postcode
+  for(const p of pcs){ if(out.some(o => o.pc === p.pc && o.score > 6)) continue; let best = null;
+    for(let i = Math.max(0, p.i - 12); i < p.i; i++){ const v = asNum(toks[i].raw, true); if(!v || (i > 0 && FLAT.test(toks[i-1].raw))) continue; const w = []; for(let j = i + 1; j < p.i && w.length < 5; j++){ if(SKIP.has(toks[j].raw.toLowerCase()) || !/^[A-Za-z]/.test(toks[j].raw)) break; w.push(toks[j].raw); if(toks[j].cut) break } if(w.length && STREETY.test(key(w.join(' ')))){ best = {num:v.num, street:w.join(' '), i, j:i + w.length}; } }
+    if(best){ const fl = flatNear(best.i, best.j); out.push({num:best.num, flat:fl ? fl.f : '', street:best.street, block:'', pc:p.pc, score:5 + (p.real ? 1 : 0), line:toks[best.i].li, i:best.i, j:best.j, e:0, unknown:true}) }
+    else out.push({num:'', flat:'', street:'', block:'', pc:p.pc, score:1.5 + (p.real ? 1 : 0) - p.fixes * 0.4, line:toks[p.i].li, i:p.i, j:p.j, e:0}) }
+  out.sort((a, b) => b.score - a.score);
+  // one per place on the page: overlapping guesses and weaker readings of the same postcode drop out
+  const keep = []; for(const o of out) if(o.score > 1 && !keep.some(k => (o.i <= k.j && k.i <= o.j) || (o.pc && o.pc === k.pc && Math.abs(o.line - k.line) <= 2))) keep.push(o);
+  return keep;
+};
+A.text = a => [a.flat && 'Flat ' + a.flat, a.block, a.num && a.street ? a.num + ' ' + a.street : a.block ? '' : a.street, a.pc].filter(Boolean).join(', ');
+
+/* does "12", "12-16", "12;14" or "1-9" (a mapped label) cover this number? Ranges with both ends odd or both even are one side of the street */
+A.covers = function(label, num){
+  const n = parseInt(num, 10), want = String(num).toLowerCase().replace(/\s/g, '');
+  return String(label).toLowerCase().split(/[;,]/).some(part => { const p = part.replace(/\s/g, ''); if(p === want) return true;
+    const m = p.match(/^(\d+)[a-z]?[-–](\d+)[a-z]?$/); return !!m && n >= +m[1] && n <= +m[2] && !(m[1] % 2 === m[2] % 2 && n % 2 !== m[1] % 2) });
+};
+const bare = x => { const m = String(x).match(/^(\d+)/); return m ? +m[1] : 0 }, single = x => /^\d+[a-z]?$/i.test(String(x).trim());
+
+/* ---------- where it is: {lat, lon, how:'exact'|'building'|'block'|'between'|'street'|'postcode', off: likely error in metres} ---------- */
+A.locate = function(a, here){
+  if(!D) return null; const c = a.pc ? A.centre(a.pc) : null;
+  if(a.block){ const L = (D.bkey.get(key(a.block)) || []).filter(b => !c || b.pc === a.pc || M(b, c) < 450); if(L.length && (c || L.every(b => M(b, L[0]) < 300))){ const b = L.sort((x, y) => (y.pc === a.pc) - (x.pc === a.pc) || (c ? M(x, c) - M(y, c) : 0))[0]; return {lat:b.lat, lon:b.lon, how:'block', off:15, pc:a.pc || b.pc} } }
+  const s = a.street && D.street.get(key(a.street));
+  if(s && a.num){
+    let rows = s.rows.map(r => ({...r, d:c ? M(r, c) : 0})).filter(r => !c || r.pc === a.pc || r.d < (r.pc ? 260 : 500));
+    if(!c && rows.length && rows.some(r => M(r, rows[0]) > 1500)){ if(!here) return {ambiguous:true}; // same street name in two boroughs and no postcode
+      const q = rows.filter(r => A.covers(r.num, a.num)); if(q.length > 1 && q.some(r => M(r, q[0]) > 1500)) return {ambiguous:true}; if(q.length) rows = rows.filter(r => M(r, q[0]) < 1500); else return {ambiguous:true} }
+    const rank = (x, y) => (y.pc === a.pc) - (x.pc === a.pc) || x.d - y.d, n = bare(a.num);
+    const ex = rows.filter(r => r.num.toLowerCase() === a.num.toLowerCase()).sort(rank)[0]; if(ex) return {lat:ex.lat, lon:ex.lon, how:'exact', off:6, pc:a.pc || ex.pc};
+    const same = rows.filter(r => single(r.num) && bare(r.num) === n).sort(rank)[0]; if(same) return {lat:same.lat, lon:same.lon, how:'exact', off:8, pc:a.pc || same.pc};
+    const between = () => { // neighbours either side, on the same side of the street
+      const side = rows.filter(r => single(r.num) && bare(r.num) % 2 === n % 2).map(r => ({...r, h:bare(r.num)})).sort((x, y) => x.h - y.h); let best = null;
+      for(const lo of side) if(lo.h < n) for(const hi of side) if(hi.h > n && hi.h - lo.h <= 24 && M(lo, hi) < 40 + (hi.h - lo.h) * 9 && (!best || hi.h - lo.h < best.w)) best = {lo, hi, w:hi.h - lo.h};
+      if(best){ const t = (n - best.lo.h) / best.w; return {lat:best.lo.lat + (best.hi.lat - best.lo.lat) * t, lon:best.lo.lon + (best.hi.lon - best.lo.lon) * t, how:'between', off:Math.max(8, Math.round(M(best.lo, best.hi) / 5)), est:`between ${best.lo.num} and ${best.hi.num}`, pc:a.pc || best.lo.pc} } return null };
+    const b = between(); if(b && b.off <= 15) return b;
+    const rg = rows.filter(r => A.covers(r.num, a.num)).sort(rank)[0]; if(rg) return {lat:rg.lat, lon:rg.lon, how:'building', off:15, pc:a.pc || rg.pc};
+    if(b) return b;
+    const e = onStreet(s, n, c, rows); if(e) return {...e, pc:a.pc};
+  }
+  if(s && !a.num && c){ const e = onStreet(s, 0, c, []); if(e) return {...e, pc:a.pc} }
+  return c ? {lat:c.lat, lon:c.lon, how:'postcode', off:60, pc:a.pc} : null;
+};
+/* number not mapped: the part of that street nearest the postcode's centre (a postcode is about 15 doors), nudged along by any numbers we do know */
+function onStreet(s, n, c, rows){
+  const L = D.lines(s.name); if(!L.length) return null; const ref = c || rows[0]; if(!ref) return null;
+  const k = Math.cos(ref.lat * Math.PI / 180) * 111320, K = 110540; let best = null, bd = 400;
+  const drop = (p, cb) => { for(const l of L) for(let i = 0; i < l.length - 1; i++){ const ax = (l[i][0] - p.lon) * k, ay = (l[i][1] - p.lat) * K, dx = (l[i+1][0] - l[i][0]) * k, dy = (l[i+1][1] - l[i][1]) * K, q = dx*dx + dy*dy; if(!q) continue; const t = Math.max(0, Math.min(1, -(ax*dx + ay*dy) / q)), d = Math.hypot(ax + t*dx, ay + t*dy); cb(d, {lon:p.lon + (ax + t*dx) / k, lat:p.lat + (ay + t*dy) / K}, dx, dy) } };
+  drop(ref, (d, p, dx, dy) => { if(d < bd){ bd = d; best = {...p, dx, dy} } }); if(!best) return null;
+  // which side of the road: the side that the known odd or even numbers are on
+  let side = 0; if(n) for(const r of rows){ if(!single(r.num) || M(r, best) > 400) continue; let sd = 0, dm = 60; drop(r, (d, p, dx, dy) => { if(d < dm && d > 3){ dm = d; sd = Math.sign(((r.lon - p.lon) * k) * best.dy - ((r.lat - p.lat) * K) * best.dx) } }); side += bare(r.num) % 2 === n % 2 ? sd : -sd }
+  const len = Math.hypot(best.dx, best.dy) || 1, off = side ? 11 * Math.sign(side) : 0;
+  return {lat:best.lat - best.dx / len * off / K, lon:best.lon + best.dy / len * off / k, how:'street', off:Math.round(70 + bd / 3), est:'nearest part of the street'};
+}
+
+if(typeof module !== 'undefined' && module.exports) module.exports = A; else root.ArtemisAddress = A;
+})(typeof window !== 'undefined' ? window : globalThis);

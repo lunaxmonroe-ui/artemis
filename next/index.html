@@ -270,6 +270,13 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 #ofRes .of2{display:flex;gap:16px}#ofRes .of2 span{flex:1}#ofRes .of2 b{font-size:28px;font-weight:700;color:#000;line-height:1.2;white-space:nowrap}
 #ofRes p~.of2{margin-top:10px}#ofRes p~.of2 b{font-size:20px}#ofRes .of2+small{margin-top:8px}
 #ofRes.yes{background:#dff3e4}#ofRes.no{background:#fbe3e1}#ofRes.yes small,#ofRes.no small{color:#333}
+/* the door picture */
+#cLook{position:relative;display:block;width:100%;margin-top:10px;border-radius:12px;background:#f0f0f0;min-height:50px;overflow:hidden;padding:0}
+#cLook.hide{display:none}#cLook iframe{display:none;border:0;width:100%;height:calc(100% + 40px);pointer-events:none;position:absolute;left:0;top:-20px}
+#cLook span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;font-size:16px;font-weight:600;color:#000}#cLook svg{width:22px;height:22px}
+#cLook.live{height:150px}#cLook.live iframe{display:block}#cLook.live span{position:absolute;left:10px;bottom:10px;min-height:38px;padding:0 14px;border-radius:19px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);font-size:15px}
+#cHow{margin-top:6px;font-size:15px;color:#5e5e5e}
+#job .jr{display:flex;align-items:center;gap:10px}#job .jr .jm{flex:1;min-width:0}#job .jl{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:22px;background:#f0f0f0;font-weight:600;font-size:15px}#job .jl svg{width:20px;height:20px}
 </style>
 </head>
 <body>
@@ -330,7 +337,9 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
  <div id="cZone" class="hide" style="margin-top:10px;font-size:15px;font-weight:700;color:#b3261e">⚠ Outside your zone</div>
   <div id="cPick" class="hide" style="margin-top:10px;font-size:15px"></div>
   <div id="cHist" class="hide" style="margin-top:10px;font-size:15px;font-weight:600;color:#E8137F"></div>
+  <div id="cHow" class="hide"></div>
   <div id="cDoor" class="hide"></div>
+  <button id="cLook" class="hide" aria-label="See the door in Street View"><iframe id="cLookF" title="Street View of the door" tabindex="-1" loading="eager"></iframe><span></span></button>
   <div id="cNums" class="hide"></div>
   <div id="autoBar" class="hide" style="margin-top:12px;background:#fde7f2;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
     <b id="autoTxt" style="flex:1;color:#E8137F;min-width:150px"></b>
@@ -450,11 +459,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="../router.js?v=202612141230"></script>
+<script src="router.js?v=202612190500"></script>
+<script src="address.js?v=202612190500"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612190400';
+const VERSION = '202612190500';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1103,7 +1113,7 @@ async function interpAddr(num, street, near){
   const n = parseInt(num, 10), st = String(street).replace(/[^A-Za-z' -]/g, '').trim(); if(!n || st.length < 3) return null;
   const c = near || {lat:map.getCenter().lat, lon:map.getCenter().lng};
   const bb = [c.lat - 0.03, c.lon - 0.05, c.lat + 0.03, c.lon + 0.05].map(v => v.toFixed(4)).join(',');
-  const d = await packStreet(st).catch(() => null) || await overpass(`[out:json][timeout:12];nwr["addr:housenumber"]["addr:street"~"^${st}$",i](${bb});out center tags 300;`, 10000, 'address lookup');
+  const d = await overpass(`[out:json][timeout:12];nwr["addr:housenumber"]["addr:street"~"^${st}$",i](${bb});out center tags 300;`, 10000, 'address lookup');
   const hs = (d.elements || []).map(el => ({h:parseInt(el.tags['addr:housenumber'], 10), lat:el.lat ?? el.center?.lat, lon:el.lon ?? el.center?.lon, pc:el.tags['addr:postcode'] || '', street:el.tags['addr:street']}))
     .filter((x, i) => x.h && x.lat != null && x.h % 2 === n % 2 && !/[-–]/.test((d.elements[i].tags || {})['addr:housenumber']));
   if(!hs.length) return null;
@@ -1153,55 +1163,62 @@ function pcCentre(pc){
   if(!pcCache.has(pc)) pcCache.set(pc, getJSON('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc.replace(/\s/g, ''))).then(d => d && d.result ? {lat:d.result.latitude, lon:d.result.longitude} : null).catch(() => { pcCache.delete(pc); return null }));
   return pcCache.get(pc);
 }
-/* ---------- your own address book: every mapped house number, named block and flats entrance in the zone
-   (pack/addr.json, built weekly by GitHub), so finding the right building doesn't wait on busy public servers ---------- */
-let ADDR = null, addrP = null;
+/* ---------- your own address book (address.js + pack/addr.json): real streets, numbers, blocks and postcodes, on the phone ---------- */
+const AD = window.ArtemisAddress || null; let addrP = null;
 function addrPack(){
-  if(ADDR) return Promise.resolve(ADDR); if(addrP) return addrP;
+  if(!AD) return Promise.reject(new Error('address.js missing')); if(AD.ready()) return Promise.resolve(AD); if(addrP) return addrP;
   addrP = (async () => {
-    const k = 'pack:addr:' + Math.floor(Date.now() / 6048e5); let d = await OVC.get(k).catch(() => null);
-    if(!d){ const r = await fetch('../pack/addr.json?w=' + Math.floor(Date.now() / 6048e5)); if(!r.ok) throw new Error('addr ' + r.status); d = await r.json(); OVC.put(k, d) }
-    const by = new Map(), pc = new Map();
-    for(const [street, rows] of Object.entries(d.streets)){ const key = streetNorm(street); if(!by.has(key)) by.set(key, []);
-      for(const [num, lat, lon, p] of rows){ const x = {num, lat, lon, pc: p < 0 ? '' : d.pcs[p], street}; by.get(key).push(x); if(x.pc){ if(!pc.has(x.pc)) pc.set(x.pc, []); pc.get(x.pc).push(x) } } }
-    return ADDR = {by, pc, blocks:d.blocks.map(([name, lat, lon, p]) => ({name, k:nameKey(name), lat, lon, pc: p < 0 ? '' : d.pcs[p]})), flats:d.flats.map(([f, lat, lon]) => ({f, lat, lon}))};
+    const wk = Math.floor(Date.now() / 6048e5), k = 'pack:addr3:' + wk; let d = await OVC.get(k).catch(() => null);
+    if(!d){ const r = await fetch('../pack/addr.json?w=3.' + wk); if(!r.ok) throw new Error('addr ' + r.status); d = await r.json(); OVC.put(k, d) }
+    await loadGraph(); const has = AR && AR.ready(); AD.load(d, has ? AR.names() : [], has ? AR.lines : null); return AD;
   })();
-  addrP.catch(() => { setTimeout(() => { addrP = null }, 30000) }); return addrP;
+  addrP.catch(() => { setTimeout(() => { addrP = null }, 15000) }); return addrP;
 }
-/* does "12", "12-16", "12;14" or "1-9" (a mapped label) cover this number? */
-function numIn(label, num, house){ // house: 22-36 on a street means the even side only, so 31 is not in it
-  const n = parseInt(num, 10), want = String(num).toLowerCase().replace(/\s/g, '');
-  return String(label).toLowerCase().split(/[;,]/).some(part => { const p = part.replace(/\s/g, ''); if(p === want) return true;
-    const m = p.match(/^(\d+)[a-z]?[-–](\d+)[a-z]?$/); return !!m && n >= +m[1] && n <= +m[2] && !(house && m[1] % 2 === m[2] % 2 && n % 2 !== m[1] % 2) });
+/* ---------- Ordnance Survey's official address list (OS Places): every flat and house in the country, once you've added a key ---------- */
+const osKey = () => S.get('osk', '');
+async function osPlaces(a){
+  const k = osKey(); if(!k) return null; const q = AD.text(a);
+  const r = await fetch(`https://api.os.uk/search/places/v1/find?query=${encodeURIComponent(q)}&dataset=DPA,LPI&maxresults=10&output_srs=WGS84&key=${encodeURIComponent(k)}`);
+  if(r.status === 401 || r.status === 403){ toast('Your Ordnance Survey key needs checking (menu › Exact addresses)', 4000); return null } if(!r.ok) return null;
+  const L = ((await r.json()).results || []).map(x => x.DPA || x.LPI).filter(x => x && x.LAT && x.LNG).map(x => ({lat:+x.LAT, lon:+x.LNG, pc:x.POSTCODE || x.POSTCODE_LOCATOR || '', adr:String(x.ADDRESS || '').toUpperCase(), m:+x.MATCH || 0}));
+  const n = a.num.toUpperCase(), bk = AD.key(a.block), fl = a.flat;
+  const ok = L.filter(x => (!a.pc || x.pc === a.pc) && (!n || new RegExp('\\b' + n + '\\b').test(x.adr)) && (!bk || AD.key(x.adr).includes(bk)));
+  return (fl && ok.find(x => new RegExp('\\b(FLAT|APARTMENT|UNIT|STUDIO|ROOM)\\s+' + fl + '\\b').test(x.adr))) || ok[0] || null;
 }
-/* the house itself: same street, same number, and the postcode has to agree */
-async function packAddr(num, street, pc, centre){
-  const A = await within(addrPack(), 6000); if(!A || !num) return [];
-  let rows = A.by.get(streetNorm(street)) || [];
-  const exact = rows.filter(r => numIn(r.num, num, true)), base = exact.length ? exact : rows.filter(r => baseNum(r.num) === baseNum(num)); // 31c with only 31 mapped
-  // a range like 1-15 on one side of a street only covers that side's numbers unless the exact number isn't mapped by itself
-  const own = base.filter(r => baseNum(r.num) === baseNum(num) && !/[-–]/.test(r.num)), L = own.length ? own : base;
-  return L.map(r => ({...r, num, title:`${num} ${r.street}`})).filter(r => !pc || r.pc === pc || (centre ? dist(r, centre) < (r.pc ? 250 : 600) : !r.pc))
-    .sort((a, b) => (b.pc === pc) - (a.pc === pc) || (centre ? dist(a, centre) - dist(b, centre) : 0));
+function osSetup(){
+  modal(`<h3>Exact addresses</h3><p class="sub">Ordnance Survey holds the official position of every flat and house in the country. With a key, Artemis checks it whenever its own map isn't certain.</p>
+    <ol style="padding-left:20px;margin:0"><li>Sign up at <a href="https://osdatahub.os.uk/" target="_blank" rel="noopener">osdatahub.os.uk</a> and choose the Premium plan. Check the free monthly allowance and what happens if you go over it before adding a card.</li><li>API Dashboard › OS Places API › Add to API project.</li><li>Copy the Project API Key and paste it here.</li></ol>
+    <label for="osTok">Project API key</label><input id="osTok" autocomplete="off" autocapitalize="off">
+    <div class="row"><button class="btn p" id="osOk">Save and test</button>${osKey() ? '<button class="btn" id="osDel">Remove</button>' : ''}<button class="btn" id="osC">Close</button></div><p class="sub" style="font-size:13px">Postcodes: contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Map and addresses © OpenStreetMap contributors.</p>`);
+  $('osTok').value = osKey(); $('osC').onclick = closeModal; if($('osDel')) $('osDel').onclick = () => { S.set('osk', ''); closeModal(); toast('Key removed') };
+  $('osOk').onclick = async () => { const k = $('osTok').value.trim(); if(k.length < 16) return toast('That looks too short for a key'); S.set('osk', k);
+    try{ const r = await fetch(`https://api.os.uk/search/places/v1/postcode?postcode=N79LY&maxresults=1&key=${encodeURIComponent(k)}`); if(r.ok){ closeModal(); toast('Working. Addresses are now checked against Ordnance Survey', 4000) } else { S.set('osk', ''); toast(r.status === 401 || r.status === 403 ? "That key isn't allowed to use OS Places yet. Check step 2" : 'Ordnance Survey said no (' + r.status + '). Try again', 5000) } }catch(e){ toast("Couldn't reach Ordnance Survey. The key is saved, try a search", 4000) } };
 }
-async function packBlock(name, pc, centre){
-  const A = await within(addrPack(), 6000), k = nameKey(name); if(!A || k.length < 6) return null;
-  const c = centre || (pc && A.pc.get(pc)?.[0]) || null;
-  const L = A.blocks.filter(b => b.k === k && (pc ? b.pc === pc || (c && dist(b, c) < 400) : true)); if(!L.length) return null;
-  if(!pc && L.some(b => dist(b, L[0]) > 300)) return null; // the same block name in two places: don't guess
-  return L.sort((a, b) => (b.pc === pc) - (a.pc === pc) || (c ? dist(a, c) - dist(b, c) : 0))[0];
+/* online check for a house the pack doesn't have: only an exact number on the right street, in the right postcode, counts */
+async function onlineExact(a){
+  const c = a.pc ? AD.centre(a.pc) : null, want = {num:a.num, street:a.street, pc:a.pc}, here = me || {lat:map.getCenter().lat, lon:map.getCenter().lng};
+  const good = L => { const q = L.filter(x => String(x.num || '').toLowerCase() === a.num.toLowerCase() && streetOk(x.street, a.street) && addrOk(x, want, c)); if(!a.pc && q.some(x => dist(x, q[0]) > 1500)) return null; return q.sort((x, y) => dist(x, c || here) - dist(y, c || here))[0] };
+  const jobs = [photon(`${a.num} ${a.street} ${a.pc}`).then(fs => good(fs.map(f => { const p = f.properties; return {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:p.postcode || '', num:p.housenumber || '', street:p.street || ''} })))];
+  if(mbxKey()) jobs.unshift(mapbox(`${a.num} ${a.street} ${a.pc}`, 5).then(good));
+  const out = await Promise.all(jobs.map(j => within(j, 3500))); return out.find(Boolean) || null;
 }
-/* the same records in the shape the live address servers use */
-async function packStreet(st){ const A = await within(addrPack(), 6000), rows = A && A.by.get(streetNorm(st)); return rows && rows.length ? {elements:rows.map(r => ({lat:r.lat, lon:r.lon, tags:{'addr:housenumber':r.num, 'addr:street':r.street, 'addr:postcode':r.pc}}))} : null }
-/* number not mapped but its neighbours are (31 sits between 25 and 33): work it out on the phone */
-async function packBetween(num, street, pc, centre){
-  const A = await within(addrPack(), 6000), rows = A && A.by.get(streetNorm(street)); if(!rows || (!centre && rows.some(r => dist(r, rows[0]) > 1500))) return null;
-  const e = await interpAddr(num, street, centre || rows[0]); return e && (!centre || dist(e, centre) < 600) ? e : null;
+/* one address -> one place to ride to, and how sure we are of it */
+async function resolvePlace(a){
+  const here = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}; let q = AD.locate(a, here);
+  const sure = q && !q.ambiguous && (q.how === 'exact' || (q.how === 'between' && q.off <= 15) || (q.how === 'block' && !osKey()));
+  if(!sure && (a.num || a.block || a.flat)){
+    const o = osKey() ? await within(osPlaces(a), 3500) : null; if(o) q = {lat:o.lat, lon:o.lon, how:'exact', off:3, pc:a.pc || o.pc, os:true};
+    else if(a.num && a.street && !(q && q.ambiguous)){ const e = await onlineExact(a).catch(() => null); if(e) q = {lat:e.lat, lon:e.lon, how:'exact', off:8, pc:a.pc || e.pc} } }
+  if(!q) return null; if(q.ambiguous) return {ambiguous:true};
+  const rough = q.how === 'postcode', title = a.block ? a.block : a.num && a.street ? a.num + ' ' + a.street : a.street || a.pc;
+  const p = {title, sub:[a.flat && 'Flat ' + a.flat, a.block && a.num && a.num + ' ' + a.street, a.pc || q.pc].filter(x => x && x !== title).join(' · '), lat:q.lat, lon:q.lon, pc:a.pc || q.pc || '', num:a.num, street:a.street, flat:a.flat, how:q.how, off:q.off};
+  if(a.block) p.block = true; if(rough) p.rough = true; if(q.est) p.est = q.est; if(!rough && q.off > 20) p.near = true; return p;
 }
+const SURE = p => p.rough ? 'Postcode area only' : p.near ? `House not on the map yet: pin is within about ${Math.ceil(p.off / 10) * 10} m` : p.how === 'between' ? 'Pinned between its neighbours' : '';
 /* only a postcode pasted: offer the mapped house numbers in it */
 async function pickNumber(p){
-  const box = $('cNums'); box.classList.add('hide'); if(!p.rough || !p.pc) return;
-  const A = await within(addrPack(), 6000); if(dest !== p) return; const L = (A && A.pc.get(p.pc) || []).slice().sort((a, b) => a.street.localeCompare(b.street) || parseInt(a.num) - parseInt(b.num));
+  const box = $('cNums'); box.classList.add('hide'); if(!p.rough || !p.pc || p.num) return;
+  const A = await within(addrPack(), 6000); if(dest !== p || !A) return; const L = A.inPostcode(p.pc).slice().sort((a, b) => a.street.localeCompare(b.street) || parseInt(a.num) - parseInt(b.num));
   box.innerHTML = `<p><b>Postcode only.</b> ${L.length ? 'Tap the house number to get the right door:' : 'Add the house number to get the right door.'}</p><div class="chips">${L.map((a, i) => `<button class="chip" data-n="${i}">${esc(a.num)} ${esc(a.street)}</button>`).join('')}</div>`;
   box.classList.remove('hide');
   box.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const a = L[+b.dataset.n]; showPlace({title:`${a.num} ${a.street}`, sub:a.pc, lat:a.lat, lon:a.lon, pc:a.pc, num:a.num, street:a.street}, true);
@@ -1218,7 +1235,22 @@ function addrOk(c, want, centre){ // c = {lat, lon, pc, num, street}
   }
   return true;
 }
-async function smartSearch(raw){
+async function smartSearch(raw, given){
+  const text = String(raw || '').replace(/\s+/g, ' ').trim(); if(!text && !given) return;
+  $('sug').classList.add('hide');
+  const mine = !given && mySpot(text);
+  if(mine){ showPlace({title:mine.name, sub:'Your saved spot · ' + mine.cat, lat:mine.lat, lon:mine.lon, pc:mine.pc || postcodeOf(text) || '', num:mine.num || '', street:''}, true); return true }
+  toast('Finding address…', 1500);
+  const A = await within(addrPack(), 9000); if(!A) return oldSearch(raw);
+  const a = given || A.parse(raw); if(!a || !(a.num || a.block || a.pc)) return oldSearch(raw);
+  const p = await resolvePlace(a); if(!p) return oldSearch(raw);
+  if(p.ambiguous){ toast(`There's more than one ${a.street} in London. Add the postcode`, 5000); $('q').value = text; suggest(text); return false }
+  showPlace(p, true); if(p.rough || p.near){ try{ rlog('miss', {kind:p.rough ? 'postcode centre only' : 'nearest part of the street', area:areaOf(p.pc)}) }catch(e){} }
+  if(p.rough && a.num){ speak("I couldn't pin the house number. Showing the postcode area only.") }
+  return p.rough ? 'rough' : true;
+}
+/* names, half-typed text and anything outside the pack: ask the public servers */
+async function oldSearch(raw){
   const text = String(raw||'').replace(/\s+/g,' ').trim(); if(!text) return;
   $('sug').classList.add('hide');
   const mine = mySpot(text);
@@ -1242,17 +1274,6 @@ async function smartSearch(raw){
     }
     return ok.find(exactNum) || ok[0];
   };
-  // your own address book first: a named block, then the exact house
-  try{ const centre = await within(centreP, 2500);
-    const bl = blockM ? await packBlock(blockM[1], pc, centre) : null;
-    if(bl){ showPlace({title:bl.name, sub, lat:bl.lat, lon:bl.lon, pc:pc || bl.pc, num:'', street: streetM ? streetM[2].trim() : '', flat, block:true}, true); return true }
-    const A = streetM ? await packAddr(num, streetM[2].trim(), pc, centre) : [];
-    if(A.length && (pc || A.every(a => dist(a, A[0]) < 300))){ const a = A[0]; showPlace({title:`${num.toUpperCase()} ${a.street}`, sub, lat:a.lat, lon:a.lon, pc:pc || a.pc, num, street:a.street, flat}, true); return true }
-    if(num && streetM && !A.length && !mbxKey()){ const e = await packBetween(num, streetM[2].trim(), pc, centre);
-      if(e){ showPlace({title:`${num.toUpperCase()} ${e.street}`, sub:[sub, 'Estimated ' + e.est].filter(Boolean).join(' · '), lat:e.lat, lon:e.lon, pc:pc || e.pc, num, street:e.street, flat, est:e.est}, true); return true } }
-    if(pc && !num && !blockM && centre && !/[a-z]{3}/i.test(text.replace(/\b(london|uk|united kingdom)\b/gi, ''))){ // only a postcode: it covers a whole street, so ask which door
-      showPlace({title:pc, sub:'', lat:centre.lat, lon:centre.lon, pc, num:'', street:'', rough:true}, true); return 'rough' }
-  }catch(e){}
   const title = c => num && streetM ? `${num.toUpperCase()} ${c.street || streetM[2].trim()}` : c.title;
   if(mbxKey()){
     try{
@@ -1302,74 +1323,81 @@ $('pasteBtn').onclick = async () => {
   catch(e){ $('q').focus(); toast('Press and hold in the search box, then tap Paste') }
 };
 
-/* ---------- Scan a screenshot (reads the address with on-phone text recognition) ---------- */
-let ocrWorker = null;
-async function getOCR(){
-  if(ocrWorker) return ocrWorker;
-  if(!window.Tesseract){ await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc) }) }
-  ocrWorker = await Tesseract.createWorker('eng');
-  return ocrWorker;
+/* ---------- Scan a screenshot: read it on the phone, then check every line against real addresses ---------- */
+let ocrWorker = null, ocrP = null;
+function getOCR(){
+  if(ocrWorker) return Promise.resolve(ocrWorker); if(ocrP) return ocrP;
+  ocrP = (async () => {
+    if(!window.Tesseract){ await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc) }) }
+    const w = await Tesseract.createWorker('eng'); await w.setParameters({tessedit_pageseg_mode:'11'}); S.set('ocrUsed', 1); return ocrWorker = w; // 11 = text dotted about anywhere, like an app screen
+  })(); ocrP.catch(() => { ocrP = null }); return ocrP;
 }
-/* make screenshots easy to read: bigger, black text on white (Uber's dark mode has grey text on black) */
-async function prepImage(file, invert){
-  const bmp = await createImageBitmap(file);
-  const sc = Math.min(2.5, 2400 / bmp.width), w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const cx = cv.getContext('2d', {willReadFrequently:true}); cx.drawImage(bmp, 0, 0, w, h);
-  const im = cx.getImageData(0, 0, w, h), d = im.data, n = w * h, g = new Uint8Array(n), hist = new Uint32Array(256);
-  let sum = 0;
-  for(let i = 0; i < n; i++){ const v = (d[i*4] * 0.299 + d[i*4+1] * 0.587 + d[i*4+2] * 0.114) | 0; g[i] = v; sum += v; hist[v]++ }
-  const dark = invert ?? (sum / n < 115);
-  let lo = 0, hi = 255, acc = 0; for(; lo < 255; lo++){ acc += hist[lo]; if(acc > n * 0.02) break } acc = 0; for(; hi > 0; hi--){ acc += hist[hi]; if(acc > n * 0.02) break }
-  const span = Math.max(20, hi - lo);
-  for(let i = 0; i < n; i++){ let v = Math.max(0, Math.min(255, (g[i] - lo) * 255 / span)); if(dark) v = 255 - v; d[i*4] = d[i*4+1] = d[i*4+2] = v }
-  cx.putImageData(im, 0, 0); return {canvas: cv, dark};
+if(S.get('ocrUsed', 0)) setTimeout(() => getOCR().catch(() => {}), 6000); // ready before you need it
+/* black text on white everywhere: each patch of the picture works out its own background, so a dark card over a light map reads fine */
+async function prepImage(file, W = 1000){
+  const bmp = await createImageBitmap(file), sc = W / bmp.width, w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d', {willReadFrequently:true}); cx.imageSmoothingQuality = 'high'; cx.drawImage(bmp, 0, 0, w, h);
+  const im = cx.getImageData(0, 0, w, h), d = im.data, B = Math.round(w / 12), bw = Math.ceil(w / B), bh = Math.ceil(h / B), med = new Float32Array(bw * bh), grey = k => d[k] * .299 + d[k+1] * .587 + d[k+2] * .114;
+  for(let y = 0; y < bh; y++) for(let x = 0; x < bw; x++){ const hist = new Uint32Array(256); let n = 0, acc = 0, m = 0;
+    for(let j = y * B; j < Math.min(h, (y + 1) * B); j += 2) for(let i = x * B; i < Math.min(w, (x + 1) * B); i += 2){ hist[grey((j * w + i) * 4) | 0]++; n++ }
+    for(; m < 255; m++){ acc += hist[m]; if(acc > n / 2) break } med[y * bw + x] = m }
+  for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){ const k = (j * w + i) * 4; d[k] = d[k+1] = d[k+2] = 255 - Math.min(255, Math.abs(grey(k) - med[((j / B) | 0) * bw + ((i / B) | 0)]) * 1.9) }
+  cx.putImageData(im, 0, 0); return cv;
 }
-function fixPC(l){ // OCR often reads 5QU as SQU or 0 as O inside a postcode
-  return l.replace(/\b([A-Z]{1,2}[0-9OIlS][0-9A-Z]?)\s+([0-9OIlS])([A-Z0-9]{2})\b/gi, (m, a, b, c) => {
-    const dig = x => x.replace(/[Oo]/g,'0').replace(/[Il]/g,'1').replace(/S/g,'5'), let_ = x => x.replace(/0/g,'O').replace(/1/g,'I').replace(/5/g,'S');
-    a = a.replace(/^([BEGLMNW])([IOl])/i, (m, x, y) => x + dig(y)).replace(/^S[Il]/i, 'S1'); // N19 read as NI9
-    const out = a.slice(0, /^[A-Z]{2}/i.test(a) ? 2 : 1) + dig(a.slice(/^[A-Z]{2}/i.test(a) ? 2 : 1, /^[A-Z]{2}/i.test(a) ? 3 : 2)) + a.slice(/^[A-Z]{2}/i.test(a) ? 3 : 2);
-    return /^[A-Z]{1,2}\d[A-Z\d]?$/i.test(out) ? out.toUpperCase() + ' ' + dig(b) + let_(c).toUpperCase() : m });
+const FULL = a => a.pc && (a.num || a.block);
+/* the addresses in a screenshot, top to bottom */
+async function readShot(file){
+  const [w] = await Promise.all([getOCR(), within(addrPack(), 9000)]); let best = [], txt = '';
+  for(const step of [() => prepImage(file), () => prepImage(file, 1500), () => file]){ // a second look, bigger, then the plain picture, only if the first wasn't clear
+    let img; try{ img = await step() }catch(e){ continue } const {data} = await w.recognize(img); txt += '\n' + (data.text || '');
+    const L = AD.ready() ? AD.parseAll(data.text || '') : []; if((L[0]?.score || 0) > (Math.max(0, ...best.map(a => a.score)))) best = L;
+    if(L.some(a => FULL(a) && a.score >= 9)) break }
+  const top = Math.max(0, ...best.map(a => a.score)), full = best.filter(a => FULL(a) && a.score >= top - 6).sort((a, b) => a.line - b.line);
+  return {list:full.length ? full : best.slice(0, 1), txt};
 }
-function addressFromText(text){
-  const lines = text.split(/\n+/).map(l => fixPC(l.replace(/[|•·]/g, ' ').replace(/\b(EMEA|United Kingdom|UK|England|GB)\b,?/g, '').replace(/\s*,\s*(,\s*)+/g, ', ').replace(/\s+/g, ' ').replace(/^[^A-Za-z0-9]+|[ ,]+$/g, '').trim())).filter(Boolean);
-  const pcRe = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
-  const streetRe = /\b\d+[A-Z]?\s*,?\s+[A-Za-z'.\- ]+?\b(Road|Rd|Street|St|Lane|Ln|Avenue|Ave|Close|Grove|Gardens|Gdns|Way|Place|Terrace|Crescent|Square|Hill|Park|Rise|Mews|Walk|Court|Row|Drive|Green|Parade|Yard|Vale|View|Approach)\b/i;
-  const i = lines.findIndex(l => pcRe.test(l));
-  if(i >= 0){ const parts = [lines[i]]; for(let k = i-1; k >= Math.max(0, i-2); k--){ if(/\d|flat|house|court|block/i.test(lines[k]) && lines[k].length < 70) parts.unshift(lines[k]); else break } return parts.join(', ').replace(/,\s*,/g, ',') }
-  const j = lines.findIndex(l => streetRe.test(l));
-  return j >= 0 ? lines[j] : '';
+/* the shop named on the screen, if it's right by that address (or the nearest branch, when only the name shows) */
+function shopIn(txt, p, r = 250){
+  const T = nameKey(txt); let hit = null, bd = r;
+  for(const n of NAMES_L){ if(!FOODISH.test(n.x[7] || '') || n.k.length < 4 || Math.abs(n.x[2] - p.lat) > r / 100000 || !T.includes(n.k)) continue; const d = dist(p, {lat:n.x[2], lon:n.x[3]}) - n.k.length * 2; if(d < bd){ bd = d; hit = n } }
+  return hit ? {name:hit.x[0], lat:hit.x[2], lon:hit.x[3]} : null;
 }
 $('scanBtn').onclick = () => { $('scanFile').value = ''; $('scanFile').click() };
 $('scanFile').onchange = async () => {
   const f = $('scanFile').files[0]; if(!f) return;
   toast(ocrWorker ? 'Reading the address…' : 'Getting the text reader ready (first time only)…', 6000);
   try{
-    const w = await getOCR(); toast('Reading the address…', 4000);
-    let addr = '', pk = null, prep = null;
-    try{ prep = await prepImage(f) }catch(e){}
-    const tries = prep ? [prep.canvas, () => prepImage(f, !prep.dark).then(r => r.canvas), f] : [f];
-    for(const t of tries){
-      const img = typeof t === 'function' ? await t() : t;
-      const { data } = await w.recognize(img); const txt = data.text || '';
-      pk = pk || PICKUPS.find(([n]) => { const a = n.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(x => x.length > 2); const T = txt.toLowerCase().replace(/[^a-z0-9 ]/g, ' '); return a.length && a.every(x => T.includes(x)) });
-      addr = addressFromText(txt); if(addr) break;
-    }
-    if(!addr && pk){ addr = pk[1] }
-    if(!addr){ toast("Couldn't spot an address in that screenshot. Make sure the address is on screen.", 4000); return }
-    $('q').value = addr;
-    const ok = await smartSearch(addr); if(ok === true) autoStart(); if(ok) jobAddress();
-  }catch(e){ toast("Couldn't read that screenshot. Try again.") }
+    const {list, txt} = await readShot(f), busy = ['pickup','drop','door'].includes(flow.stage);
+    if(!list.length){ // no address: a known pickup, or the nearest branch of the shop named on screen
+      const T = txt.toLowerCase().replace(/[^a-z0-9 ]/g, ' '), pk = PICKUPS.find(([n]) => { const a = n.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(x => x.length > 2); return a.length && a.every(x => T.includes(x)) });
+      const near = !pk && me ? shopIn(txt, me, 3000) : null;
+      if(near){ showPlace({title:near.name, sub:'Nearest one to you. Check it’s the right branch', lat:near.lat, lon:near.lon, pc:'', num:'', street:'', food:true, pickup:near.name}, true); jobAddress(); return }
+      if(!pk){ toast("Couldn't spot an address in that screenshot. Make sure the address is on screen.", 4000); return }
+      const ok = await smartSearch(pk[1]); if(ok === true) autoStart(); if(ok) jobAddress(); return }
+    // pickup and drop-off on one screen: no job yet = ride to the first and keep the second ready; otherwise it's the drop-off you need
+    const two = list.length > 1, a = two && busy ? list[list.length-1] : list[0];
+    const ok = await smartSearch(AD.text(a), a); if(!ok) return;
+    if(!busy && dest){ const sh = shopIn(txt, dest); if(sh && (two || !/flat/i.test(dest.sub || ''))){ showPlace({...dest, title:sh.name, sub:[dest.title, dest.pc].filter(Boolean).join(' · '), lat:sh.lat, lon:sh.lon, pickup:sh.name, food:true}, true) } else if(two) dest.pickup = dest.title }
+    const nextP = two && !busy ? await resolvePlace(list[list.length-1]) : null;
+    if(ok === true) autoStart(); jobAddress();
+    if(nextP && !nextP.ambiguous && flow.stage === 'pickup'){ flow.drop = placeOf(nextP); flowSave(); paintJob(); toast('Pickup and drop-off both read', 3000) }
+  }catch(e){ console.warn('scan', e); toast("Couldn't read that screenshot. Try again.") }
 };
 
+/* the door, straight after the address is read: a live Street View picture (with your Google key) or a button. Tap it for the full view */
+let lookT = null, lookSrc = '';
+function lookTile(p){
+  clearTimeout(lookT); const el = $('cLook'), live = !!S.get('gkey', ''); el.classList.toggle('hide', !!p.rough); if(p.rough) return;
+  el.classList.toggle('live', live); el.lastElementChild.innerHTML = LINE.door + (p.pickup || p.food ? 'See the entrance' : 'See the door'); el.onclick = () => { autoStop(); lookAround(p) };
+  if(!live) return; $('cLookF').src = 'about:blank'; lookSrc = '';
+  lookT = setTimeout(() => { if(dest !== p) return; const v = lookSpot(p), u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if(u !== lookSrc){ lookSrc = u; $('cLookF').src = u } }, 900); // once the pin has settled on the door
+}
 /* after Scan or Paste: start directions after a short countdown */
 let autoT = null, autoMode = S.get('autoMode', 'bike');
 function autoStop(){ clearInterval(autoT); autoT = null; $('autoBar').classList.add('hide') }
 function autoStart(){
   autoStop(); let n = 3;
   const paint = () => { $('autoTxt').textContent = `Starting ${autoMode === 'walk' ? 'walking' : 'cycling'} route in ${n}…`; $('autoSwap').textContent = autoMode === 'walk' ? 'Cycle instead' : 'Walk instead' };
-  paint(); $('autoBar').classList.remove('hide');
+  paint(); $('autoBar').classList.remove('hide'); $('cLook').classList.contains('hide') || (n = 5); paint(); // two more seconds when there's a door to look at
   autoT = setInterval(() => { n--; if(n <= 0){ autoStop(); if(dest) startNav(autoMode, null, true, true) } else paint() }, 1000);
 }
 $('autoSwap').onclick = () => { autoMode = autoMode === 'walk' ? 'bike' : 'walk'; S.set('autoMode', autoMode); autoStart() };
@@ -1388,6 +1416,7 @@ function showPlace(p, fly){
   $('cNote').classList.toggle('hide', !n);
   if(n){ $('cNote').innerHTML = '<b>Your note</b>' + esc(n.text) }
   $('noteBtn').textContent = n ? 'Edit note' : 'Add note';
+  const how = SURE(p); $('cHow').textContent = how; $('cHow').classList.toggle('hide', !how);
   $('cSub').textContent = (p.sub ? p.sub + ' · ' : '') + (n ? 'tap the name to edit your note' : 'tap the name to add a note');
   const fav = favs.find(f => dist(f, p) < 8);
   $('saveBtn').textContent = fav ? 'Edit saved spot' : 'Save spot';
@@ -1395,7 +1424,7 @@ function showPlace(p, fly){
   $('card').classList.remove('hide'); $('fabs').style.bottom = '';
   if(!destMarker){ const el = document.createElement('div'); el.innerHTML = '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 43s15-14 15-26A15 15 0 0 0 2 17c0 12 15 26 15 26z" fill="#000" stroke="#fff" stroke-width="3"/><circle cx="17" cy="17" r="5.5" fill="#fff"/></svg>'; destMarker = new maplibregl.Marker({element:el, anchor:'bottom'}) }
   destMarker.getElement().style.visibility = ''; destMarker.setLngLat([p.lon, p.lat]).addTo(map);
-  p.door = null; $('cDoor').classList.add('hide'); doorMarker?.remove(); showHist(p); $('card').classList.remove('full'); pickNumber(p).catch(() => {}); loadDetail();
+  p.door = null; $('cDoor').classList.add('hide'); doorMarker?.remove(); showHist(p); $('card').classList.remove('full'); pickNumber(p).catch(() => {}); loadDetail(); lookTile(p);
   try{ $('cZone').classList.toggle('hide', inZone(p)); showPickupLine(p) }catch(e){}
   $('doorBtn').textContent = findDoorMark(p) ? 'Move entrance' : 'Mark entrance';
   if(fly){ map.flyTo({center:[p.lon, p.lat], zoom:Math.max(map.getZoom(), 17.5), speed:1.6}); map.once('moveend', () => setTimeout(() => updateDoor(p), 500)) }
@@ -1533,7 +1562,7 @@ function flatsDoor(p){
   const see = (f, c) => { const d = dist(c, p); if(d < best && numIn(f, n)){ best = d; hit = {...c, f} } };
   const ring = buildingRing(p), on = c => !ring || inRing([c.lon, c.lat], ring) || distToLine(c, ring) < 5;
   for(const f of detailFeats.values()) if(f.properties.flats){ const c = {lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]}; if(on(c)) see(f.properties.flats, c) }
-  if(!hit && ADDR) for(const x of ADDR.flats) if(Math.abs(x.lat - p.lat) < 0.0012 && on(x)) see(x.f, {lat:x.lat, lon:x.lon});
+  if(!hit && AD && AD.ready()) for(const x of AD.flats()) if(Math.abs(x.lat - p.lat) < 0.0012 && on(x)) see(x.f, {lat:x.lat, lon:x.lon});
   return hit ? {lat:hit.lat, lon:hit.lon, kind:'mapped', t:'Flats ' + hit.f, shop:''} : null;
 }
 function guessDoor(p, shop){
@@ -1973,6 +2002,8 @@ function loadGraph(){
   })();
   return arLoad;
 }
+/* council parks open by 8am and lock around dusk: no routes through them outside that */
+function parksShut(){ const d = new Date(), h = d.getHours() + d.getMinutes() / 60, dusk = [16.2, 17, 18, 19.8, 20.6, 21.2, 21.2, 20.5, 19.4, 18.3, 16.3, 15.9][d.getMonth()]; return h < 8 || h > dusk - 0.25 }
 function isDarkNow(){ const d = new Date(), m = d.getMonth(), h = d.getHours() + d.getMinutes() / 60;
   const set = [16.2, 17, 18, 19.8, 20.6, 21.2, 21.2, 20.5, 19.4, 18.3, 16.5, 16][m], rise = [8, 7.4, 6.4, 6.3, 5.3, 4.8, 5, 5.6, 6.5, 7.3, 7.1, 7.9][m];
   return h < rise || h > set + 0.4 }
@@ -1981,7 +2012,9 @@ async function localChoices(pts, brg = null){
   if(!AR.ready() && !(await within(loadGraph(), 5000, false))) return null;
   if(!AR.covers(pts[0]) || !AR.covers(pts[1])) return null;
   try{
-    const rs = AR.routes(pts[0], pts[1], {shift:!!shift, ms:cruiseMs(), brg, alts:3, mainSave:120, dark:isDarkNow()});
+    const job = !!shift || ['pickup','drop','door'].includes(flow.stage), to = {...pts[1]}; // on a job the quickest way wins; a quieter one only if it's within 15 seconds
+    const dp = dest && dist(pts[1], dest.door || dest) < 3 ? dest : null; if(dp && !to.street){ to.street = dp.street || ''; to.block = !!dp.block || ['mine','mapped'].includes(dp.door?.kind) } // your marked doors are trusted even round the corner
+    const rs = AR.routes(pts[0], to, {shift:job, ms:cruiseMs(), brg, alts:3, mainSave:15, dark:isDarkNow(), shut:parksShut()});
     if(!rs || !rs.length) return null;
     rs.forEach(r => { r.pref = r.kind === 'quiet' || r.kind === 'yours' ? 'quiet' : 'fast'; if(r.kind === 'quiet') r.quiet = true });
     return rs;
@@ -2100,7 +2133,7 @@ function learnSpeed(plan, actual, metres, own){
   const k = Math.max(0.85, Math.min(1.15, Math.sqrt(plan / actual)));
   S.set('cruiseMs', +Math.max(3.5, Math.min(8, cruiseMs() * k)).toFixed(2));
 }
-setTimeout(() => { loadGraph() }, 2500);
+setTimeout(() => { loadGraph() }, 400);
 
 /* ---------- hills: height along a route from the terrain tiles ---------- */
 const demTiles = new Map();
@@ -2753,7 +2786,7 @@ function openNavAdd(){
   $('naPaste').onclick = async () => { try{ const v = await navigator.clipboard.readText(); if(!v) throw 0; $('naQ').value = v.replace(/\s+/g, ' ').trim(); run(v) }catch(e){ $('naQ').focus(); toast('Press and hold in the box, then tap Paste') } };
   $('naScan').onclick = () => { $('naFile').value = ''; $('naFile').click() };
   $('naFile').onchange = async () => { const f = $('naFile').files[0]; if(!f) return; render(ocrWorker ? 'Reading the address…' : 'Getting the text reader ready…');
-    try{ const w = await getOCR(); const { data } = await w.recognize(f); const a = addressFromText(data.text || ''); if(!a) return render("Couldn't spot an address in that screenshot."); $('naQ').value = a; run(a) }catch(e){ render("Couldn't read that screenshot.") } };
+    try{ const L = (await readShot(f)).list, a = L.length ? AD.text(L[L.length-1]) : ''; if(!a) return render("Couldn't spot an address in that screenshot."); $('naQ').value = a; run(a) }catch(e){ render("Couldn't read that screenshot.") } };
   $('naC').onclick = closeModal;
   setTimeout(() => $('naQ').focus(), 60);
 }
@@ -2791,7 +2824,8 @@ function lookSpot(p){
   if(p.face != null) return {at:{lat:p.lat, lon:p.lon}, t:{lat:p.lat, lon:p.lon}, heading:Math.round(p.face)}; // standing on the route, facing along it
   if(!p.door) updateDoor(p);
   const t = p.door || p; let best = null, bd = Infinity;
-  try{
+  try{ const q = AR && AR.ready() && AR.spot({lat:t.lat, lon:t.lon, street:p.street, block:!!p.block}); if(q && q.d > 2){ best = q; bd = q.d } }catch(e){}
+  if(!best) try{
     const geo = f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
     const street = String(p.street || (p.title || '').replace(/^\s*\d+[a-z]?\s+/i, '')).trim().toLowerCase();
     let lines = street.length > 3 ? map.querySourceFeatures(VSRC, {sourceLayer:'transportation_name'}).filter(f => streetOk(f.properties.name, street)).flatMap(geo) : []; // its own street, so the view isn't from a back lane or the next road over
@@ -4961,7 +4995,7 @@ async function nameSearch(v){
 }
 
 /* get the restaurant names ready in the background, so the first name search is instant */
-setTimeout(() => { packNameList()?.catch?.(() => {}); addrPack().catch(() => {}) }, 2500);
+setTimeout(() => { packNameList()?.catch?.(() => {}); addrPack().catch(() => {}) }, 900);
 /* start: find the rider straight away if permission was given before */
 if(navigator.permissions?.query){ navigator.permissions.query({name:'geolocation'}).then(p => { if(p.state === 'granted'){ startGPS(); follow = true; $('locBtn').classList.add('on') } }).catch(() => {}) }
 
@@ -4974,7 +5008,7 @@ let flow = Object.assign({stage:'idle'}, S.get('flow', {}));
 if(flow.stage === 'pickup' && Date.now() - (flow.t || 0) > 3 * 3600000) flow = {stage:'idle'};
 if(dlJob && !['drop','door'].includes(flow.stage)) flow = {stage:'drop', t:Date.now(), pickup: dlJob.restaurant ? {title:dlJob.restaurant, lat:dlJob.pkDoor.lat, lon:dlJob.pkDoor.lon, pickup:dlJob.restaurant} : null, drop:null};
 let soft = null; // a takeaway you've been standing at with nothing pasted yet: only used once a drop is pasted
-const placeOf = p => p ? Object.fromEntries(['title','sub','lat','lon','pc','num','street','flat','food','pickup','rough','est'].filter(k => p[k] != null && p[k] !== '').map(k => [k, p[k]])) : null;
+const placeOf = p => p ? Object.fromEntries(['title','sub','lat','lon','pc','num','street','flat','food','pickup','rough','est','block','near','off','how'].filter(k => p[k] != null && p[k] !== '').map(k => [k, p[k]])) : null;
 const flowSave = () => S.set('flow', flow);
 function stage(s, o){ Object.assign(flow, o || {}, {stage:s, t:Date.now()}); flowSave(); navigator.vibrate?.(30); paintJob() }
 const gpsOk = (ms = 6000) => me && Date.now() - me.t < ms;
@@ -5096,6 +5130,7 @@ function swipeOn(el){
 /* the card itself: under the arrival time while riding, above Paste and Scan when not */
 const LI = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const LINE = {
+  eye:LI('<path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'),
   menu:LI('<path d="M4 7h16M4 12h16M4 17h16"/>'), loc:LI('<path d="M20 4 4 11l7 2 2 7z"/>'), paste:LI('<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h4"/>'),
   scan:LI('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 10h8M8 14h5"/>'),
   bag:LI('<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/>'), door:LI('<path d="M6 21V4h12v17M3 21h18M14.5 12v1"/>'), ok:LI('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
@@ -5115,11 +5150,11 @@ function paintJob(){
   if(s === 'pickup'){ bars = 1; title = nm; lab = flow.near ? 'At the pickup' + (waitS ? ' · waiting ' + fmtWait((Date.now() - waitS.t0) / 1000) : '') : 'Pickup'; sub = flow.near ? 'Moves on when you ride off' : pk.title !== nm ? pk.title : pk.pc || '';
     if(flow.near && inNav) btn = '<button class="p" data-j="paste">Paste drop-off</button><button data-j="scan">Scan</button>'; else if(!inNav && !flow.near) btn = '<button class="p" data-j="go">Go</button>' }
   else if(s === 'drop' || s === 'door'){ ic = 'door'; bars = 2; title = dr ? (dr.flat && !/flat/i.test(dr.title) ? 'Flat ' + dr.flat + ', ' : '') + dr.title : 'Paste the drop-off address';
-    lab = s === 'door' ? 'At the door' : 'Drop-off' + (nm ? ' · from ' + nm : ''); sub = s === 'door' ? 'Delivered when you ride off' : dr ? [dr.pc && !dr.title.includes(dr.pc) ? dr.pc : '', dr.rough ? 'postcode area only' : ''].filter(Boolean).join(' · ') : '';
+    lab = s === 'door' ? 'At the door' : 'Drop-off' + (nm ? ' · from ' + nm : ''); sub = s === 'door' ? 'Delivered when you ride off' : dr ? [dr.pc && !dr.title.includes(dr.pc) ? dr.pc : '', dr.rough ? 'postcode area only' : dr.near ? 'pin within ' + Math.ceil(dr.off / 10) * 10 + ' m' : ''].filter(Boolean).join(' · ') : '';
     if(s === 'door') btn = '<button data-j="savedoor">Save this door</button>'; else if(dr && !inNav) btn = '<button class="p" data-j="go">Go</button>' }
   else if(s === 'done'){ ic = 'ok'; bars = 3; lab = 'Delivered' + (flow.done.min ? ` · ${flow.done.min} min` : ''); title = dr ? dr.title : 'Job done'; sub = 'Swipe right if that’s wrong' }
   const html = !title ? (inNav && dest ? `<div class="jm" data-j="more"><span class="jt"><b>${esc(dest.title)}</b></span></div>` : '') :
-    `<div class="bars"><i class="${bars > 0 ? 'on' : ''}"></i><i class="${bars > 1 ? 'on' : ''}"></i><i class="${bars > 2 ? 'on' : ''}"></i></div><button class="jm" data-j="more" aria-label="More for this job"><span class="ji">${LINE[ic]}</span><span class="jt"><small>${esc(lab)}</small><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>${btn ? `<div class="jb">${btn}</div>` : ''}`;
+    `<div class="bars"><i class="${bars > 0 ? 'on' : ''}"></i><i class="${bars > 1 ? 'on' : ''}"></i><i class="${bars > 2 ? 'on' : ''}"></i></div><div class="jr"><button class="jm" data-j="more" aria-label="More for this job"><span class="ji">${LINE[ic]}</span><span class="jt"><small>${esc(lab)}</small><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>${(s === 'pickup' && !pk.rough) || (['drop','door'].includes(s) && dr && !dr.rough) ? '<button class="jl" data-j="look" aria-label="See the door in Street View">' + LINE.eye + 'See door</button>' : ''}</div>${btn ? `<div class="jb">${btn}</div>` : ''}`;
   const more = jobOpen && title && s !== 'done' ? '<button data-j="back">Back a step</button><button data-j="on">Next step</button>' + (dest ? '<button data-j="note">Note</button>' : '') + (['drop','door'].includes(s) ? '<button data-j="from">Change restaurant</button>' : '') + '<button data-j="cancel">Cancel job</button>' : '';
   const sig = html + more; if(sig === jobSig) return; jobSig = sig;
   jobEl.innerHTML = html + (more ? `<div id="jobMore">${more}</div>` : '');
@@ -5131,6 +5166,7 @@ const $tagChips = $('tagChips');
 jobEl.onclick = e => {
   const b = e.target.closest('[data-j]'); if(!b) return; const k = b.dataset.j;
   if(k === 'more'){ jobOpen = !jobOpen; paintJob(); $('navBot').classList.toggle('full', jobOpen) }
+  if(k === 'look'){ const p = flow.stage === 'pickup' ? flow.pickup : flow.drop; lookAround(dest && dest.lat === p.lat && dest.lon === p.lon ? dest : {...p}) }
   if(k === 'paste') $('pasteBtn').click(); if(k === 'scan') $('scanBtn').click();
   if(k === 'go') goTo(flow.stage === 'pickup' ? flow.pickup : flow.drop);
   if(k === 'back') stepBack(); if(k === 'on') stepOn(); if(k === 'note') $('noteBtn').click(); if(k === 'from') dlAskName();
@@ -5149,7 +5185,8 @@ $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.sc
 { const M = {searchOpen:'search', offerBtn:'coin', dlHist:'list', holeList:'warn', shiftBtn:'clock', pinBtn:'pin', nearBtn:'bike', d3Btn:'cube', doorFab:'door', learnBtn:'learn'};
   for(const t of TOOLS) t[1] = LINE[M[t[0]] || 'pin'];
   TOOLS.splice(1, 0, ['qkHome', LINE.home, 'Home'], ['qkWork', LINE.work, 'Work'], ['recBtn', LINE.clock, 'Recent']);
-  TOOLS.push(['layBtn', LINE.lay, 'Layers'], ['holeBtn', LINE.warn, 'Mark pothole'], ['compBtn', LINE.comp, 'Turn with me']);
+  { const x = document.createElement('button'); x.id = 'osBtn'; x.className = 'hide'; x.onclick = osSetup; document.body.appendChild(x) }
+  TOOLS.push(['osBtn', LINE.pin, 'Exact addresses'], ['layBtn', LINE.lay, 'Layers'], ['holeBtn', LINE.warn, 'Mark pothole'], ['compBtn', LINE.comp, 'Turn with me']);
   const open = $('menuBtn').onclick; $('menuBtn').onclick = () => { open(); for(const [id, k] of [['qkHome','home'],['qkWork','work']]){ const b = $('mbox').querySelector(`[data-tool="${id}"]`); if(b) onHold(b, () => { closeModal(); quickSet(k) }, () => { closeModal(); quickGo(k) }) } };
   { const x = document.createElement('button'); x.id = 'recBtn'; x.className = 'hide'; document.body.appendChild(x) }
   $('recBtn').onclick = () => { const R = recentList(); modal(`<h3>Recent</h3>${R.length ? R.map((r, i) => `<div class="li"><div>${esc(r.title)}<small>${esc(r.sub || r.pc || '')}</small></div><button class="ib" data-rc="${i}">Show</button></div>`).join('') : '<p class="sub">Places you go will show up here.</p>'}<div class="row"><button class="btn" id="rcC">Close</button></div>`);
