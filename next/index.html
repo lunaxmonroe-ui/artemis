@@ -461,12 +461,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612190800"></script>
-<script src="address.js?v=202612190800"></script>
+<script src="router.js?v=202612191700"></script>
+<script src="address.js?v=202612191700"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612190800';
+const VERSION = '202612191700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -4687,6 +4687,7 @@ async function sbFetch(path, opt = {}, token){
 }
 function sbKeep(j){ if(!j || !j.access_token) return false; dlSess = {access_token:j.access_token, refresh_token:j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: j.user?.email || dlSess?.email || ''}; S.set('dlSb', dlSess); return true }
 async function sbToken(){
+  if(!dlSess) dlSess = S.get('dlSb', null); // signed in on another tab, or through the email link
   if(!dlSess) return null;
   if(dlSess.expires_at * 1000 - Date.now() > 60000) return dlSess.access_token;
   try{ const r = await sbFetch('/auth/v1/token?grant_type=refresh_token', {method:'POST', body:JSON.stringify({refresh_token:dlSess.refresh_token})});
@@ -4710,12 +4711,15 @@ async function dlSync(){
 }
 /* today's ride report goes to Supabase after every drop, so Claude can check it and improve Artemis */
 async function dlReportUp(){
-  try{ const tok = await sbToken(); if(!tok || !navigator.onLine) return;
-    const k = new Date().toLocaleDateString('en-CA'), day = RL.days[k] || rday();
-    const drops = dropsOn(k).map(({trace, ...x}) => x);
-    const t0 = new Date(k + 'T00:00:00').getTime(), rides = S.get(RIDES_KEY, []).filter(r => r.t >= t0);
-      await sbFetch('/rest/v1/ride_reports?on_conflict=user_id,day', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
-      body:JSON.stringify({day:k, version:VERSION, report_text:rideReport([k]), raw:{parks:S.get('parks', []), ride:day, drops, holes:holes.length, rides}, updated_at:new Date().toISOString()})}, tok) }catch(e){}
+  try{ const today = new Date().toLocaleDateString('en-CA'), sent = S.get('repSent', {}), all = S.get(RIDES_KEY, []);
+    for(const k of Object.keys(RL.days).sort().slice(-7)){
+      const day = RL.days[k]; if(!day || (k !== today && sent[k])) continue; // earlier days go up once: rides done while signed out aren't lost
+      const drops = dropsOn(k).map(({trace, ...x}) => x); if(!day.fixes && !drops.length) continue;
+      const tok = await sbToken(); if(!tok || !navigator.onLine) return;
+      const t0 = new Date(k + 'T00:00:00').getTime(), rides = all.filter(r => r.t >= t0 && r.t < t0 + 864e5);
+      const r = await sbFetch('/rest/v1/ride_reports?on_conflict=user_id,day', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
+        body:JSON.stringify({day:k, version:VERSION, report_text:rideReport([k]), raw:{parks:k === today ? S.get('parks', []) : [], open:k === today ? {stage:flow.stage, pickup:flow.pickup, drop:flow.drop, near:flow.near, door:flow.door, job:dlJob} : null, ride:day, drops, holes:holes.length, rides}, updated_at:new Date().toISOString()})}, tok);
+      if(r.ok && k !== today){ sent[k] = 1; for(const x of Object.keys(sent).sort().slice(0, -14)) delete sent[x]; S.set('repSent', sent) } } }catch(e){}
 }
 async function dlPull(){
   const tok = await sbToken(); if(!tok) return 0;
@@ -4809,20 +4813,21 @@ function limeSection(){
 }
 window.addEventListener('online', limeSync);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') limeSync() });
-document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') dlSync() });
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible'){ dlSync(); if(Date.now() - (dlReportUp.t || 0) > 600000){ dlReportUp.t = Date.now(); setTimeout(dlReportUp, 4000) } } });
 setInterval(dlSync, 60000);
 try{ if(/access_token=/.test(location.hash)){ const h = new URLSearchParams(location.hash.slice(1));
   if(sbKeep({access_token:h.get('access_token'), refresh_token:h.get('refresh_token'), expires_in:+h.get('expires_in') || 3600})) toast('Signed in: your drops will upload now', 3500);
   history.replaceState(null, '', location.pathname + location.search); } }catch(e){}
-setTimeout(dlSync, 3000);
+setTimeout(dlSync, 3000); setTimeout(dlReportUp, 8000); // even with no new drops, so rides made while signed out get through
 
 function dlAccount(){
   modal(`<h3>Cloud backup for your drops</h3>
-    <p style="color:var(--mut);font-size:14px;margin-top:0">Sign up once with an email and password. Only you can see your drops.</p>
+    <p style="color:var(--mut);font-size:14px;margin-top:0">Already used Artemis’s backup before? Use the same email and password. Only you can see your drops.</p>
     <label for="dlEm">Email</label><input id="dlEm" type="email" autocomplete="username" value="${esc(dlSess?.email || '')}">
     <label for="dlPw">Password (8+ characters)</label><input id="dlPw" type="password" autocomplete="current-password">
     <div id="dlMsg" style="margin-top:10px;font-weight:600"></div>
-    <div class="row"><button class="btn p" id="dlIn">Sign in</button><button class="btn" id="dlUp">Create account</button><button class="btn" id="dlAx">Close</button></div>`);
+    <div class="row"><button class="btn p" id="dlIn">Sign in</button><button class="btn" id="dlAx">Close</button></div>
+    <div class="row"><button class="btn" id="dlLink">Email me a sign-in link</button><button class="btn" id="dlUp">New here? Create account</button></div>`);
   const msg = (t, bad) => { $('dlMsg').textContent = t; $('dlMsg').style.color = bad ? '#b3261e' : '#14B85A' };
   const creds = () => ({email:$('dlEm').value.trim(), password:$('dlPw').value});
   $('dlAx').onclick = closeModal;
@@ -4830,9 +4835,15 @@ function dlAccount(){
     try{ const r = await sbFetch('/auth/v1/token?grant_type=password', {method:'POST', body:JSON.stringify(c)}), j = await r.json();
       if(r.ok && sbKeep(j)){ msg('Signed in ✓'); dlSync(); setTimeout(dlReportUp, 2000); const n = await dlPull(); toast('Signed in' + (n ? ` · ${n} drops loaded from the cloud` : ''), 3000); setTimeout(openDropHist, 600) }
       else msg(/confirm/i.test(j.msg || j.error_description || '') ? 'Confirm your email first: tap the link Supabase sent you, then sign in' : (j.error_description || j.msg || 'Wrong email or password'), true) }catch(e){ msg('No signal. Try again in a moment', true) } };
+  $('dlLink').onclick = async () => { const c = creds(); if(!c.email) return msg('Enter your email first', true); msg('Sending…');
+    try{ const r = await sbFetch('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), {method:'POST', body:JSON.stringify({email:c.email, create_user:false})}), j = await r.json().catch(() => ({}));
+      if(r.ok) msg('Link sent. Open it on this phone, in the same browser as Artemis, then come back here');
+      else msg(r.status === 429 ? 'Too many emails for now. Try again in an hour' : /signups not allowed|not found/i.test(j.msg || '') ? 'No account with that email yet. Tap Create account' : (j.msg || 'Could not send the link'), true) }catch(e){ msg('No signal. Try again in a moment', true) } };
   $('dlUp').onclick = async () => { const c = creds(); if(!c.email || c.password.length < 8) return msg('Enter your email and a password of 8+ characters', true); msg('Creating your account…');
     try{ const r = await sbFetch('/auth/v1/signup', {method:'POST', body:JSON.stringify(c)}), j = await r.json();
       if(!r.ok) return msg(j.msg || j.error_description || 'Could not create the account', true);
+      if(!j.access_token && Array.isArray((j.user || j).identities) && !(j.user || j).identities.length){ // this email already has an account: the server says OK but sends nothing
+        msg('You already have an account. Signing you in…'); await $('dlIn').onclick(); if(!dlSess) msg('You already have an account, but that password isn’t right. Try again, or tap Email me a sign-in link', true); return }
       if(sbKeep(j)){ msg('Account made and signed in ✓'); dlSync(); setTimeout(openDropHist, 600) }
       else msg('Check your email and tap the confirm link, then come back and tap Sign in') }catch(e){ msg('No signal. Try again in a moment', true) } };
 }
