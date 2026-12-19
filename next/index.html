@@ -80,7 +80,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .door.guess .ic{background:#fff;border:3px dashed #14B85A}
 .door b{margin-top:4px;background:#14B85A;color:#fff;font-size:13px;padding:3px 9px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 .door.guess b{background:#fff;color:#0b6b36;border:2px solid #14B85A}
-.door{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 #cDoor{margin-top:10px;font-size:15px;font-weight:600;color:#0b6b36}
 .ropt{display:block;width:100%;text-align:left;border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;background:#fff}
 .ropt.on{border-color:#FF1A8C;background:#fff5fa}
@@ -454,7 +454,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612181900';
+const VERSION = '202612190400';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -774,30 +774,30 @@ function restyle(src, F, FB){
   let firstRoad = null, firstBuilding = null;
   for(const l of layers){
     const sl = l['source-layer'], id = l.id;
-    if(l.type === 'background') set(id, 'background-color', '#f1f2f2');
-    if(sl === 'landcover' && l.type === 'fill'){ set(id, 'fill-color', ['match',['get','class'],'wood','#d5e8d0','grass','#d5e8d0','farmland','#ecf3e1','wetland','#d3ead9','sand','#f3ecd4','ice','#f2f7fa','#dbeed2']); set(id, 'fill-opacity', 1) }
-    if(sl === 'landuse' && l.type === 'fill'){ set(id, 'fill-color', ['match',['get','class'],'cemetery','#dfe9dc','hospital','#ecedee','school','#ecedee','university','#ecedee','stadium','#dcefd4','pitch','#d5e8d0','playground','#d5e8d0','industrial','#ecedee','commercial','#ecedee','retail','#ecedee','#efefea']); set(id, 'fill-opacity', 1) }
-    if(sl === 'park' && l.type === 'fill'){ set(id, 'fill-color', '#d5e8d0'); set(id, 'fill-opacity', 1); try{ map.setPaintProperty(id,'fill-outline-color','#d5e8d0') }catch(e){} }
-    if(sl === 'water' && l.type === 'fill') set(id, 'fill-color', '#c3dcea');
-    if(sl === 'waterway' && l.type === 'line') set(id, 'line-color', '#c3dcea');
+    if(l.type === 'background') set(id, 'background-color', '#e8ebec');
+    if(sl === 'landcover' && l.type === 'fill'){ set(id, 'fill-color', ['match',['get','class'],'wood','#dce9d8','grass','#dce9d8','farmland','#ecf3e1','wetland','#d3ead9','sand','#f3ecd4','ice','#f2f7fa','#dbeed2']); set(id, 'fill-opacity', 1) }
+    if(sl === 'landuse' && l.type === 'fill'){ set(id, 'fill-color', ['match',['get','class'],'cemetery','#e2e9e0','hospital','#e8ebec','school','#e8ebec','university','#e8ebec','stadium','#dce9d8','pitch','#dce9d8','playground','#dce9d8','industrial','#e8ebec','commercial','#e8ebec','retail','#e8ebec','#e8ebec']); set(id, 'fill-opacity', 1) }
+    if(sl === 'park' && l.type === 'fill'){ set(id, 'fill-color', '#dce9d8'); set(id, 'fill-opacity', 1); try{ map.setPaintProperty(id,'fill-outline-color','#dce9d8') }catch(e){} }
+    if(sl === 'water' && l.type === 'fill') set(id, 'fill-color', '#cbdfea');
+    if(sl === 'waterway' && l.type === 'line') set(id, 'line-color', '#cbdfea');
     if(sl === 'building'){ lay(id, 'visibility', 'none'); if(!firstBuilding) firstBuilding = id }
     if(sl === 'transportation' && l.type === 'line'){
       if(!firstRoad) firstRoad = id;
-      if(/rail|transit|subway|tram/.test(id)) lay(id, 'visibility', 'none');
-      else if(/casing|outline/.test(id)) set(id, 'line-color', ['match',['get','class'],['motorway','trunk','primary'],'#c4c8ca',['secondary','tertiary'],'#d3d6d8','#dfe1e2']);
+      if(/rail|transit|subway|tram|casing|outline/.test(id)) lay(id, 'visibility', 'none'); // plain white roads, no edges
       else set(id, 'line-color', roadColor);
     }
     if(sl === 'transportation_name' && l.type === 'symbol'){
       lay(id, 'text-font', F);
       lay(id, 'text-size', ['interpolate',['linear'],['zoom'],12,10.5,14,12,16,14,18,16.5]);
-      set(id, 'text-color', '#3c4043'); set(id, 'text-halo-color', '#ffffff'); set(id, 'text-halo-width', 2.2);
+      set(id, 'text-color', '#5f6368'); set(id, 'text-halo-color', '#ffffff'); set(id, 'text-halo-width', 2.2);
     }
+    if(sl === 'transportation_name' && /shield/.test(id)) lay(id, 'visibility', 'none'); // our own road numbers are in Layers
     if(sl === 'poi' && l.type === 'symbol') lay(id, 'visibility', 'none'); // replaced by our own, cleaner POI layers
   }
   const under = firstBuilding || firstRoad;
   // green spaces, bold: parks, grass, woods, pitches, nature reserves, wetland banks (not cemeteries or allotments, often locked)
   try{
-    const GREEN = '#d5e8d0', EDGE = '#d5e8d0';
+    const GREEN = '#dce9d8', EDGE = '#dce9d8';
     map.addLayer({id:'g-cover', type:'fill', source:src, 'source-layer':'landcover', filter:['all',['match',['get','class'],['grass','wood','wetland'],true,false],['!',['match',['get','subclass'],['allotments','cemetery','grave_yard'],true,false]]],
       paint:{'fill-color':GREEN,'fill-opacity':0.75,'fill-outline-color':EDGE}}, under);
     map.addLayer({id:'g-use', type:'fill', source:src, 'source-layer':'landuse', filter:['match',['get','class'],['pitch','playground','park','recreation_ground','village_green','garden'],true,false],
@@ -835,7 +835,7 @@ function restyle(src, F, FB){
   map.addLayer({id:'b-shadow', type:'fill', source:src, 'source-layer':'building', minzoom:13.5,
     paint:{'fill-color':'#6d7a70','fill-opacity':['interpolate',['linear'],['zoom'],13.5,0,15,0.16],'fill-translate':[1.6,1.6]}}, firstRoad);
   map.addLayer({id:'b-fill', type:'fill', source:src, 'source-layer':'building', minzoom:13,
-    paint:{'fill-color':'#e6e8e9','fill-outline-color':'#dadddf','fill-opacity':['interpolate',['linear'],['zoom'],13,0,14,1]}}, firstRoad);
+    paint:{'fill-color':'#dcdfe1','fill-outline-color':'#d0d4d6','fill-opacity':['interpolate',['linear'],['zoom'],13,0,14,1]}}, firstRoad);
   // 3D buildings (hidden until 3D is on)
   map.addLayer({id:'b-3d', type:'fill-extrusion', source:src, 'source-layer':'building', minzoom:13.5, layout:{visibility:'none'},
     paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],8],0,'#efebe4',40,'#e2ddd4',120,'#d4cec4'],
@@ -846,7 +846,7 @@ function restyle(src, F, FB){
   map.addLayer({id:'park-pitch', type:'line', source:src, 'source-layer':'landuse', minzoom:15, filter:['in',['get','class'],['literal',['pitch','playground','track']]],
     paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],15,0.8,18,2],'line-opacity':0.9}}, firstRoad);
   map.addLayer({id:'park-edge', type:'line', source:src, 'source-layer':'park', minzoom:13,
-    paint:{'line-color':'#d5e8d0','line-width':['interpolate',['linear'],['zoom'],13,0.8,17,2],'line-opacity':0.9}}, firstRoad);
+    paint:{'line-color':'#dce9d8','line-width':['interpolate',['linear'],['zoom'],13,0.8,17,2],'line-opacity':0.9}}, firstRoad);
   map.addLayer({id:'park-names', type:'symbol', source:src, 'source-layer':'park', minzoom:13, filter:['has','name'],
     layout:{'text-field':['get','name'],'text-font':FB,'text-size':['interpolate',['linear'],['zoom'],13.5,11,17,14],'text-max-width':8},
     paint:{'text-color':'#5a7d56','text-halo-color':'#fff','text-halo-width':1.6}});
@@ -1382,6 +1382,7 @@ function showPlace(p, fly){
   if(!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon) || (Math.abs(+p.lat) < 0.01 && Math.abs(+p.lon) < 0.01)){ toast("Couldn't find a location for that"); return }
   p.lat = +p.lat; p.lon = +p.lon;
   dest = p; $('q').value = '';
+  if(fly && !nav && follow){ follow = false; $('locBtn').classList.remove('on') } // show the address, not where you are
   $('cTitle').textContent = p.title; $('cSub').textContent = p.sub || '';
   const n = findNote(p);
   $('cNote').classList.toggle('hide', !n);
@@ -2209,7 +2210,7 @@ function drawAlts(cur, items, onTap, rem, showSel){
   altMarks.cur = cur; altMarks.rem = rem; altMarks.lines = lines;
 }
 function relabelAlts(){ const cur = altMarks.cur; if(cur) altMarks.forEach(a => { a.el.innerHTML = altLabel(a.r, cur, a.sel, altMarks.rem);
-  try{ const L = altMarks.lines; a.m.setLngLat(labelSpot(L[a.k], L.filter((_, j) => j !== a.k))) }catch(e){} }) } // times tick down and labels follow the screen
+  try{ const L = altMarks.lines; a.m.setLngLat(labelSpot(L[a.k], L.filter((_, j) => j !== a.k))) }catch(e){} }); clearArrow() } // times tick down and labels follow the screen
 /* while riding: seconds left on a route from where you are now */
 function remSec(r){
   const c = r.geometry.coordinates; if(!me || c.length < 2) return r.duration;
@@ -2512,7 +2513,7 @@ async function navTick(){
   // arrival
   const toDest = dist(me, nav.via ? dest : (dest.door || dest));
   if(!nav.via && !nav.near && toDest < (nav.mode === 'walk' ? 60 : 110)){
-    nav.near = true; if(dest.door?.kind !== 'mine') try{ updateDoor(dest) }catch(e){} nav.side = destSide(); // close enough for the buildings to be loaded: look again
+    nav.near = true; try{ plainMap() }catch(e){} if(dest.door?.kind !== 'mine') try{ updateDoor(dest) }catch(e){} nav.side = destSide(); // close enough for the buildings to be loaded: look again
     const sideTxt = nav.side === 'left' ? 'on your left' : nav.side === 'right' ? 'on your right' : 'ahead';
     if(dest.door){ const c = nav.route.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
     recenter(18.3); // zoom in so the door path is in view
@@ -3083,7 +3084,7 @@ function renderNearby(at, data){
 $('nearBtn').onclick = openNearby;
 
 /* ---------- extra layers: satellite, roads & crossings, food pickups, hire bikes, ride surface ---------- */
-const LDEF = {roads:false, food:false, hire:false, surface:false, bikepark:false, places:false, detail:false, paths:false, mine:false}; // plain map: everything waits until it's switched on
+const LDEF = {streets:false, roads:false, food:false, hire:false, surface:false, bikepark:false, places:false, detail:false, paths:false, mine:false}; // plain map: everything waits until it's switched on
 let L = Object.assign({}, LDEF, S.get('layers', {}));
 let satMode = S.get('sat', 'off'); // 'off' | 'auto' (fades in when zoomed right in) | 'on'
 const FOODC = ['restaurant','fast_food','cafe','bar','pub','ice_cream','bakery'];
@@ -3210,13 +3211,25 @@ function satLook(){
     const set = (id, k, v) => { try{ map.setPaintProperty(id, k, v) }catch(e){} };
     for(const id of ['route-case','doorpath-case']) set(id, 'line-color', on ? '#2b0a1d' : '#fff');
     for(const l of map.getStyle().layers) if(l['source-layer'] === 'transportation_name' && l.type === 'symbol'){
-      set(l.id, 'text-color', on ? '#fff' : '#1f2b24'); set(l.id, 'text-halo-color', on ? '#111' : '#fff'); set(l.id, 'text-halo-width', on ? 2.4 : 2.2) }
+      set(l.id, 'text-color', on ? '#fff' : '#5f6368'); set(l.id, 'text-halo-color', on ? '#111' : '#fff'); set(l.id, 'text-halo-width', on ? 2.4 : 2.2) }
     set('a-housenum', 'text-color', on ? '#fff' : '#2b3530'); set('a-housenum', 'text-halo-color', on ? '#111' : '#fff');
   }
   const tilt = !!nav && on;
   if(!nav && tilt !== satTilt){ satTilt = tilt; camUntil = performance.now() + 850; map.easeTo({pitch: tilt ? 50 : (is3d ? 48 : 0), duration:800}) }
 }
 map.on('zoomend', () => { try{ satLook() }catch(e){} });
+/* the map a customer sees: white roads on grey, main road names, nothing else. The last 110 m to the pickup or the door
+   (and any address you open up close) fills in buildings, footpaths, every street name and house numbers, so you can find the right one */
+const DOOR_ONLY = ['b-fill','a-path','highway_path','park-names','highway-name-minor','highway-name-path'];
+let plainShown = null;
+const upClose = () => flow.stage === 'door' || (nav ? !!(nav.near || nav.arrived) : !!dest && map.getZoom() >= 16);
+function plainMap(force){
+  const full = upClose(), k = full + '|' + L.streets + '|' + L.places + '|' + is3d; if(!force && k === plainShown) return; plainShown = k;
+  const vis = (id, on) => { if(map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none') };
+  for(const id of DOOR_ONLY) vis(id, (full || L.streets) && !(id === 'b-fill' && is3d));
+  vis('a-housenum', full || L.places);
+}
+map.on('zoomend', () => { try{ plainMap() }catch(e){} });
 function applyLayers(){
   for(const [g, ids] of Object.entries(LGROUPS)) for(const id of ids){ try{ map.setLayoutProperty(id, 'visibility', L[g] ? 'visible' : 'none') }catch(e){} }
   try{ map.setFilter('a-poi', L.food && poiFilter ? ['all', poiFilter, ['!',['in',['get','class'],['literal',FOODC]]]] : poiFilter) }catch(e){}
@@ -3225,6 +3238,7 @@ function applyLayers(){
   try{ map.setPaintProperty('l-unlit', 'line-opacity', isDark() ? 0.75 : 0.35) }catch(e){}
   applySat();
   try{ map.setLayoutProperty('b-shadow', 'visibility', 'none') }catch(e){}
+  try{ plainMap(true) }catch(e){}
   if(L.paths && loadGreenways) loadGreenways();
   if(L.detail){ loadDetail(); guessAllDoors() }
   if(L.hire) startDocks(); else stopDocks();
@@ -3444,6 +3458,7 @@ function openLayers(){
     <label>Satellite</label>
     <div class="chips" id="satChips">${[['off','Off'],['auto','When zoomed right in'],['on','Always']].map(([v, t]) => `<button class="chip${satMode === v ? ' on' : ''}" data-s="${v}">${t}</button>`).join('')}</div>
     <div style="margin-top:12px">
+    ${sw('streets', 'Buildings, paths & small streets', 'Building shapes, footpaths and every street name')}
     ${sw('places', 'Shops, stations & house numbers', 'Names, numbers and road numbers')}
     ${sw('detail', 'Doors, gates & bollards', 'Entrances, gates, steps, block names, toilets and water')}
     ${sw('paths', 'Cycle paths & hills', 'Traffic-free routes, cycleways and hill shading')}
@@ -5122,7 +5137,9 @@ jobEl.onclick = e => {
   if(k === 'savedoor'){ const p = flow.drop, at = gpsOk() && (me.acc || 99) < 20 ? me : flow.door; const m = saveDoor(dest && dest.lat === p.lat ? dest : p, at.lat, at.lon); delete m.auto; S.set('doors', doors); askTip(m); toast('Door saved') }
   if(k === 'cancel'){ dlJob = null; dlSave(); if(waitS) stopWait(false); flow = {stage:'idle'}; flowSave(); jobOpen = false; clearTrip(); paintJob(); toast('Job cancelled') }
 };
-setInterval(() => { try{ paintJob(); document.body.classList.toggle('following', follow && !!nav) }catch(e){} }, 1000);
+/* a route's time label never sits on top of your arrow */
+function clearArrow(){ const a = nav && me && map.project([me.lon, me.lat]); for(const t of altMarks){ const q = map.project(t.m.getLngLat()); t.el.style.visibility = a && Math.abs(q.x - a.x) < 75 && q.y - a.y > -35 && q.y - a.y < 80 ? 'hidden' : '' } }
+setInterval(() => { try{ if(map.getLayer('b-fill')) plainMap(); clearArrow(); paintJob(); document.body.classList.toggle('following', follow && !!nav) }catch(e){} }, 1000);
 swipeOn($('navBot')); swipeOn($('jobIdle'));
 
 /* plain line icons, and everything that left the screen goes in the menu */
