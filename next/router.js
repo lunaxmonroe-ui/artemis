@@ -93,7 +93,10 @@ R.names = () => G ? G.names : [];
 /* a street's shape, by name */
 R.lines = function(name){ if(!G) return []; if(!G.byName){ G.byName = new Map(); for(let e = 0; e < G.m; e++){ if(G.name[e] < 0 || G.from[e] > G.to[e]) continue; const k = G.nkey[G.name[e]]; if(!G.byName.has(k)) G.byName.set(k, []); G.byName.get(k).push([[G.lon[G.from[e]], G.lat[G.from[e]]], [G.lon[G.to[e]], G.lat[G.to[e]]]]) } } return G.byName.get(streetKey(name)) || [] };
 /* the spot on the road right outside a place: {lat, lon, d} */
-R.spot = function(p){ if(!G) return null; const b = ends(p).sort((x, y) => x.d - y.d)[0]; if(!b) return null; const i = G.from[b.e], j = G.to[b.e]; return {lon:G.lon[i] + (G.lon[j] - G.lon[i]) * b.t, lat:G.lat[i] + (G.lat[j] - G.lat[i]) * b.t, d:b.d} };
+R.spot = function(p){ if(!G) return null; // a road a camera car drives down, on the address's own street if we know it: not an alley or a footpath
+  const key = streetKey(p.street), all = edgesNear(p, 90).filter(x => G.cls[x[0]] <= 3 && !(G.bits[x[0]] & E_WALK)); if(!all.length) return null;
+  const named = key ? all.filter(x => G.name[x[0]] >= 0 && G.nkey[G.name[x[0]]] === key) : [], b = (named.length ? named : all).map(x => [x, x[2] + (named.length ? 0 : (G.cls[x[0]] === 3 ? 30 : 0) + (G.name[x[0]] < 0 ? 20 : 0))]).sort((x, y) => x[1] - y[1])[0][0];
+  const i = G.from[b[0]], j = G.to[b[0]]; return {lon:G.lon[i] + (G.lon[j] - G.lon[i]) * b[1], lat:G.lat[i] + (G.lat[j] - G.lat[i]) * b[1], d:b[2], brg:G.brgs[b[0]]} };
 R.built = () => G && G.built;
 
 R.covers = function(p){

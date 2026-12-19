@@ -27,6 +27,13 @@ A.load = function(addr, names, lines){
   return {streets:street.size, postcodes:Object.keys(D.pcc).length, blocks:blocks.length};
 };
 A._rows = s => D.street.get(key(s)).rows;
+// The street a place most likely fronts, when nobody gave one: the street of the nearest numbered address.
+let nearG = null;
+A.streetNear = function(p){ if(!D) return '';
+  if(!nearG){ nearG = new Map(); for(const v of D.street.values()) for(const r of v.rows){ if(!r.lat) continue; const c = Math.floor(r.lat * 1000) + ',' + Math.floor(r.lon * 700); (nearG.get(c) || nearG.set(c, []).get(c)).push([r.lat, r.lon, v.name]) } }
+  const a = Math.floor(p.lat * 1000), b = Math.floor(p.lon * 700); let best = '', bd = 45;
+  for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++) for(const y of nearG.get((a + i) + ',' + (b + j)) || []){ const d = Math.hypot((y[0] - p.lat) * 110540, (y[1] - p.lon) * 69200); if(d < bd){ bd = d; best = y[2] } }
+  return best };
 A.ready = () => !!D;
 A.key = key;
 A.flats = () => D ? D.flats : [];

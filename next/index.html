@@ -459,12 +459,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612190500"></script>
-<script src="address.js?v=202612190500"></script>
+<script src="router.js?v=202612190630"></script>
+<script src="address.js?v=202612190630"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612190500';
+const VERSION = '202612190630';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1170,7 +1170,8 @@ function addrPack(){
   addrP = (async () => {
     const wk = Math.floor(Date.now() / 6048e5), k = 'pack:addr3:' + wk; let d = await OVC.get(k).catch(() => null);
     if(!d){ const r = await fetch('../pack/addr.json?w=3.' + wk); if(!r.ok) throw new Error('addr ' + r.status); d = await r.json(); OVC.put(k, d) }
-    await loadGraph(); const has = AR && AR.ready(); AD.load(d, has ? AR.names() : [], has ? AR.lines : null); return AD;
+    await loadGraph(); const has = AR && AR.ready(); AD.load(d, has ? AR.names() : [], has ? AR.lines : null);
+    Promise.resolve(packNameList()).then(() => { const had = new Set(NAMES_L.map(n => n.k + n.x[2].toFixed(3) + n.x[3].toFixed(3))); for(const [name, lat, lon, num, street, pc, kind] of d.places || []) if(!had.has(nameKey(name) + lat.toFixed(3) + lon.toFixed(3))) NAMES_L.push({x:[name, '', lat, lon, num, street, pc, kind, ''], k:nameKey(name), kb:''}) }).catch(() => {}); return AD;
   })();
   addrP.catch(() => { setTimeout(() => { addrP = null }, 15000) }); return addrP;
 }
@@ -1387,9 +1388,9 @@ $('scanFile').onchange = async () => {
 let lookT = null, lookSrc = '';
 function lookTile(p){
   clearTimeout(lookT); const el = $('cLook'), live = !!S.get('gkey', ''); el.classList.toggle('hide', !!p.rough); if(p.rough) return;
-  el.classList.toggle('live', live); el.lastElementChild.innerHTML = LINE.door + (p.pickup || p.food ? 'See the entrance' : 'See the door'); el.onclick = () => { autoStop(); lookAround(p) };
+  el.classList.toggle('live', live); el.lastElementChild.innerHTML = LINE.door + (p.near ? 'Rough view: look both sides' : p.pickup || p.food ? 'See the entrance' : 'See the door'); el.onclick = () => { autoStop(); lookAround(p) };
   if(!live) return; $('cLookF').src = 'about:blank'; lookSrc = '';
-  lookT = setTimeout(() => { if(dest !== p) return; const v = lookSpot(p), u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if(u !== lookSrc){ lookSrc = u; $('cLookF').src = u } }, 900); // once the pin has settled on the door
+  lookT = setTimeout(() => { if(dest !== p) return; const v = lookSpot(p); if(v.guess) el.lastElementChild.innerHTML = LINE.door + 'Rough view: look both sides'; const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if(u !== lookSrc){ lookSrc = u; $('cLookF').src = u } }, 900); // once the pin has settled on the door
 }
 /* after Scan or Paste: start directions after a short countdown */
 let autoT = null, autoMode = S.get('autoMode', 'bike');
@@ -2820,11 +2821,17 @@ function snapOnLine(coords, p){
   }
   return best;
 }
+const headTo = (a, b) => Math.round((Math.atan2((b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360);
 function lookSpot(p){
   if(p.face != null) return {at:{lat:p.lat, lon:p.lon}, t:{lat:p.lat, lon:p.lon}, heading:Math.round(p.face)}; // standing on the route, facing along it
   if(!p.door) updateDoor(p);
   const t = p.door || p; let best = null, bd = Infinity;
-  try{ const q = AR && AR.ready() && AR.spot({lat:t.lat, lon:t.lon, street:p.street, block:!!p.block}); if(q && q.d > 2){ best = q; bd = q.d } }catch(e){}
+  try{ const q = AR && AR.ready() && AR.spot({lat:t.lat, lon:t.lon, street:p.street || (AD ? AD.streetNear(t) : ''), block:!!p.block});
+    if(q && q.d > 5 && q.d < 90) return {at:{lat:q.lat, lon:q.lon}, t:{lat:t.lat, lon:t.lon}, heading:headTo(q, t)};
+    if(q){ // the pin is on the road itself (house not on the map): face the buildings, never along the street
+      const side = a => { const r = a * Math.PI / 180; return {lat:q.lat + 14 * Math.cos(r) / 110540, lon:q.lon + 14 * Math.sin(r) / (Math.cos(q.lat * Math.PI / 180) * 111320)} };
+      const L = (q.brg + 270) % 360, R2 = (q.brg + 90) % 360; let has = a => { try{ return !!buildingRing(side(a)) }catch(e){ return false } }; const h = !has(L) && has(R2) ? R2 : L;
+      return {at:{lat:q.lat, lon:q.lon}, t:side(h), heading:Math.round(h), guess:true} } }catch(e){}
   if(!best) try{
     const geo = f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
     const street = String(p.street || (p.title || '').replace(/^\s*\d+[a-z]?\s+/i, '')).trim().toLowerCase();

@@ -36,17 +36,19 @@ function streetAt(lon, lat){ let best = null, bd = 35, second = 99; const k = 69
     if(d < bd){ if(best && best !== n) second = bd; bd = d; best = n } else if(n !== best && d < second) second = d }
   return best && second - bd > 8 ? best : null } // too close to call between two streets: leave it out
 let guessed = 0;
+const places = []; // gyms, hotels, surgeries, offices: drop-offs people give by name
 const streets = {}, blocks = [], flats = [], pcs = [], pcIdx = new Map(), seen = new Set();
 const pcOf = t => { const p = String(t['addr:postcode'] || t.postal_code || '').toUpperCase().trim(); if(!p) return -1; if(!pcIdx.has(p)){ pcIdx.set(p, pcs.length); pcs.push(p) } return pcIdx.get(p) };
 let n = 0;
 for(let x = AREA.w; x < AREA.e - 1e-9; x += STEP) for(let y = AREA.s; y < AREA.n - 1e-9; y += STEP){
   const bb = [y, x, Math.min(AREA.n, y + STEP), Math.min(AREA.e, x + STEP)].map(v => v.toFixed(4)).join(',');
   console.log(bb);
-  const d = await ask(`[out:json][timeout:180][maxsize:268435456];(nwr["addr:housenumber"]["addr:street"](${bb});nwr["addr:housename"](${bb});way["building"]["name"](${bb});nwr["addr:housenumber"][!"addr:street"](${bb});node["entrance"]["addr:flats"](${bb}););out center tags;`);
+  const d = await ask(`[out:json][timeout:180][maxsize:268435456];(nwr["addr:housenumber"]["addr:street"](${bb});nwr["addr:housename"](${bb});way["building"]["name"](${bb});nwr["addr:housenumber"][!"addr:street"](${bb});node["entrance"]["addr:flats"](${bb});nwr["leisure"~"^(fitness_centre|sports_centre)$"]["name"](${bb});nwr["tourism"~"^(hotel|hostel|guest_house|apartment)$"]["name"](${bb});nwr["amenity"~"^(hospital|clinic|doctors|dentist|pharmacy|school|college|university|library|police|community_centre|theatre|cinema|bank|post_office|student_accommodation)$"]["name"](${bb});nwr["office"]["name"](${bb}););out center tags;`);
   for(const el of d.elements || []){
     const id = el.type + el.id; if(seen.has(id)) continue; seen.add(id);
     const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) continue;
     if(t.entrance && t['addr:flats']) flats.push([t['addr:flats'], r6(lat), r6(lon)]);
+    const kind = t.leisure || t.tourism || t.office && 'office' || t.amenity; if(kind && t.name && /^(fitness_centre|sports_centre|hotel|hostel|guest_house|apartment|office|hospital|clinic|doctors|dentist|pharmacy|school|college|university|library|police|community_centre|theatre|cinema|bank|post_office|student_accommodation)$/.test(kind)) places.push([t.name, r6(lat), r6(lon), t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '', kind]);
     const pc = pcOf(t), nm = t['addr:housename'] || (t.building ? t.name : '');
     if(nm && /[a-z]{3}/i.test(nm)) blocks.push([nm, r6(lat), r6(lon), pc]);
     let st = t['addr:street'] || t['addr:place']; if(t['addr:housenumber'] && !st && (st = streetAt(lon, lat))) guessed++;
@@ -79,5 +81,5 @@ try{
 }catch(e){ console.log('postcodes: failed', e.message); try{ Object.assign(pcc, JSON.parse(readFileSync('pack/addr.json')).pcc || {}) }catch(x){} }
 let old = 0; try{ old = Object.values(JSON.parse(readFileSync('pack/addr.json')).streets).reduce((a, s) => a + s.length, 0) }catch(e){}
 if(n < 1000 || n < old * 0.7) throw new Error(`only ${n} addresses (had ${old}), keeping the old file`);
-writeFileSync('pack/addr.json', JSON.stringify({built:new Date().toISOString(), pcs, streets, blocks, flats, pcc}));
-console.log(`${n} addresses (${guessed} given their nearest street) on ${Object.keys(streets).length} streets, ${blocks.length} blocks, ${flats.length} flats entrances`);
+writeFileSync('pack/addr.json', JSON.stringify({built:new Date().toISOString(), pcs, streets, blocks, flats, places, pcc}));
+console.log(`${n} addresses (${guessed} given their nearest street) on ${Object.keys(streets).length} streets, ${blocks.length} blocks, ${flats.length} flats entrances, ${places.length} gyms, hotels, offices and other places`);

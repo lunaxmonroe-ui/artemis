@@ -19,4 +19,9 @@ const T = [['Apt 14, 99 Pembroke Rd, London, N10\n2JE, GB', {num:'99', flat:'14'
 for(const [t, w] of T){ const a = A.parse(t) || {}; ok(Object.entries(w).every(([k, v]) => k === 'street' ? A.key(a[k]) === A.key(v) : a[k] === v), JSON.stringify(t.slice(0, 50)) + ' -> ' + A.text(a)) }
 const two = A.parseAll("McDonald's\n2 King's Cross Bridge, London N1 9NW\nM. Osei\n1 Lockhurst Street, E5 0AP").filter(a => a.pc).sort((a, b) => a.line - b.line); ok(two.length === 2 && two[0].pc === 'N1 9NW' && two[1].pc === 'E5 0AP', 'pickup and drop-off both read from one screen');
 const a31 = A.locate(A.parse('31 Ashenden Road E5 0DP')); ok(a31 && M(a31, {lat:51.55145, lon:-.03868}) < 15, `31 Ashenden Road: ${Math.round(M(a31, {lat:51.55145, lon:-.03868}))} m from where it was really delivered`);
+// Look around: stands on the place's own road, and never on top of the pin with nothing to face
+const roadGap = (s, name) => { let d = 1e9; for(const l of R.lines(name)){ const ax = (l[0][0] - s.lon) * 69200, ay = (l[0][1] - s.lat) * 110540, dx = (l[1][0] - l[0][0]) * 69200, dy = (l[1][1] - l[0][1]) * 110540, q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / q)) : 0; d = Math.min(d, Math.hypot(ax + t * dx, ay + t * dy)) } return d };
+const shops = J('names.json').filter(x => x[5] && onMap.has(A.key(x[5]))).filter((x, i) => i % 5 === 0).map(x => ({lat:x[2], lon:x[3], street:x[5]}));
+const share = f => { let y = 0, n = 0; for(const x of shops){ const s = R.spot({lat:x.lat, lon:x.lon, street:f(x)}); if(!s) continue; n++; if(roadGap(s, x.street) < 8) y++ } return 100 * y / n };
+const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(told > 90, `look around, street known: right road ${told.toFixed(1)}% of ${shops.length}`); ok(guessed > 78, `look around, street not given: right road ${guessed.toFixed(1)}%`);
 process.exit(fails ? 1 : 0);
