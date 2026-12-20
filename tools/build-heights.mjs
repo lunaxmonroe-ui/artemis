@@ -3,7 +3,7 @@
 // Format: {w, s, dx, dy, nx, ny, h:[decimetres, row by row from the south-west corner]}
 import {writeFileSync, readFileSync, readdirSync, mkdirSync} from 'node:fs';
 import {execSync} from 'node:child_process';
-const A = {w:-0.180, s:51.505, e:-0.025, n:51.628}, dx = 0.0007, dy = 0.00045, rad = Math.PI / 180;
+const A = {w:-0.180, s:51.509, e:-0.025, n:51.628}, dx = 0.0007, dy = 0.00045, rad = Math.PI / 180;
 /* GPS position to British National Grid metres (good to about 5 m) */
 export function toGrid(lat, lon){
   const cart = (p, l, a, b) => { const e2 = 1 - b * b / a / a, v = a / Math.sqrt(1 - e2 * Math.sin(p) ** 2); return [v * Math.cos(p) * Math.cos(l), v * Math.cos(p) * Math.sin(l), v * (1 - e2) * Math.sin(p)] };
