@@ -241,10 +241,11 @@ body.following #locBtn{display:none}
 #wayBar{display:flex;align-items:center;gap:10px;padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid #e5e5e5}#wayBar.hide{display:none}#wayBar span{flex:1;min-width:0}#wayBar b,#wayBar small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#wayBar b{font-size:17px}#wayBar small{font-size:14px;color:#555}#wayBar button{height:44px;padding:0 16px;border-radius:22px;background:#efefef;font-weight:700;font-size:15px;border:0;color:#000}
 .wy{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 4px;background:none;border:0;border-bottom:1px solid #eee;color:#000;min-height:56px}.wy span{flex:1;min-width:0}.wy b{display:block;font-size:17px}.wy small{display:block;font-size:14px;color:#555}.wy i{font-style:normal;font-weight:700;font-size:15px;white-space:nowrap}
 #peek{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 112px);z-index:5;width:132px;height:152px;border-radius:16px;background:#ddd;box-shadow:0 3px 14px rgba(0,0,0,.35);border:3px solid #fff;overflow:visible;transition:transform .3s,top .2s;cursor:pointer}#peek.hide{display:none}
-#peek .pv{position:absolute;inset:0;border-radius:13px;overflow:hidden}#peekF{position:absolute;left:0;top:-24px;width:264px;height:360px;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none;margin-top:0}#peek.sky #peekF{display:none}#peekS{display:none;position:absolute;inset:0}#peek.sky #peekS{display:block}#peekS img{position:absolute;max-width:none}#peekS u{position:absolute;left:57px;top:57px;width:18px;height:18px;border-radius:50%;background:#FF1A8C;border:3px solid #fff;box-sizing:border-box}
+#peek .pv{position:absolute;inset:0;border-radius:13px;overflow:hidden}#peekF{position:absolute;left:0;top:-24px;width:264px;height:360px;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none;margin-top:0}#peek.sky #peekF{display:none}#peekS{display:none;position:absolute;inset:0}#peek.sky #peekS{display:block}#peekS img{position:absolute;max-width:none}#peekS u{position:absolute;left:calc(50% - 9px);top:calc(50% - 9px);width:18px;height:18px;border-radius:50%;background:#FF1A8C;border:3px solid #fff;box-sizing:border-box}
 #peek>b{position:absolute;left:6px;bottom:6px;background:#fff;color:#000;border-radius:10px;padding:3px 9px;font-size:13px;font-weight:700}#peekX{position:absolute;right:-6px;top:-12px;width:44px;height:44px;border:0;background:none;display:grid;place-items:center}#peekX::after{content:'';width:26px;height:26px;border-radius:50%;background:#000 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7L7 17'/%3E%3C/svg%3E") center/18px no-repeat}
 #peek .tab{display:none;position:absolute;left:-46px;top:46px;width:44px;height:56px;border-radius:14px 0 0 14px;background:#fff;box-shadow:-2px 2px 8px rgba(0,0,0,.25);place-items:center}#peek .tab svg{width:24px;height:24px}#peek.tuck{transform:translateX(145px)}#peek.tuck .tab{display:grid}#peek.tuck #peekX{display:none}
-body:has(#ask.show) #peek{top:calc(env(safe-area-inset-top) + 290px)}body:has(#look:not(.hide)) #peek{display:none}
+#peek.big{top:auto;left:10px;right:84px;width:auto;height:170px}#peek.big.slim{height:120px}#peek.big #peekF{width:200%;height:calc(200% + 48px)}#peek.big>b{font-size:15px;padding:5px 12px;left:8px;bottom:8px}
+body:has(#ask.show) #peek:not(.big){top:calc(env(safe-area-inset-top) + 290px)}body:has(#look:not(.hide)) #peek{display:none}
 .pk{width:30px;height:30px;border-radius:8px;background:#1558d6;color:#fff;font-weight:800;font-size:19px;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 #navJob:not(:empty){border-top:1px solid #e8e8e8;margin-top:12px;padding-top:12px}
 #job .bars{display:flex;gap:6px;margin-bottom:10px}#job .bars i{flex:1;height:4px;border-radius:2px;background:#e2e2e2}#job .bars i.on{background:#000}
@@ -471,12 +472,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612200945"></script>
-<script src="address.js?v=202612200945"></script>
+<script src="router.js?v=202612201010"></script>
+<script src="address.js?v=202612201010"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612200945';
+const VERSION = '202612201010';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1420,7 +1421,7 @@ $('scanFile').onchange = async () => {
 /* the door, straight after the address is read: a live Street View picture (with your Google key) or a button. Tap it for the full view */
 let lookT = null, lookSrc = '';
 function lookTile(p){
-  clearTimeout(lookT); const el = $('cLook'), live = !!S.get('gkey', ''); el.classList.toggle('hide', !!p.rough); if(p.rough) return;
+  clearTimeout(lookT); const el = $('cLook'), live = false; el.classList.toggle('hide', !!p.rough); if(p.rough) return; // the picture itself sits above the card (peekCard)
   el.classList.toggle('live', live); el.lastElementChild.innerHTML = LINE.door + (p.near ? 'Rough view: look both sides' : p.pickup || p.food ? 'See the entrance' : 'See the door'); el.onclick = () => { autoStop(); lookAround(p) };
   if(!live) return; $('cLookF').src = 'about:blank'; lookSrc = '';
   lookT = setTimeout(() => { if(dest !== p) return; const v = lookSpot(p); if(v.guess) el.lastElementChild.innerHTML = LINE.door + 'Rough view: look both sides'; const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if(u !== lookSrc){ lookSrc = u; $('cLookF').src = u } }, 900); // once the pin has settled on the door
@@ -4213,7 +4214,7 @@ function nearPickup(p){ let best = null, bd = 45; for(const [n] of PICKUPS){ con
 function showPickupLine(p){
   const name = p.pickup || nearPickup(p) || (p.food ? p.title : null), el = $('cPick');
   if(!name){ el.classList.add('hide'); return }
-  const st = pickupStats(name); if(!st && !p.pickup){ el.classList.add('hide'); return }
+  const st = pickupStats(name); if(!st){ el.classList.add('hide'); return } // nothing logged here: nothing to say (the wait is timed by itself when you arrive)
   const bits = st ? [`<b style="color:${SCORE_COL[st.score]}">● Pickup score: ${SCORE_TXT[st.score]}</b>`, st.jobs ? `${st.jobs} job${st.jobs > 1 ? 's' : ''} · avg £${st.avgPay.toFixed(2)}${st.perMile ? ' · £' + st.perMile.toFixed(2) + '/mi' : ''}` : '', st.avgWait != null ? `usual wait ${fmtWait(st.avgWait)}` : ''].filter(Boolean)
     : [];
   el.innerHTML = bits.join('<br>') + ` <button class="ib" id="cWait" style="background:#eef3f0;margin-top:6px">Start wait timer</button>`;
@@ -5263,21 +5264,28 @@ $('waySt').onclick = openWay;
 
 /* ---------- a small picture of the door at the side of the map: shown as you set off, tucked away while you ride, back when you're close ---------- */
 let peekT = null, peekP = null, peekNear = false;
-function peekOff(){ clearTimeout(peekT); peekP = null; peekNear = false; $('peek').classList.add('hide'); $('peekF').src = 'about:blank' }
+function peekOff(){ clearTimeout(peekT); peekSky.last = peekShow.u = ''; peekP = null; peekNear = false; $('peek').classList.add('hide'); $('peekF').src = 'about:blank' }
 function peekTuck(on){ $('peek').classList.toggle('tuck', on) }
 /* from above, when there's no Google key on this phone: the photo tiles around the door */
-function peekSky(t){ const z = 19, n = 2 ** z, x = (t.lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(t.lat * Math.PI / 180)) / Math.PI) / 2 * n, px = v => Math.round(v * 256 * 0.7); let h = '';
-  for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++){ const X = Math.floor(x) + i, Y = Math.floor(y) + j; h += `<img alt="" onerror="this.remove()" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${Y}/${X}" style="left:${px(X - x) + 66}px;top:${px(Y - y) + 66}px;width:${px(1)}px;height:${px(1)}px">` }
-  $('peekS').innerHTML = h + '<u></u>' }
-function peekShow(p){ if(!p || p.rough) return; const v = lookSpot(p), key = S.get('gkey', ''), t = p.door || p; peekP = p;
-  $('peek').classList.toggle('sky', !key);
-  if(key){ const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if($('peekF').src !== u) $('peekF').src = u } else peekSky(t);
-  $('peekN').textContent = p.near && !p.door || v.guess ? 'Rough view' : p.pickup || p.food ? 'Entrance' : 'Door'; $('peek').classList.remove('hide'); peekTuck(false) }
-function peekTick(){ if(!nav || !dest || nav.via || dest.rough){ if(peekP) peekOff(); return }
-  if(peekP !== dest){ peekNear = false; peekShow(dest); clearTimeout(peekT); peekT = setTimeout(() => { if(!peekNear) peekTuck(true) }, 15000) }
+function peekSky(t, w, h){ const z = 19, n = 2 ** z, k = w > 200 ? 1 : 0.7, x = (t.lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(t.lat * Math.PI / 180)) / Math.PI) / 2 * n, px = v => Math.round(v * 256 * k); let o = '';
+  for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++){ const X = Math.floor(x) + i, Y = Math.floor(y) + j; o += `<img alt="" onerror="this.remove()" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${Y}/${X}" style="left:${px(X - x) + Math.round(w / 2)}px;top:${px(Y - y) + Math.round(h / 2)}px;width:${px(1)}px;height:${px(1)}px">` }
+  if(peekSky.last !== o){ peekSky.last = o; $('peekS').innerHTML = o + '<u></u>' } }
+function peekShow(p, big){ if(!p) return; const v = lookSpot(p), key = S.get('gkey', ''), t = p.door || p, el = $('peek'); peekP = p;
+  el.classList.toggle('sky', !key); el.classList.toggle('big', !!big); el.classList.remove('hide'); if(!big) el.style.bottom = ''; peekTuck(false);
+  if(key){ const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if(peekShow.u !== u || $('peekF').src === 'about:blank'){ peekShow.u = u; $('peekF').src = u } } else peekSky(t, el.clientWidth, el.clientHeight);
+  $('peekN').textContent = p.rough ? 'Postcode area' : p.near && !p.door || v.guess ? 'Rough view' : p.pickup || p.food ? 'Entrance' : 'Door' }
+let peekSig = '', peekShut = null;
+/* not riding yet: a big picture sitting right on top of the address card, for every address, postcode-only ones too */
+function peekCard(){ const box = [$('card'), $('jobIdle')].find(e => e && !e.classList.contains('hide') && e.offsetHeight > 40);
+  if(!dest || !box || peekShut === dest){ if(peekP) peekOff(); peekSig = ''; return }
+  const r = box.getBoundingClientRect(), room = r.top - 90; $('peek').classList.toggle('slim', room < 170);
+  $('peek').style.bottom = Math.round(innerHeight - r.top + 10) + 'px';
+  const t = dest.door || dest, sig = [dest.title, t.lat, t.lon, room < 170].join(); if(sig !== peekSig || $('peek').classList.contains('hide')){ peekSig = sig; peekShow(dest, true); $('peek').style.bottom = Math.round(innerHeight - r.top + 10) + 'px' } }
+function peekTick(){ if(!nav){ peekNear = false; return peekCard() } if(!dest || nav.via){ if(peekP) peekOff(); return }
+  if(peekP !== dest || $('peek').classList.contains('big')){ peekNear = false; peekSig = ''; peekShow(dest); clearTimeout(peekT); peekT = setTimeout(() => { if(!peekNear) peekTuck(true) }, 15000) }
   else if(nav.near && !peekNear){ peekNear = true; clearTimeout(peekT); peekShow(dest) } } // the pin has settled on the door by now: aim again
-setInterval(() => { try{ peekTick() }catch(e){ console.warn('peek', e) } }, 1000);
-$('peek').onclick = e => { if(e.target.closest('#peekX')) return peekTuck(true); if($('peek').classList.contains('tuck')) return peekTuck(false); if(peekP) lookAround(peekP) };
+setInterval(() => { try{ peekTick() }catch(e){ console.warn('peek', e) } }, 500);
+$('peek').onclick = e => { if(e.target.closest('#peekX')){ if(!$('peek').classList.contains('big')) return peekTuck(true); peekShut = dest; return peekOff() } if($('peek').classList.contains('tuck')) return peekTuck(false); if(peekP){ autoStop(); lookAround(peekP) } };
 
 /* directions to one end of the job */
 function goTo(p, keep){
