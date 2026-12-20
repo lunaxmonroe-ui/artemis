@@ -461,12 +461,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612200550"></script>
-<script src="address.js?v=202612200550"></script>
+<script src="router.js?v=202612200715"></script>
+<script src="address.js?v=202612200715"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612200550';
+const VERSION = '202612200715';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1586,6 +1586,7 @@ function frontSpot(at, ring, lines, shop){
   }
   return hit ? {...hit, kind:'guess', shop: shop ? shop.name : ''} : null;
 }
+function loggedDoor(p){ const a = normAddr(p.title || ''), l = a.length >= 6 && dlLog.find(x => x.drop_door_lat != null && normAddr(x.drop_address || '') === a && dist({lat:x.drop_door_lat, lon:x.drop_door_lon}, p) < 120); return l ? {lat:l.drop_door_lat, lon:l.drop_door_lon} : null }
 function updateDoor(p){
   if(p !== dest) return;
   let door = null; const mine = findDoorMark(p);
@@ -1596,7 +1597,7 @@ function updateDoor(p){
   // last time's door, but only one you marked yourself: older auto-picked ones may be on the wrong building
   if(!door){ const h = dropsFor(p).find(d => d.door && (d.door.kind === 'mine' || d.door.kind === 'hist')); if(h) door = {lat:h.door.lat, lon:h.door.lon, kind:'hist'} }
   // where you really stood on an earlier logged drop at this exact address
-  if(!door){ const a = normAddr(p.title || ''), l = a.length >= 6 && dlLog.find(x => x.drop_door_lat != null && normAddr(x.drop_address || '') === a && dist({lat:x.drop_door_lat, lon:x.drop_door_lon}, p) < 120); if(l) door = {lat:l.drop_door_lat, lon:l.drop_door_lon, kind:'hist'} }
+  if(!door){ const l = loggedDoor(p); if(l) door = {...l, kind:'hist'} }
   // a mapped door only counts if it's on the same building as where you're going (and, for a shop, right by the shop)
   const shop = door ? null : shopFor(p), at = shop || p, ring = door ? null : buildingRing(at);
   if(!door){ let best = Infinity, hit = null; const lines = streetLines(p, shop), reach = shop ? 12 : ring ? 45 : 20;
@@ -2001,8 +2002,14 @@ async function addCarRoute(routes, pts){
    (main roads only when they save 2+ min), quiet backroads otherwise, short walk-the-bike bits allowed,
    and the ways you ride (shortcuts too) are learned from your recorded rides. Outside the area: the routing server as before. */
 const AR = window.ArtemisRouter || null;
-const cruiseMs = () => { const base = S.get('cruiseMs', 6.0); // half your usual speed, half how fast you're actually riding today (empty roads at 5am, rush hour, a slower bike)
-  try{ const d = rday(); if(d.movSec > 240) return Math.max(3.5, Math.min(8, (base + d.movM / d.movSec) / 2)) }catch(e){} return base }; // your riding speed between junctions, m/s (about 21.5 km/h), learned from your rides
+/* your speed while moving is what the route times are built on (lights and turns are added separately). Checked against real rides, Dec 2026:
+   24 km/h gave 20.8 min for a ride home that took 20.6; the old learned 18.4 gave 25.4. Last few riding days first, then today takes over as you ride */
+const cruiseMs = () => { let base = S.get('cruiseMs', 6.0);
+  try{ const today = new Date().toLocaleDateString('en-CA'), past = Object.keys(RL.days).filter(k => k < today && RL.days[k].movSec > 300).sort().slice(-3).map(k => RL.days[k]);
+    if(past.length) base = past.reduce((a, d) => a + d.movM, 0) / past.reduce((a, d) => a + d.movSec, 0);
+    const d = RL.days[today]; if(d && d.movSec > 120){ const w = Math.min(1, d.movSec / 600); base = base * (1 - w) + d.movM / d.movSec * w } }catch(e){}
+  return Math.max(3.5, Math.min(7.5, base)) };
+const quietHours = () => { const h = new Date().getHours(); return h >= 23 || h < 6 }; // lights change for you when nobody else is about // your riding speed between junctions, m/s (about 21.5 km/h), learned from your rides
 let arLoad = null, arFail = 0;
 function loadGraph(){
   if(!AR) return Promise.resolve(false);
@@ -2030,7 +2037,7 @@ async function localChoices(pts, brg = null){
   try{
     const job = !!shift || routePref() === 'fast' || ['pickup','drop','door'].includes(flow.stage), to = {...pts[1]}; // the quickest way wins, main road or not; on a job always
     const dp = dest && dist(pts[1], dest.door || dest) < 3 ? dest : null; if(dp && !to.street){ to.street = dp.street || ''; to.block = !!dp.block || ['mine','mapped'].includes(dp.door?.kind) } // your marked doors are trusted even round the corner
-    const rs = AR.routes(pts[0], to, {shift:job, ms:cruiseMs(), brg, alts:3, mainSave:0, dark:isDarkNow(), shut:parksShut()});
+    const rs = AR.routes(pts[0], to, {shift:job, ms:cruiseMs(), sig:quietHours() ? 4 : 10, brg, alts:3, mainSave:0, dark:isDarkNow(), shut:parksShut()});
     if(!rs || !rs.length) return null;
     if(job){ rs.sort((a, b) => a.duration - b.duration); rs.forEach((r, i) => { r.primary = i === 0 }) } // truly the quickest first, your own way included
     rs.forEach(r => { r.pref = r.kind === 'quiet' || r.kind === 'yours' ? 'quiet' : 'fast'; if(r.kind === 'quiet') r.quiet = true });
@@ -4671,7 +4678,8 @@ function dlDeliver(o = {}){ // o = {t, pos, to}: logged as of when you stood at 
     pickup_door_lat:j.pkDoor.lat, pickup_door_lon:j.pkDoor.lon,
     pickup_arrived_at:iso(j.pkArrived), picked_up_at:iso(j.pickedUp), wait_min: j.pkArrived ? r1((j.pickedUp - j.pkArrived) / 60000) : null,
     drop_address: to ? to.title : null, drop_area: pc ? pc.split(' ')[0] + (to.street ? ' · ' + to.street : '') : (to && to.street) || null,
-    drop_bike_lat:bike?.lat ?? null, drop_bike_lon:bike?.lon ?? null, drop_door_lat:at.lat, drop_door_lon:at.lon,
+    drop_bike_lat:bike?.lat ?? null, drop_bike_lon:bike?.lon ?? null, drop_door_lat:at.acc === 99 ? null : at.lat, drop_door_lon:at.acc === 99 ? null : at.lon, // 99 = worked out afterwards, too rough to call a door
+   
     drop_arrived_at:iso(arrived), delivered_at:iso(now),
     bike_to_door_min: arrived ? r1((now - arrived) / 60000) : null, job_min: r1((now - j.pickedUp) / 60000),
     eta_min: eta ? r1(eta.min) : null, minutes_saved: eta ? r1((eta.at - (arrived || now)) / 60000) : null,
@@ -5166,7 +5174,7 @@ const gpsOk = (ms = 6000) => me && Date.now() - me.t < ms;
 const riding = () => (me.speed || 0) > 2 || dlRideN > 0;
 const radius = p => p && p.rough ? 250 : 60;
 const targetOf = p => p && dest && dest.lat === p.lat && dest.lon === p.lon && dest.door ? dest.door : p;
-const toPlace = p => Math.min(dist(me, p), dist(me, targetOf(p)));
+const toPlace = p => { let d = Math.min(dist(me, p), dist(me, targetOf(p))); if(!p.door){ const l = loggedDoor(p); if(l) d = Math.min(d, dist(me, l)) } return d }; // the door itself counts even if the address pin is down the road
 
 /* close everything on the map that belongs to the last address */
 function clearTrip(){
@@ -5249,12 +5257,27 @@ function flowTick(){
   const d = toPlace(flow.drop), R = radius(flow.drop);
   const still = flow.drop.rough ? walked && stoppedFor(8000) : ((walked || d < 30) && stoppedFor(5000)) || stoppedFor(15000); // right by the door, 5 s is enough even with the bike beside you
   const left = flow.pickup && !flow.near && dist(me, flow.pickup) < 40 && d > 40; // still at the restaurant next door
-  if(flow.stage === 'drop'){ if(d < R && still && !left){ if(dlJob){ dlJob.dropBike = dlBikeFor(dlJob.pickedUp + 1000); dlSave() } stage('door', {door:{t:now, lat:me.lat, lon:me.lon, acc:me.acc, d}}) } return }
+  // the pin is only a guess at where the house is: if you got off and stayed put within reach of it, you've found the door
+  const found = flow.drop.near && d < 120 && walked && stoppedFor(20000) && !findDoorMark(flow.drop);
+  if(flow.stage === 'drop'){ if(((d < R && still) || found) && !left){ if(dlJob){ dlJob.dropBike = dlBikeFor(dlJob.pickedUp + 1000); dlSave() } stage('door', {door:{t:now, lat:me.lat, lon:me.lon, acc:me.acc, d}}) } return }
   // at the door: keep the closest spot you stood at; delivered once you leave
-  if(d < R && (me.speed || 0) < 1.5 && d <= flow.door.d + 6 && stoppedFor(4000)){ flow.door = {t:now, lat:me.lat, lon:me.lon, acc:me.acc, d:Math.min(d, flow.door.d)}; flowSave() }
+  if(d < Math.max(R, flow.door.d + 6) && (me.speed || 0) < 1.5 && d <= flow.door.d + 6 && stoppedFor(4000)){ flow.door = {t:now, lat:me.lat, lon:me.lon, acc:me.acc, d:Math.min(d, flow.door.d)}; flowSave() }
   else if((d > R + 30 && riding()) || d > R + 150){ finishDrop(); if(flow.stage === 'done'){ speak('Delivered'); clearTrip(); paintJob() } }
 }
 setInterval(() => { try{ flowTick() }catch(e){ console.warn('flow', e) } }, 2000);
+/* a job left open for hours (phone put away at the door): finish it with the time and place you really stopped near the address */
+function staleJob(){
+  if(!dlJob || !['drop','door'].includes(flow.stage) || Date.now() - dlJob.pickedUp < 2.5 * 3600000 || flow.kept) return;
+  const to = flow.drop, T = dlJob.trace || [], P = i => ({lat:T[i][1], lon:T[i][0]});
+  if(!flow.door && to) for(let i = 0; i < T.length; i++){ const d = dist(P(i), to); if(d > 150) continue;
+    let j = i + 1; while(j < T.length && dist(P(j), P(i)) < 60) j++; // how long until you were somewhere else?
+    if((j < T.length ? T[j][2] : (Date.now() - dlJob.pickedUp) / 1000) - T[i][2] < 240) continue;
+    flow.door = {t:dlJob.pickedUp + T[i][2] * 1000, ...P(i), acc:99, d}; break }
+  if(flow.door){ const at = flow.door.t; finishDrop(); if(flow.stage === 'done'){ flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob(); askDone('undo'); dlSync();
+    askShow({kind:'undo', gone:true, ms:15000, title:'Finished your last job', sub:[to?.title, 'delivered ' + hhmm(at)].filter(Boolean).join(' · '), btns:[{t:'OK', cls:'y'}]}) } return }
+  askShow({kind:'stale', keep:true, title:'Still on this job?', sub:to ? to.title : '', until:() => !!dlJob, btns:[{t:'Still on it', cls:'y', fn:() => { flow.kept = true; flowSave() }}, {t:'Cancel it', fn:() => { dlJob = null; dlSave(); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]});
+}
+setInterval(() => { try{ staleJob() }catch(e){} }, 300000); setTimeout(() => { try{ staleJob() }catch(e){ console.warn('stale', e) } }, 2500);
 
 /* back a step, on a step */
 let undone = null; // the pickup you just undid: if you go forward again soon, its real time and trace come back

@@ -12,7 +12,7 @@ let G = null;
 const CLS_SPEED = [1.0, 0.97, 0.9, 0.75, 0.9, 0.75, 1, 1];
 const CLS_NAME = ['', '', '', '', 'the cycle path', 'the path', 'the footpath', 'the steps'];
 const WALK_MS = 1.3, STEPS_MS = 0.55;  // pushing the bike; carrying it up/down steps
-const SIGNAL_S = 10;                   // average wait at traffic lights
+let SIGNAL_S = 10;                     // average wait at traffic lights (routes() sets it: shorter in the small hours)
 const DISMOUNT_S = 12;                 // getting off to walk, and back on
 const BARRIER_S = 20;                  // lifting the bike through a kissing gate/stile
 const TURN_S = 4, SHARP_S = 9;          // slowing down for a turn / a sharp turn
@@ -434,7 +434,7 @@ function makeSteps(segs){
    o: {shift, ms (your cruising speed m/s), brg (heading), alts (how many others), mainSave (seconds main roads must save), dark} */
 R.routes = function(from, to, o = {}){
   if(!G) return null;
-  const ms = o.ms || 5.6, mainSave = o.mainSave ?? 120;
+  SIGNAL_S = o.sig ?? 10; const ms = o.ms || 5.6, mainSave = o.mainSave ?? 120;
   const S = starts(from, o.brg), T = ends(to); if(!S.length || !T.length) return null;
   const run = (mode, pen, own) => { const p = searchE(S, T, {mode, ms, pen, to, dark:o.dark, shut:o.shut, own}); return p ? build(p, from, to, ms) : null };
   const fast = run('fast'), quiet = run('quiet'), calm = o.shift ? run('nomain') : null;
