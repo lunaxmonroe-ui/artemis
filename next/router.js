@@ -250,12 +250,29 @@ function learnedSec(e, ms){ // your own time along this street (lights and hills
   const v = G.spd.get(e); if(!v || v[2] < 2 || v[1] <= 0) return null;
   const sp = Math.max(ms * 0.3, Math.min(ms * 1.4, v[0] / v[1])); return G.len[e] / sp;
 }
+/* ---------- hills ----------
+   Speed up or down a slope on an assisted hire bike: rider plus motor put out about 370 W, bike and rider weigh about 125 kg.
+   Up to about 3% the motor keeps you at your usual speed; 5% is about 17 km/h, 8% about 11. Downhill you gain a little, then brake. */
+const HILL_W = 370, HILL_KG = 125, climbMs = new Float32Array(26); // index = slope in %
+for(let g = 0; g < 26; g++){ let lo = 0.8, hi = 12; for(let i = 0; i < 40; i++){ const v = (lo + hi) / 2; (HILL_KG * 9.81 * (g / 100 + 0.01) * v + 0.36 * v ** 3 < HILL_W) ? lo = v : hi = v } climbMs[g] = lo }
+const climbAt = g => { const x = Math.min(24.99, g), i = Math.floor(x); return climbMs[i] + (climbMs[i + 1] - climbMs[i]) * (x - i) };
+let HG = null;
+R.heights = function(h){ HG = h; if(G) G.ht = null };
+const heightAt = (lat, lon) => { const x = (lon - HG.w) / HG.dx, y = (lat - HG.s) / HG.dy, i = Math.floor(x), j = Math.floor(y); if(i < 0 || j < 0 || i >= HG.nx - 1 || j >= HG.ny - 1) return null;
+  const k = j * HG.nx + i, a = x - i, b = y - j, h = HG.h; return ((h[k] * (1-a) + h[k+1] * a) * (1-b) + (h[k+HG.nx] * (1-a) + h[k+HG.nx+1] * a) * b) / 10 };
+R.heightAt = (lat, lon) => HG ? heightAt(lat, lon) : null;
+function hillMs(e, ms){ // your speed on this stretch, with its slope
+  if(!HG) return ms; if(!G.ht){ G.ht = new Float32Array(G.n); for(let v = 0; v < G.n; v++) G.ht[v] = heightAt(G.lat[v], G.lon[v]) ?? NaN }
+  const a = G.ht[G.from[e]], b = G.ht[G.to[e]]; if(!(a === a) || !(b === b)) return ms;
+  const g = (b - a) / Math.max(25, G.len[e]) * 100; // very short stretches: don't let rounding turn into a cliff
+  return g > 0 ? Math.min(ms, climbAt(g)) : g < -7 ? ms : ms * (1 + Math.min(0.1, -g * 0.033));
+}
 function edgeSec(e, ms){
   const b = G.bits[e];
   if(b & E_STEPS) return G.len[e] / STEPS_MS;
   if(b & E_WALK) return G.len[e] / WALK_MS;
   const ls = learnedSec(e, ms); if(ls != null) return ls;
-  return G.len[e] / (ms * CLS_SPEED[G.cls[e]] * (b & E_ROUGH ? 0.75 : 1));
+  return G.len[e] / (hillMs(e, ms) * CLS_SPEED[G.cls[e]] * (b & E_ROUGH ? 0.75 : 1));
 }
 const streetKey = x => String(x || '').toLowerCase().replace(/[.'’`]/g, '').split(/[^a-z0-9]+/).filter(Boolean).map(w => ({rd:'road', st:'street', ave:'avenue', av:'avenue', ln:'lane', gdns:'gardens', gdn:'garden', sq:'square', pl:'place', cres:'crescent', ter:'terrace', terr:'terrace', cl:'close', dr:'drive', gr:'grove', ct:'court', pk:'park', hl:'hill', wy:'way', mws:'mews'})[w] || w).join('');
 /* every stretch of road near a point, with where along it the point sits: [edge, share along it, metres away] */

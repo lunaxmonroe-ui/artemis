@@ -236,6 +236,15 @@ body.following #locBtn{display:none}
 .nb{border:0;border-radius:12px;background:#f0f0f0;font-weight:600;min-height:48px}.nb svg{width:22px;height:22px}
 #nextBtn{margin-top:10px;width:100%;background:#000!important}
 /* job card */
+.altTag{z-index:1}
+#waySt{position:absolute;right:12px;top:-60px;height:48px;padding:0 18px 0 14px;border-radius:24px;background:#fff;color:#000;font-size:16px;font-weight:700;display:flex;align-items:center;gap:6px;box-shadow:0 2px 10px rgba(0,0,0,.25);border:0}#waySt svg{width:20px;height:20px}
+#wayBar{display:flex;align-items:center;gap:10px;padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid #e5e5e5}#wayBar.hide{display:none}#wayBar span{flex:1;min-width:0}#wayBar b,#wayBar small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#wayBar b{font-size:17px}#wayBar small{font-size:14px;color:#555}#wayBar button{height:44px;padding:0 16px;border-radius:22px;background:#efefef;font-weight:700;font-size:15px;border:0;color:#000}
+.wy{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 4px;background:none;border:0;border-bottom:1px solid #eee;color:#000;min-height:56px}.wy span{flex:1;min-width:0}.wy b{display:block;font-size:17px}.wy small{display:block;font-size:14px;color:#555}.wy i{font-style:normal;font-weight:700;font-size:15px;white-space:nowrap}
+#peek{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 112px);z-index:5;width:132px;height:152px;border-radius:16px;background:#ddd;box-shadow:0 3px 14px rgba(0,0,0,.35);border:3px solid #fff;overflow:visible;transition:transform .3s,top .2s;cursor:pointer}#peek.hide{display:none}
+#peek .pv{position:absolute;inset:0;border-radius:13px;overflow:hidden}#peekF{position:absolute;left:0;top:-24px;width:264px;height:360px;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none;margin-top:0}#peek.sky #peekF{display:none}#peekS{display:none;position:absolute;inset:0}#peek.sky #peekS{display:block}#peekS img{position:absolute;max-width:none}#peekS u{position:absolute;left:57px;top:57px;width:18px;height:18px;border-radius:50%;background:#FF1A8C;border:3px solid #fff;box-sizing:border-box}
+#peek>b{position:absolute;left:6px;bottom:6px;background:#fff;color:#000;border-radius:10px;padding:3px 9px;font-size:13px;font-weight:700}#peekX{position:absolute;right:-6px;top:-12px;width:44px;height:44px;border:0;background:none;display:grid;place-items:center}#peekX::after{content:'';width:26px;height:26px;border-radius:50%;background:#000 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7L7 17'/%3E%3C/svg%3E") center/18px no-repeat}
+#peek .tab{display:none;position:absolute;left:-46px;top:46px;width:44px;height:56px;border-radius:14px 0 0 14px;background:#fff;box-shadow:-2px 2px 8px rgba(0,0,0,.25);place-items:center}#peek .tab svg{width:24px;height:24px}#peek.tuck{transform:translateX(145px)}#peek.tuck .tab{display:grid}#peek.tuck #peekX{display:none}
+body:has(#ask.show) #peek{top:calc(env(safe-area-inset-top) + 290px)}body:has(#look:not(.hide)) #peek{display:none}
 .pk{width:30px;height:30px;border-radius:8px;background:#1558d6;color:#fff;font-weight:800;font-size:19px;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 #navJob:not(:empty){border-top:1px solid #e8e8e8;margin-top:12px;padding-top:12px}
 #job .bars{display:flex;gap:6px;margin-bottom:10px}#job .bars i{flex:1;height:4px;border-radius:2px;background:#e2e2e2}#job .bars i.on{background:#000}
@@ -385,7 +394,8 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <div class="chips" id="tipQuick" style="margin-top:8px"></div>
   <button class="chip" id="tipSave" style="margin-top:8px;width:100%;background:#14B85A;color:#fff;font-weight:700;border:0">Save tip</button>
 </div>
-<div id="navBot" class="hide">
+<div id="peek" class="hide" role="button" aria-label="Picture of the door. Tap for the full view"><div class="pv"><iframe id="peekF" title="Street View of the door" tabindex="-1"></iframe><div id="peekS"></div></div><b id="peekN">Door</b><button id="peekX" aria-label="Tuck away"></button><span class="tab"></span></div>
+<div id="navBot" class="hide"><button id="waySt" aria-label="Add a stop on the way"></button><div id="wayBar" class="hide"></div>
   <div class="nrow">
     <div id="spd" class="hide" aria-label="Speed"><b id="spdN">0</b><small>mph</small></div>
     <div id="navSum"></div>
@@ -461,12 +471,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612200715"></script>
-<script src="address.js?v=202612200715"></script>
+<script src="router.js?v=202612200800"></script>
+<script src="address.js?v=202612200800"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612200715';
+const VERSION = '202612200800';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2019,7 +2029,7 @@ function loadGraph(){
   arLoad = (async () => {
     try{
       const r = await fetch('../pack/graph.json?w=' + Math.floor(Date.now() / 864e5), {cache:'no-cache'}); if(!r.ok) throw new Error('graph ' + r.status);
-      AR.load(await r.json()); learnRides(); return true;
+      AR.load(await r.json()); learnRides(); loadHeights(); return true;
     }catch(e){ arFail = Date.now(); try{ rlog('error', 'own routes: map not loaded') }catch(x){} return false }
     finally{ arLoad = null }
   })();
@@ -2030,7 +2040,11 @@ function parksShut(){ const d = new Date(), h = d.getHours() + d.getMinutes() / 
 function isDarkNow(){ const d = new Date(), m = d.getMonth(), h = d.getHours() + d.getMinutes() / 60;
   const set = [16.2, 17, 18, 19.8, 20.6, 21.2, 21.2, 20.5, 19.4, 18.3, 16.5, 16][m], rise = [8, 7.4, 6.4, 6.3, 5.3, 4.8, 5, 5.6, 6.5, 7.3, 7.1, 7.9][m];
   return h < rise || h > set + 0.4 }
+/* hills: ground heights for the zone, kept on the phone (the land doesn't change) */
+let heightsT = null;
+function loadHeights(){ return heightsT || (heightsT = (async () => { const k = 'pack:height1'; try{ let d = await OVC.get(k).catch(() => null); if(!d){ const r = await fetch('../pack/height.json?v=1'); if(!r.ok) throw 0; d = await r.json(); OVC.put(k, d) } AR.heights(d); return true }catch(e){ heightsT = null; return false } })()) }
 async function localChoices(pts, brg = null){
+  await within(loadHeights(), 2500);
   if(!AR || pts.length !== 2) return null;
   if(!AR.ready() && !(await within(loadGraph(), 5000, false))) return null;
   if(!AR.covers(pts[0]) || !AR.covers(pts[1])) return null;
@@ -2603,22 +2617,22 @@ async function navTick(){
   try{ if(!nav.arrived) parkTick(toDest) }catch(e){ console.warn('park', e) }
   // "arrived" means at the door: within 12 m, or stopped close by, or starting to ride past it. It used to be said 22 m short every time
   const pastIt = toDest > (nav.minDest ?? 1e9) + 6; nav.minDest = Math.min(nav.minDest ?? 1e9, toDest);
-  if(!nav.arrived && (toDest < (nav.mode === 'walk' ? 10 : 12) || (toDest < 25 && (pastIt || ((me.speed || 0) < 1 && stoppedFor(5000)))))){
-    nav.arrived = true; const n = findNote(dest); if(!nav.via) logDrop();
+  if(!nav.arrived && (toDest < (nav.mode === 'walk' ? 10 : 12) || (toDest < 25 && (pastIt || ((me.speed || 0) < 1 && stoppedFor(5000)))) || (onward && toDest < 50 && (me.speed || 0) < 1 && stoppedFor(8000)))){
+    nav.arrived = true; const n = findNote(dest); if(!nav.via && !onward) logDrop();
     try{
       const own0 = !!nav.own, act = (Date.now() - nav.t0) / 1000;
       rlog('trip', {mode:nav.mode, pref:nav.pref, plan:nav.plan, actual:act, dist:nav.dist0, mainPct:nav.route.mainPct ?? null, own:own0, shortcuts:nav.route.shortcuts || 0});
       if(nav.mode === 'bike') learnSpeed(nav.plan, act, nav.dist0, own0);
       rideSave(); setTimeout(() => { try{ dlReportUp() }catch(e){} }, 1500);
       const door = dest.door; rlog('arrival', {door: door ? door.kind : null, walk: door ? Math.round(dist(me, door)) : null, side: nav.side || null});
-      if(flow.stage === 'idle' && !nav.via && !findDoorMark(dest)){ const p0 = dest; askShow({kind:'door', title:'Is this the right spot?', sub:'Tap when you’re at the door and Artemis will bring you here next time', until:() => me && dist(me, p0) < 200, btns:[{t:'Save this spot', cls:'y', fn:() => { if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); const m = saveDoor(p0, me.lat, me.lon); askTip(m) }}, {t:'No'}]}) }
+      if(flow.stage === 'idle' && !onward && !nav.via && !findDoorMark(dest)){ const p0 = dest; askShow({kind:'door', title:'Is this the right spot?', sub:'Tap when you’re at the door and Artemis will bring you here next time', until:() => me && dist(me, p0) < 200, btns:[{t:'Save this spot', cls:'y', fn:() => { if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); const m = saveDoor(p0, me.lat, me.lon); askTip(m) }}, {t:'No'}]}) }
       if(door && dist(me, door) > 10) arriveWatch = {t:Date.now(), door, day: rday().arrivals.length - 1};
-      const pk = dest.pickup || nearPickup(dest) || (dest.food ? dest.title : null); if(pk && !waitS) startWait(pk);
+      const pk = dest.pickup || nearPickup(dest) || (dest.food ? dest.title : null); if(pk && !waitS && !onward) startWait(pk);
     }catch(e){}
     const extra = trip.active && !nav.via ? tripArrived() : '';
     const walk = nav.mode === 'bike' && dest.door && dist(me, dest.door) > 10 ? `. Follow the dotted line, about ${fmtDist(dist(me, dest.door)).replace(' m', ' metres')} to the door` : '';
     const sd = nav.side || destSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
-    speak('You have arrived' + sideTxt + walk + (dest.door?.tip ? '. ' + dest.door.tip : '') + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
+    if(onward){ speak('You’re at your stop' + sideTxt + '. Ride off when you’re ready'); popWay() } else speak('You have arrived' + sideTxt + walk + (dest.door?.tip ? '. ' + dest.door.tip : '') + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
     $('navDist').textContent = sd === 'left' ? 'Arrived · ◀ left' : sd === 'right' ? 'Arrived · right ▶' : 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; $('navSum').innerHTML = '<b>Arrived</b>'; try{ parkTick(toDest) }catch(e){} return;
   }
@@ -2655,7 +2669,7 @@ async function navTick(){
   let rem = d; if(onIt && st[nav.i]._at != null) rem = Math.max(0, pr.total - nav.at); else for(let j = nav.i; j < st.length; j++) rem += st[j].distance;
   const speed = nav.mode === 'walk' ? 1.35 : BIKE_MS(), mins = Math.max(1, Math.round((nav.route.local && onIt ? remSec(nav.route) : rem/speed) / 60));
   const eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
-  $('navSum').innerHTML = `<b>${eta}</b>${(rem / 1609.34).toFixed(rem < 16093 ? 1 : 0)} mi · ${mins} min${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}`;
+  $('navSum').innerHTML = `<b>${eta}</b>${(rem / 1609.34).toFixed(rem < 16093 ? 1 : 0)} mi · ${mins} min${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}`; try{ paintWay(mins) }catch(e){}
   // off route? adapt to you: if you're riding one of the pink ways, that becomes your route; otherwise a new route
   // that starts the way you're heading (no U-turns back to the old line)
   // GPS-aware limit (15 m accuracy -> ~38 m), and higher once you've clearly been riding your own way (3+ times in 5 min)
@@ -2700,6 +2714,7 @@ function destSide(){
   return cross > 0 ? 'left' : 'right';
 }
 function endNav(switching){
+  if(!switching) dropWay(); peekOff();
   clearPark();
   if(!switching) window.nav_active = false;
   if(!switching && nav && !nav.arrived){ try{ rideSave(); setTimeout(() => { try{ dlReportUp() }catch(e){} }, 1500) }catch(e){} }
@@ -2849,7 +2864,7 @@ function openNavAdd(){
   $('naC').onclick = closeModal;
   setTimeout(() => $('naQ').focus(), 60);
 }
-$('navAdd').onclick = openNavAdd;
+$('navAdd').onclick = () => openWay();
 
 /* ---------- Look around: Mapillary street photos ---------- */
 let mlyViewer = null;
@@ -4545,7 +4560,7 @@ function dlTrace(){
 function dlMiles(tr){ let m = 0; for(let i = 1; i < tr.length; i++){ const d = dist({lon:tr[i-1][0], lat:tr[i-1][1]}, {lon:tr[i][0], lat:tr[i][1]}); if(d < 200) m += d } return m / 1609.34 }
 /* minutes saved: only from a route to the drop started after (or just before) Pick up, never a leftover one */
 function dlEta(){
-  if(!dlJob || !nav || nav.via || nav.arrived || !dest || dest.food || dest.pickup) return;
+  if(!dlJob || !nav || nav.via || onward || nav.arrived || !dest || dest.food || dest.pickup) return;
   if(!(nav.plan >= 60) || nav.t0 < dlJob.pickedUp - 5 * 60000) return;
   if(dlJob.eta && dlJob.eta.t0 >= nav.t0) return;
   dlJob.eta = {min: nav.plan / 60, at: nav.t0 + nav.plan * 1000, t0: nav.t0}; S.set('dlJob', dlJob);
@@ -4561,7 +4576,7 @@ setInterval(() => { try{ dlTrace() }catch(e){} }, 5000);
    Ignored for 40 s, a pop-up shrinks to a small dot at the top right; tap the dot to bring it back. */
 const ASK_FADE = 40000;
 let askCur = null, askWait = [], lastDrop = null;
-const ASK_IC = {which:'📍', park:'🅿️', sign:'☁️', pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪', faster:'⚡'};
+const ASK_IC = {way:'📍', which:'📍', park:'🅿️', sign:'☁️', pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪', faster:'⚡'};
 function askShow(a){ // a = {kind, title, sub, btns:[{t, cls, fn}], until: () => still relevant?}
   if(askCur && askCur.kind !== a.kind && !askCur.gone) askPark(askCur);
   askWait = askWait.filter(x => x.kind !== a.kind);
@@ -5178,12 +5193,74 @@ const toPlace = p => { let d = Math.min(dist(me, p), dist(me, targetOf(p))); if(
 
 /* close everything on the map that belongs to the last address */
 function clearTrip(){
+  dropWay();
   autoStop(); dest = null; destMarker?.remove(); doorMarker?.remove(); $('card').classList.add('hide');
   if(nav) endNav(); else { map.getSource('route')?.setData(EMPTY); clearDoorPath() }
 }
+/* ---------- a stop on the way: go there first, then carry on to where you were going. The job itself isn't touched ---------- */
+let onward = null; // {to, stop, sec}
+const wayLine = c => { if(!map.getSource('onward')){ if(!c) return; map.addSource('onward', {type:'geojson', data:EMPTY}); map.addLayer({id:'onward', type:'line', source:'onward', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#F58CC0','line-width':6,'line-dasharray':[0.1, 1.8]}}, map.getLayer('alt-case') ? 'alt-case' : undefined) } map.getSource('onward').setData(c || EMPTY) };
+function dropWay(){ if(!onward) return; onward = null; try{ wayLine(null); askDone('way') }catch(e){} $('wayBar').classList.add('hide') }
+const wayName = p => p.pickup || p.title;
+function goVia(p){
+  const to = onward ? onward.to : dest && (nav || flow.stage !== 'idle') ? {...dest} : null; if(!to) return goTo(p);
+  closeModal(); if(dist(p, to) < 25) return toast('That’s where you’re already going');
+  onward = {to, stop:p, sec:null}; goTo(p, true); speak('Stop added: ' + wayName(p), true);
+  (async () => { try{ await loadGraph(); const r = AR.routes({lat:p.lat, lon:p.lon}, {...(to.door || to), street:to.street}, {shift:true, mainSave:0, alts:0, ms:cruiseMs(), shut:parksShut()})?.[0]; if(r && onward && onward.stop === p){ onward.sec = r.duration; wayLine({type:'Feature', geometry:r.geometry, properties:{}}); if(nav) navTick() } }catch(e){} })();
+}
+function carryOn(){ if(!onward) return; const to = onward.to; dropWay(); goTo(to) }
+function popWay(){ if(!onward) return; askShow({kind:'way', keep:true, title:'At your stop', sub:'Next: ' + wayName(onward.to), until:() => !!onward, btns:[{t:'Carry on', cls:'y', fn:carryOn}, {t:'Stay here'}]}) }
+function paintWay(mins){ const el = $('wayBar'); if(!onward || !nav){ el.classList.add('hide'); return } el.classList.remove('hide');
+  const t = onward.sec != null && !nav.arrived ? new Date(Date.now() + (mins * 60 + onward.sec + 120) * 1000).toTimeString().slice(0, 5) : ''; // about 2 minutes at the stop
+  const h = `<span><b>Stop: ${esc(wayName(onward.stop))}</b><small>then ${t ? t + ' · ' : ''}${esc(wayName(onward.to))}</small></span><button>Skip stop</button>`; if(el.dataset.h !== h){ el.dataset.h = h; el.innerHTML = h; el.querySelector('button').onclick = carryOn } }
+setInterval(() => { try{ if(onward && nav && nav.arrived && riding() && dist(me, onward.stop) > 60){ speak('Carrying on to ' + wayName(onward.to)); carryOn() } }catch(e){} }, 2000); // ride off and it carries on by itself
+/* places near the road ahead, best first by how long they really add */
+const WAY_KINDS = [['Shop', /^(convenience|supermarket|newsagent)$/], ['Coffee', /^(cafe|coffee)$/], ['Food', /^(fast_food|bakery|restaurant|deli)$/], ['Pharmacy', /^(pharmacy|chemist)$/]];
+async function wayNear(rx){ await packNameList(); await within(addrPack(), 4000); const c = nav ? nav.route.geometry.coordinates : []; let from = 0, b = 1e9; c.forEach((x, i) => { const d = dist(me, {lon:x[0], lat:x[1]}); if(d < b){ b = d; from = i } });
+  const ahead = c.slice(from), L = []; if(ahead.length < 2) return [];
+  const xs = ahead.map(q => q[0]), ys = ahead.map(q => q[1]), m = 0.004, box = [Math.min(...xs) - m, Math.min(...ys) - m * 0.65, Math.max(...xs) + m, Math.max(...ys) + m * 0.65];
+  for(const n of NAMES_L){ const x = n.x; if(!rx.test(x[7]) || x[3] < box[0] || x[3] > box[2] || x[2] < box[1] || x[2] > box[3]) continue; const p = {lat:x[2], lon:x[3]}, off = distToLine(p, ahead); if(off < 220 && dist(me, p) > 60) L.push({title:x[0], lat:x[2], lon:x[3], street:x[5] || '', pc:x[6] || '', num:'', sub:[x[4], x[5]].filter(Boolean).join(' '), off, d:dist(me, p)}) }
+  return L.sort((a, b) => a.off + a.d * 0.05 - b.off - b.d * 0.05).slice(0, 6) }
+function wayExtra(p){ try{ const to = onward ? onward.to : dest, o = {shift:true, mainSave:0, alts:0, ms:cruiseMs(), shut:parksShut()}, a = AR.routes(me, p, o)?.[0], b = AR.routes(p, {...(to.door || to), street:to.street}, o)?.[0], c = AR.routes(me, {...(to.door || to), street:to.street}, o)?.[0]; return a && b && c ? Math.max(0, Math.round((a.duration + b.duration - c.duration) / 60)) : null }catch(e){ return null } }
+function openWay(){
+  if(!nav || !me) return toast('Start a route first, then add a stop'); let seq = 0, t;
+  modal(`<h3>Add a stop on the way</h3><input id="wyQ" type="search" placeholder="Shop, address or postcode" autocomplete="off" enterkeyhint="search">
+    <div class="chips" style="margin-top:10px"><button class="chip" id="wyP">Paste</button>${WAY_KINDS.map((k, i) => `<button class="chip" data-w="${i}">${k[0]}</button>`).join('')}</div><div id="wyL" style="margin-top:8px"></div><div class="row"><button class="btn" id="wyX">Close</button></div>`);
+  const box = $('wyL'), note = t => { box.innerHTML = `<p class="sub" style="margin:8px 0">${t}</p>` };
+  const show = async L => { const me2 = ++seq; if(!L.length) return note('Nothing found. Try the postcode'); box.innerHTML = L.map((x, i) => `<button class="wy" data-i="${i}"><span><b>${esc(x.title)}</b><small>${esc(x.sub || x.pc || '')}</small></span><i></i></button>`).join('');
+    box.querySelectorAll('.wy').forEach(b => b.onclick = () => goVia(L[+b.dataset.i]));
+    for(let i = 0; i < L.length; i++){ await new Promise(r => setTimeout(r, 20)); if(me2 !== seq || !$('wyL')) return; const m = wayExtra(L[i]), el = box.querySelector(`[data-i="${i}"] i`); if(el) el.textContent = m == null ? '' : m === 0 ? 'No extra time' : '+' + m + ' min' } };
+  const find = async v => { const me2 = ++seq; v = v.trim(); if(v.length < 3) return; note('Searching…'); const out = [];
+    const P = await within(addrPack(), 5000), a = P && P.parse(v); if(a && (a.num || a.block || a.pc)){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous) out.push(p) }
+    if(!out.length) out.push(...(await within(nameSearch(v), 5000) || []).slice(0, 6)); if(!out.length) out.push(...(await within(findPlaces(v), 6000) || []).slice(0, 6)); if(me2 === seq) show(out) };
+  $('wyQ').oninput = () => { clearTimeout(t); t = setTimeout(() => find($('wyQ').value), 400) }; $('wyQ').onkeydown = e => { if(e.key === 'Enter'){ clearTimeout(t); $('wyQ').blur(); find($('wyQ').value) } };
+  $('wyP').onclick = async () => { try{ const v = (await navigator.clipboard.readText()).replace(/\s+/g, ' ').trim(); $('wyQ').value = v; find(v) }catch(e){ toast('Nothing to paste') } };
+  box.parentNode.querySelectorAll('[data-w]').forEach(b => b.onclick = async () => { box.parentNode.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('on', x === b)); note('Looking along your route…'); const L = await wayNear(WAY_KINDS[+b.dataset.w][1]); L.length ? show(L) : note('None close to your route') });
+  $('wyX').onclick = closeModal;
+}
+$('waySt').onclick = openWay;
+
+/* ---------- a small picture of the door at the side of the map: shown as you set off, tucked away while you ride, back when you're close ---------- */
+let peekT = null, peekP = null, peekNear = false;
+function peekOff(){ clearTimeout(peekT); peekP = null; peekNear = false; $('peek').classList.add('hide'); $('peekF').src = 'about:blank' }
+function peekTuck(on){ $('peek').classList.toggle('tuck', on) }
+/* from above, when there's no Google key on this phone: the photo tiles around the door */
+function peekSky(t){ const z = 19, n = 2 ** z, x = (t.lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(t.lat * Math.PI / 180)) / Math.PI) / 2 * n, px = v => Math.round(v * 256 * 0.7); let h = '';
+  for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++){ const X = Math.floor(x) + i, Y = Math.floor(y) + j; h += `<img alt="" onerror="this.remove()" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${Y}/${X}" style="left:${px(X - x) + 66}px;top:${px(Y - y) + 66}px;width:${px(1)}px;height:${px(1)}px">` }
+  $('peekS').innerHTML = h + '<u></u>' }
+function peekShow(p){ if(!p || p.rough) return; const v = lookSpot(p), key = S.get('gkey', ''), t = p.door || p; peekP = p;
+  $('peek').classList.toggle('sky', !key);
+  if(key){ const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if($('peekF').src !== u) $('peekF').src = u } else peekSky(t);
+  $('peekN').textContent = p.near && !p.door || v.guess ? 'Rough view' : p.pickup || p.food ? 'Entrance' : 'Door'; $('peek').classList.remove('hide'); peekTuck(false) }
+function peekTick(){ if(!nav || !dest || nav.via || dest.rough){ if(peekP) peekOff(); return }
+  if(peekP !== dest){ peekNear = false; peekShow(dest); clearTimeout(peekT); peekT = setTimeout(() => { if(!peekNear) peekTuck(true) }, 15000) }
+  else if(nav.near && !peekNear){ peekNear = true; clearTimeout(peekT); peekShow(dest) } } // the pin has settled on the door by now: aim again
+setInterval(() => { try{ peekTick() }catch(e){ console.warn('peek', e) } }, 1000);
+$('peek').onclick = e => { if(e.target.closest('#peekX')) return peekTuck(true); if($('peek').classList.contains('tuck')) return peekTuck(false); if(peekP) lookAround(peekP) };
+
 /* directions to one end of the job */
-function goTo(p){
-  if(!p) return; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
+function goTo(p, keep){
+  if(!p) return; if(!keep) dropWay(); if(nav){ try{ rideSave() }catch(e){} endNav(true) }
   showPlace({...p}, false);
   if(me && dist(me, p) < 50){ $('card').classList.add('hide'); paintJob(); return } // already there
   $('card').classList.add('hide'); startNav('bike', null, true, true).then(paintJob);
@@ -5366,7 +5443,7 @@ popJob(); setTimeout(popSignIn, 9000);
 
 /* plain line icons, and everything that left the screen goes in the menu */
 $('menuBtn').innerHTML = LINE.menu; $('locBtn').innerHTML = LINE.loc;
-$('navAdd').innerHTML = LINE.pin + 'Stop'; $('doorFab').innerHTML = LINE.door + 'Door'; $('navMore').innerHTML = LI('<path d="M6 12v.1M12 12v.1M18 12v.1" stroke-width="3.5"/>');
+$('navAdd').innerHTML = LINE.pin + 'Stop'; $('waySt').innerHTML = LI('<path d="M12 5v14M5 12h14" stroke-width="2.600"/>') + 'Stop'; $('peek').querySelector('.tab').innerHTML = LINE.eye; $('doorFab').innerHTML = LINE.door + 'Door'; $('navMore').innerHTML = LI('<path d="M6 12v.1M12 12v.1M18 12v.1" stroke-width="3.5"/>');
 $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.scan + 'Scan'; $('offerTab').innerHTML = LINE.coin + 'Offer'; $('navOffer').innerHTML = LINE.coin + 'Offer';
 { const M = {searchOpen:'search', offerBtn:'coin', dlHist:'list', holeList:'warn', shiftBtn:'clock', pinBtn:'pin', nearBtn:'bike', d3Btn:'cube', doorFab:'door', learnBtn:'learn'};
   for(const t of TOOLS) t[1] = LINE[M[t[0]] || 'pin'];

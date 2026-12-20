@@ -24,4 +24,8 @@ const roadGap = (s, name) => { let d = 1e9; for(const l of R.lines(name)){ const
 const shops = J('names.json').filter(x => x[5] && onMap.has(A.key(x[5]))).filter((x, i) => i % 5 === 0).map(x => ({lat:x[2], lon:x[3], street:x[5]}));
 const share = f => { let y = 0, n = 0; for(const x of shops){ const s = R.spot({lat:x.lat, lon:x.lon, street:f(x)}); if(!s) continue; n++; if(roadGap(s, x.street) < 8) y++ } return 100 * y / n };
 const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(told > 90, `look around, street known: right road ${told.toFixed(1)}% of ${shops.length}`); ok(guessed > 78, `look around, street not given: right road ${guessed.toFixed(1)}%`);
+// Hills: slower up than down, flat unchanged, and the numbers are sane
+{ const H = J('height.json'); const a = {lat:51.5655, lon:-0.1349}, b = {lat:51.5712, lon:-0.1438}, o = {ms:6, shift:true, mainSave:0, alts:0}; // Archway up to Highgate
+  const flat = R.routes(a, b, o)[0].duration; R.heights(H); const up = R.routes(a, b, o)[0].duration, down = R.routes(b, a, o)[0].duration;
+  ok(up > flat * 1.15 && up < flat * 3, `Highgate Hill: up ${Math.round(up)} s, without hills ${Math.round(flat)} s`); ok(down < up * 0.85, `and quicker down: ${Math.round(down)} s`); R.heights(null) }
 process.exit(fails ? 1 : 0);
