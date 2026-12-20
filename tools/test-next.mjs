@@ -34,4 +34,10 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
     const b = q.brg * Math.PI / 180, side = (t.lon - q.lon) * 69200 * Math.cos(b) - (t.lat - q.lat) * 110540 * Math.sin(b) > 0 ? 1 : -1, rows = A._rows(s), keep = rows.slice(); rows.splice(0, rows.length, ...keep.filter(r => r.num !== x[0]));
     const g = A.sideOf(s, x[0], q); rows.splice(0, rows.length, ...keep); if(g) g === side ? right++ : wrong++ }
   ok(100 * right / (right + wrong) > 94 && (right + wrong) / n > 0.7, `which side of the street: ${(100 * right / (right + wrong)).toFixed(1)}% right, knows ${(100 * (right + wrong) / n).toFixed(0)}% of ${n}`) }
+// Other ways: most trips have one that takes about the same time, never slower than that, and nobody is sent down the North Circular
+{ const z = J('names.json').filter(x => x[2] > 51.53 && x[2] < 51.612 && x[3] > -0.15 && x[3] < -0.07); let s = 7, n = 0, some = 0, slow = 0, ring = 0; const rn = () => (s = s * 16807 % 2147483647) / 2147483647, o = {ms:6.4, shift:true, mainSave:0, alts:0};
+  for(let i = 0; i < 60; i++){ const a = z[rn() * z.length | 0], b = z[rn() * z.length | 0], A1 = {lat:a[2], lon:a[3]}, B1 = {lat:b[2], lon:b[3]}, X = R.routes(A1, B1, o); if(!X || X[0].distance < 1200) continue;
+    const best = X.slice().sort((p, q) => p.duration - q.duration)[0], f = R.finder(A1, B1, o, best); while(f.step()); n++; if(f.found.length) some++; slow += f.found.filter(r => r.duration > best.duration + 91).length;
+    for(const r of [best, ...f.found]) if(r.legs[0].steps.filter(x => /^(Pinkham Way|North Circular Road|A406)$/.test(x.name)).reduce((m, x) => m + x.distance, 0) > 250) ring++ }
+  ok(some / n > 0.8, `another way about as quick on ${some} of ${n} trips`); ok(!slow, 'none of them more than a minute and a half slower'); ok(!ring, 'none along the North Circular') }
 process.exit(fails ? 1 : 0);

@@ -483,12 +483,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612201420"></script>
-<script src="address.js?v=202612201420"></script>
+<script src="router.js?v=202612201510"></script>
+<script src="address.js?v=202612201510"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612201420';
+const VERSION = '202612201510';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2306,11 +2306,12 @@ function overlap(r, o){ // share of r's length that runs along o (within 25 m)
   return n ? on / n : 1;
 }
 const nearCopy = (r, o) => sameRoute(r, o) || overlap(r, o) > 0.92;
-const SLOWER_S = 30; // a way that's slower than this isn't worth showing (it would read "1 min slower")
 const altSec = r => nav && me && r.local ? remSec(r) : r.duration;
-function pickAlts(routes, cur){ // up to 3 others, quickest first, and only ones that are faster or about the same; near-copies skipped
-  const lim = altSec(cur) + SLOWER_S, uniq = [];
-  for(const r of routes.filter(r => r !== cur && altSec(r) < lim && !nearCopy(r, cur)).sort((a, b) => altSec(a) - altSec(b))) if(!uniq.some(u => nearCopy(r, u))) uniq.push(r);
+const aboutSame = sec => AR && AR.similar ? AR.similar(sec) : 60; // within 6%, a minute and a half at most: worth showing as "Similar ETA". Slower than that isn't shown
+const otherWay = (r, o) => { if(r.edges && o.edges && AR?.apart) try{ const x = AR.apart(r, o); return x.len >= 250 && x.far >= 45 }catch(e){} return !nearCopy(r, o) }; // a real stretch on other streets, not the same road twice
+function pickAlts(routes, cur){ // up to 3 others: faster ones first, then about the same, the ones that split off soonest before the rest
+  const t0 = altSec(cur), lim = t0 + aboutSame(t0), uniq = [], sc = r => altSec(r) - t0 + (r.split || 0) / 40;
+  for(const r of routes.filter(r => r !== cur && altSec(r) < lim && otherWay(r, cur)).sort((a, b) => sc(a) - sc(b))) if(!uniq.some(u => !otherWay(r, u))) uniq.push(r);
   return uniq.slice(0, MAX_ALTS);
 }
 const altMainTxt = r => r.mainPct == null ? 'main roads …' : r.mainPct < 3 ? 'no main roads' : r.mainPct + '% main';
@@ -2330,7 +2331,7 @@ function altTag(r, cur){
 function altLabel(r, cur, sel, rem){ // the difference first and big, the way Google does it, then its arrival time
   const sec = rem(r), mins = Math.max(1, Math.round(sec / 60)), eta = new Date(Date.now() + sec * 1000).toTimeString().slice(0, 5);
   if(sel) return `<b>${mins} min</b><span>${eta}</span><small>${altMainTxt(r)}</small>`;
-  const m = Math.round((sec - rem(cur)) / 60);
+  const gap = sec - rem(cur), m = gap <= -45 ? Math.round(gap / 60) || -1 : gap <= aboutSame(rem(cur)) + 15 ? 0 : Math.max(1, Math.round(gap / 60));
   return `<b class="${m < 0 ? 'f' : m > 0 ? 's' : ''}">${m === 0 ? 'Similar ETA' : Math.abs(m) + ' min ' + (m > 0 ? 'slower' : 'faster')}</b><span>${eta}</span><small>${altMainTxt(r)}</small>`;
 }
 /* each label sits at the START of its route: just past where it leaves the one you're on, clear of your arrow and the other labels */
@@ -2421,12 +2422,13 @@ function setNavRoute(r, extra = {}){
   nameSteps(r);
 }
 /* ---------- keep alternatives on the map for the whole ride: fresh ones every 2 minutes and straight after any reroute ---------- */
-const ALT_EVERY = 120000;
+const ALT_EVERY = 60000;
 async function refreshAlts(force){
   if(!nav || nav.via || nav.near || nav.arrived || !me || nav.altBusy) return;
-  if(!force && Date.now() - (nav.altFetch || 0) < ALT_EVERY) return;
+  const since = Date.now() - (nav.altFetch || 0), rode = nav.altAt && me ? dist(nav.altAt, me) : 1e9;
+  if(!force && since < (nav.alts?.length ? ALT_EVERY : 25000) && !(since > 5000 && rode > (nav.alts?.length ? 500 : 150))) return; // nothing to show: look again sooner
   if(me.acc > 40) return;
-  nav.altBusy = true; nav.altFetch = Date.now();
+  nav.altBusy = true; nav.altFetch = Date.now(); nav.altAt = {lat:me.lat, lon:me.lon};
   const route0 = nav.route;
   try{
     const to = dest.door || dest, from = {lat:me.lat, lon:me.lon}, pts = [from, {lat:to.lat, lon:to.lon}];
@@ -2435,6 +2437,9 @@ async function refreshAlts(force){
     const own = nav.mode === 'bike' ? await localChoices(pts, brg) : null;
     if(own){
       if(!nav || nav.route !== route0) return;
+      // search stretch by stretch for other ways about as quick, a piece at a time so the map stays smooth
+      const base = own[0], f = base.edges && AR.finder ? AR.finder(from, {...pts[1], street:dest.street, block:!!dest.block}, {ms:cruiseMs(), sig:quietHours() ? 4 : 10, brg, dark:isDarkNow(), shut:parksShut()}, base) : null;
+      if(f){ while(f.step()){ await new Promise(r => setTimeout(r, 30)); if(!nav || nav.route !== route0) return } own.push(...f.found) }
       const pool = [...own, ...(nav.alts || []).filter(a => a.local && distToLine(me, a.geometry.coordinates) < 40)];
       nav.alts = pickAlts(pool, nav.route);
       fasterAsk(own);
@@ -2524,7 +2529,7 @@ function altTick(){ // keep the labels fresh; drop a way once you've ridden past
   if(nav.near){ nav.alts = []; clearAlts(); return }
   if(Date.now() - (nav.altT || 0) < 3000) return; nav.altT = Date.now();
   refreshAlts();
-  const lim = altSec(nav.route) + SLOWER_S, keep = nav.alts.filter(a => (me.acc >= 35 || distToLine(me, a.geometry.coordinates) < 40) && altSec(a) < lim);
+  const lim = altSec(nav.route) + aboutSame(altSec(nav.route)) + 15, keep = nav.alts.filter(a => (me.acc >= 35 || distToLine(me, a.geometry.coordinates) < 40) && altSec(a) < lim);
   if(keep.length !== nav.alts.length){ nav.alts = keep; drawNavAlts() } else relabelAlts();
 }
 function nearIdx(c, p){ let b = 0, bd = Infinity; c.forEach((x, i) => { const d = dist(p, {lon:x[0], lat:x[1]}); if(d < bd){ bd = d; b = i } }); return b }
@@ -2532,7 +2537,7 @@ function switchAlt(k, quiet){ // tap a light-pink way while riding to switch ont
   const a = nav?.alts?.[k]; if(!a || !me) return;
   const old = nav.route;
   nav.alts = nav.alts.filter(x => x !== a);
-  if(distToLine(me, old.geometry.coordinates) < 40 && altSec(old) < altSec(a) + SLOWER_S) nav.alts.push(old);
+  if(distToLine(me, old.geometry.coordinates) < 40 && altSec(old) < altSec(a) + aboutSame(altSec(a))) nav.alts.push(old);
   setNavRoute(a, {pref: a.car ? 'car' : a.quiet ? 'quiet' : (a.pref || nav.pref)});
   if(!quiet){ speak('Switched route') } else if(Date.now() - (nav.saidOwn || 0) > 120000){ nav.saidOwn = Date.now(); speak('Following your way') } else chime();
   drawNavAlts(); navTick();

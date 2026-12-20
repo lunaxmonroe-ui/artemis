@@ -86,6 +86,7 @@ R.load = function(j){
   for(let i = 0; i < n; i++){ if(deg[i+1] === deg[i]) continue; const k = Math.floor(lon[i] / GS) + ':' + Math.floor(lat[i] / GS); let a = grid.get(k); if(!a) grid.set(k, a = []); a.push(i) }
   G = {n, m, lon, lat, off:deg, linked, from, to, len, cls, bits, name, way, names:j.names, nkey:j.names.map(streetKey), sig, bar, blk, rideable, grid, GS, onMain, ban, brgs, area:j.area, built:j.built,
        ridden:new Map(), virt:new Map(), virtList:[], spd:new Map(), avoid:new Map()};
+  { const bad = G.names.map(x => /^(north circular road|pinkham way|a406|great cambridge road|angel road|a12|a102)$/i.test(x)); G.fastRd = new Uint8Array(m); for(let e = 0; e < m; e++) if(cls[e] === 0 && name[e] >= 0 && bad[name[e]] && !(bits[e] & (E_WALK | E_CYC))) G.fastRd[e] = 1 }
   return {nodes:n, edges:m};
 };
 R.ready = () => !!G;
@@ -339,6 +340,7 @@ function searchE(S, T, o){
     for(let f = G.off[v]; f < G.off[v+1]; f++){
       if(done[f] || (real && banned(e, f))) continue;
       let c = base + (real ? turnSec(e, f, o) : 0);
+      if(G.fastRd[f]) c += G.len[f] / ms * 5; // the North Circular and roads like it: fast dual carriageways, only if there's no other way in or out
       if(o.shut && (G.bits[f] & E_SHUT) && !(real && (G.bits[e] & E_SHUT))) c += SHUT_S;
       if(tgt.has(f) && tryEnd(f, c, 0)) endPrev.set(f, e);
       c += weigh(f, edgeSec(f, ms));
@@ -488,6 +490,28 @@ R.routes = function(from, to, o = {}){
     }
   }
   return out;
+};
+/* ---------- other ways that take about the same time ----------
+   Makes one stretch of the route dearer and searches again, stretch by stretch, starting with the bit just ahead, so there's something to choose soon.
+   One step per call, so the phone stays smooth: const f = R.finder(from, to, o, best); while(f.step()); f.found */
+const STRETCH = [[0, 1000], [300, 2200], [0, 3500], [1800, 5000], [0, 1e9], [4000, 1e9]];
+R.similar = sec => Math.max(45, Math.min(90, sec * 0.06)); // "about the same": within 6%, never more than a minute and a half
+function apart(a, b){ // is a really a different way? the longest unbroken run of it on other roads, and how far off that gets
+  const set = new Set(b.edges); let run = 0, far = 0, best = {len:0, far:0}, from = 0, at = 0, split = 0;
+  const pts = b.geometry.coordinates, gap = e => { if(e < 0) return 0; const v = G.to[e], la = G.lat[v], lo = G.lon[v]; let m = 1e9; for(let i = 0; i < pts.length; i++){ const d = Math.hypot((pts[i][0] - lo) * 69200, (pts[i][1] - la) * 110540); if(d < m) m = d } return m };
+  for(const e of a.edges){ const l = e >= 0 ? G.len[e] : G.virtList[-1 - e].len; if(set.has(e)){ run = 0; far = 0 } else { if(!run) from = at; run += l; far = Math.max(far, gap(e)); if(run > best.len){ best = {len:run, far}; split = from } } at += l }
+  return {...best, split}; }
+R.apart = apart;
+R.finder = function(from, to, o, best){
+  const S = starts(from, o.brg), T = ends(to), ms = o.ms || 5.6, lim = best.duration + R.similar(best.duration), found = []; let k = 0;
+  const real = r => { const x = apart(r, best); if(x.len < 250 || x.far < 45) return false; r.split = x.split; return true };
+  return {found, step(){ if(k >= STRETCH.length * 2 || found.length >= 4) return false; const [a, b] = STRETCH[k % STRETCH.length], dear = k < STRETCH.length ? 1.5 : 2.5; k++;
+    SIGNAL_S = o.sig ?? 10; let at = 0; const pen = new Map(); for(const e of best.edges){ const l = e >= 0 ? G.len[e] : G.virtList[-1 - e].len; if(at >= a && at < b) pen.set(e, dear); at += l } if(at < a) return true;
+    for(const f of found) for(const e of f.edges) if(!pen.has(e) && !best.edges.includes(e)) pen.set(e, 1.4);
+    const p = searchE(S, T, {mode:'fast', ms, pen, to, dark:o.dark, shut:o.shut}), r = p && build(p, from, to, ms); if(!r || r.duration > lim || !real(r)) return true;
+    { let fast = 0; for(const e of r.edges) if(e >= 0 && G.fastRd[e]) fast += G.len[e]; if(fast > 60) return true }
+    if(new Set(r.edges).size < r.edges.length || found.some(f => { const x = apart(r, f); return x.len < 250 || x.far < 45 })) return true;
+    r.kind = 'alt'; found.push(r); return true }};
 };
 function overlapE(a, b){ // share of a's length on edges b also uses
   const set = new Set(b.edges); let on = 0, tot = 0;
