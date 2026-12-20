@@ -33,6 +33,9 @@ A.sideOf = function(street, num, q){ const s = D && street && D.street.get(key(s
   const b = q.brg * Math.PI / 180, ux = Math.sin(b), uy = Math.cos(b); let odd = [0, 0], even = [0, 0];
   for(const r of s.rows){ const k = parseInt(r.num); if(!k) continue; const x = (r.lon - q.lon) * 69200, y = (r.lat - q.lat) * 110540, along = Math.abs(x * ux + y * uy), side = x * uy - y * ux; if(along > 110 || Math.abs(side) < 3 || Math.abs(side) > 40) continue; (k % 2 ? odd : even)[side > 0 ? 0 : 1]++ }
   const pick = c => c[0] + c[1] >= 2 && Math.max(...c) / (c[0] + c[1]) >= 0.8 ? (c[0] > c[1] ? 1 : -1) : 0, me = pick(n % 2 ? odd : even), them = pick(n % 2 ? even : odd); return me && them === me ? 0 : me || -them || 0 };
+/* nobody mapped the numbers: a postcode's centre is always at a real address in it, so it shows which side of the road those houses are on */
+A.sidePc = function(street, pc, q, spot){ const c = D && pc && D.pcc[pc]; if(!c || !q || !spot) return 0; const C = {lat:c[0], lon:c[1], street}, r = spot(C); if(!r || r.d < 5 || r.d > 35 || M(r, q) > 160) return 0;
+  const b = r.brg * Math.PI / 180, side = (C.lon - r.lon) * 69200 * Math.cos(b) - (C.lat - r.lat) * 110540 * Math.sin(b), turn = Math.cos((r.brg - q.brg) * Math.PI / 180); return Math.abs(turn) < 0.5 ? 0 : (side > 0) === (turn > 0) ? 1 : -1 };
 // The street a place most likely fronts, when nobody gave one: the street of the nearest numbered address.
 let nearG = null;
 A.streetNear = function(p){ if(!D) return '';

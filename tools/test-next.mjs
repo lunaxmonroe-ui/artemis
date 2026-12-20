@@ -40,4 +40,8 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
     const best = X.slice().sort((p, q) => p.duration - q.duration)[0], f = R.finder(A1, B1, o, best); while(f.step()); n++; if(f.found.length) some++; slow += f.found.filter(r => r.duration > best.duration + 91).length;
     for(const r of [best, ...f.found]) if(r.legs[0].steps.filter(x => /^(Pinkham Way|North Circular Road|A406)$/.test(x.name)).reduce((m, x) => m + x.distance, 0) > 250) ring++ }
   ok(some / n > 0.8, `another way about as quick on ${some} of ${n} trips`); ok(!slow, 'none of them more than a minute and a half slower'); ok(!ring, 'none along the North Circular') }
+// No house numbers on the map: the postcode still tells which side of the street to look at
+{ let s = 5, n = 0, k = 0; const rn = () => (s = s * 16807 % 2147483647) / 2147483647, L = []; for(const [st, X] of Object.entries(ad.streets)) if(onMap.has(A.key(st))) for(const x of X) if(x[3] >= 0 && /^\d+[a-z]?$/i.test(x[0])) L.push({street:st, lat:x[1], lon:x[2], pc:ad.pcs[x[3]]});
+  for(let i = 0; i < 2500; i++){ const r = L[rn() * L.length | 0], q = R.spot(r); if(!q) continue; const b = q.brg * Math.PI / 180, t = (r.lon - q.lon) * 69200 * Math.cos(b) - (r.lat - q.lat) * 110540 * Math.sin(b), g = Math.abs(t) > 4 && A.sidePc(r.street, r.pc, q, R.spot); if(g){ n++; if((g > 0) === (t > 0)) k++ } }
+  ok(n > 1500 && k / n > 0.88, `right side of the street from the postcode alone: ${(100 * k / n).toFixed(1)}% of ${n}`) }
 process.exit(fails ? 1 : 0);
