@@ -311,7 +311,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <div class="bar">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="#6b7570" stroke-width="2.4"/><path d="m15 15 5 5" stroke="#6b7570" stroke-width="2.6" stroke-linecap="round"/></svg>
     <input id="q" type="search" placeholder="Search a place, address or restaurant" autocomplete="off" enterkeyhint="search">
-    <input type="file" id="scanFile" accept="image/*" class="hide">
+    <input type="file" id="scanFile" accept="image/*" multiple class="hide">
     <input type="file" id="picFile" accept="image/*" class="hide">
   </div>
   <div id="sug" class="hide"></div>
@@ -483,12 +483,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612201300"></script>
-<script src="address.js?v=202612201300"></script>
+<script src="router.js?v=202612201420"></script>
+<script src="address.js?v=202612201420"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612201300';
+const VERSION = '202612201420';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1344,7 +1344,7 @@ async function oldSearch(raw){
   return false;
 }
 $('pasteBtn').onclick = async () => {
-  try{ const t = await navigator.clipboard.readText(); if(!t) throw 0; $('q').value = t.replace(/\s+/g,' ').trim(); const ok = await smartSearch(t); if(ok === true) autoStart(); if(ok) jobAddress() }
+  try{ const t = await navigator.clipboard.readText(); if(!t) throw 0; $('q').value = t.replace(/\s+/g,' ').trim(); if(early() && await pasteEarly(t)){ $('q').value = ''; return } const ok = await smartSearch(t); if(ok === true) autoStart(); if(ok) jobAddress() }
   catch(e){ $('q').focus(); toast('Press and hold in the search box, then tap Paste') }
 };
 
@@ -1402,11 +1402,65 @@ function nameOnShot(txt, a){
   const first = clean(L[at].split(',')[0]); if(L[at].includes(',') && !/^\d/.test(first) && !(st && nameKey(first).includes(st)) && good(first)) return first; // "Bone London, 1 High Road, N22"
   for(let i = at - 1; i >= Math.max(0, at - 3); i--){ const l = clean(L[i]); if(good(l)) return l }
   return '' }
+/* ---------- both ends of a job from separate screenshots, or the drop-off before you've reached the pickup ---------- */
+/* still on the way to the pickup: a drop-off read now is kept for later, it doesn't mean you've collected */
+const early = () => flow.stage === 'pickup' && !!flow.pickup && !flow.near && !(me && dist(me, flow.pickup) < (flow.pickup.rough ? 300 : 150));
+const SAYS_DROP = /deliver(ing)? to|drop.?off|leave (it )?at|meet (at|outside)|hand (it )?to/i, SAYS_PICK = /pick(ing)?[ -]?up|collect(ing)? from/i;
+/* which end is this? 'pickup', 'drop', or '' when the words don't say */
+function whichEnd(txt, p, a){
+  const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); if(p.flat) return 'drop'; if(d !== k) return d ? 'drop' : 'pickup';
+  return shopIn(txt, p) ? 'pickup' : nameOnShot(txt, a) || !(p.num || p.block) ? '' : 'drop' }
+async function asPickup(e){ const p = e.p; if(p.pickup) return p; const sh = shopIn(e.txt, p), nm = sh ? sh.name : nameOnShot(e.txt, e.a); let at = sh;
+  if(nm && !at && (p.rough || p.near)) at = (await within(nameSearch(nm), 4000).catch(() => null) || []).filter(x => dist(x, p) < 400).sort((x, y) => dist(x, p) - dist(y, p))[0] || null;
+  return {...p, title:nm || p.title, sub:nm ? [...new Set([p.title, p.pc])].filter(Boolean).join(' · ') : p.sub, pickup:nm || p.title, food:true, ...(at ? {lat:at.lat, lon:at.lon, rough:false, near:false} : {})} }
+/* one screenshot -> the ends on it: [{p, kind, txt, a}] */
+async function shotEnds(f){
+  const {list, txt} = await readShot(f), two = list.length > 1, out = [];
+  for(const a of two ? [list[0], list[list.length-1]] : list){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous) out.push({p, txt, a, kind: two ? (a === list[0] ? 'pickup' : 'drop') : whichEnd(txt, p, a)}) }
+  if(!list.length && me){ const sh = shopIn(txt, me, 3000); if(sh) out.push({p:{title:sh.name, sub:'Nearest one to you. Check it’s the right branch', lat:sh.lat, lon:sh.lon, pc:'', num:'', street:'', food:true, pickup:sh.name}, txt, kind:'pickup'}) }
+  return out }
+function rideTo(p){ showPlace(p, true); if(!p.rough) autoStart(); jobAddress() }
+function keepDrop(e){ const was = flow.drop || null; flow.drop = placeOf(e.p); flowSave(); paintJob();
+  const sub = e.p.title + (e.p.rough ? ' · postcode area only' : '');
+  if(!e.kind) $('toast').classList.add('hide');
+  if(e.kind) toast('Drop-off saved for after the pickup: ' + sub, 4000);
+  else askShow({kind:'which', gone:true, ms:25000, title:'Saved as the drop-off. Is that right?', sub, until:() => flow.stage === 'pickup',
+    btns:[{t:'Yes, drop-off', cls:'y'}, {t:'It’s the pickup', fn:async () => { const p = await asPickup(e); if(flow.stage !== 'pickup') return; flow.drop = was; flowSave(); rideTo(p) }}]}) }
+async function startBoth(k, d){
+  const pk = await asPickup(k), dr = placeOf(d.p);
+  if(flow.stage === 'drop'){ rideTo(d.p); return } // already collected: only the drop-off matters
+  if(flow.stage === 'door' && dlJob) finishDrop();
+  if(flow.stage === 'pickup' && flow.pickup && dist(pk, flow.pickup) < 150){ flow.drop = dr; flowSave(); paintJob(); toast('Drop-off saved for after the pickup: ' + d.p.title, 4000); return }
+  if(waitS) stopWait(false); flow = {stage:'idle'}; rideTo(pk);
+  if(flow.stage === 'pickup'){ flow.drop = dr; flowSave(); paintJob(); toast('Pickup and drop-off both read', 3000) } }
+function askEnds(x, y){
+  $('toast').classList.add('hide'); const nm = e => e.a ? nameOnShot(e.txt, e.a) : '';
+  modal(`<h3>Which one is the pickup?</h3><p class="sub">The other will be the drop-off.</p><div class="row" style="flex-direction:column">${[x, y].map((e, i) => `<button class="btn" data-end="${i}">${nm(e) ? esc(nm(e)) + ' · ' : ''}${esc(e.p.title)}${e.p.pc && !e.p.title.includes(e.p.pc) ? ' · ' + esc(e.p.pc) : ''}</button>`).join('')}<button class="btn" id="enX">Cancel</button></div>`);
+  $('mbox').querySelectorAll('[data-end]').forEach(b => b.onclick = () => { closeModal(); b.dataset.end === '0' ? startBoth(x, y) : startBoth(y, x) }); $('enX').onclick = closeModal }
+async function scanEnds(files){
+  const all = []; let missed = 0;
+  for(const f of files){ let E = []; try{ E = await shotEnds(f) }catch(e){ console.warn('scan', e) } if(E.length > 1) return startBoth(E[0], E[1]); if(E.length) all.push(E[0]); else missed++ }
+  if(!all.length) return toast("Couldn't spot an address there. Make sure the address is on screen.", 4000);
+  const [x, y] = all;
+  if(y && !(dist(x.p, y.p) < 5 && x.p.title === y.p.title)){
+    if(x.kind !== y.kind && (x.kind === 'pickup' || y.kind === 'drop')) return startBoth(x, y);
+    if(x.kind !== y.kind) return startBoth(y, x);
+    return askEnds(x, y) }
+  if(early() && x.kind !== 'pickup') keepDrop(x);
+  else if(flow.stage === 'pickup' && x.kind === 'pickup' && dist(x.p, flow.pickup) < 60) toast('You’re already going there', 3000);
+  else rideTo(x.kind === 'pickup' ? await asPickup(x) : x.p);
+  if(missed) setTimeout(() => toast('Only one screenshot had an address I could read. Scan the other again', 5000), 600) }
+async function pasteEarly(t){
+  const P = await within(addrPack(), 9000), a = P && P.parse(t); if(!a || !(a.num || a.block || a.pc)) return false;
+  const p = await resolvePlace(a); if(!p || p.ambiguous) return false; const kind = whichEnd(t, p, a); if(kind === 'pickup' || !early()) return false;
+  keepDrop({p, kind, txt:t, a}); return true }
 $('scanBtn').onclick = () => { $('scanFile').value = ''; $('scanFile').click() };
 $('scanFile').onchange = async () => {
-  const f = $('scanFile').files[0]; if(!f) return;
-  toast(ocrWorker ? 'Reading the address…' : 'Getting the text reader ready (first time only)…', 6000);
+  const files = [...$('scanFile').files], f = files[0]; if(!f) return;
+  if(files.length > 2) return toast('Pick up to two screenshots: the pickup and the drop-off', 4000);
+  toast(ocrWorker ? (files[1] ? 'Reading both screenshots…' : 'Reading the address…') : 'Getting the text reader ready (first time only)…', 6000);
   try{
+    if(files[1] || early()) return await scanEnds(files);
     const {list, txt} = await readShot(f), busy = ['pickup','drop','door'].includes(flow.stage);
     if(!list.length){ // no address: a known pickup, or the nearest branch of the shop named on screen
       const T = txt.toLowerCase().replace(/[^a-z0-9 ]/g, ' '), pk = PICKUPS.find(([n]) => { const a = n.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(x => x.length > 2); return a.length && a.every(x => T.includes(x)) });
@@ -5487,15 +5541,15 @@ function paintJob(){
   if(jobEl.parentNode !== host) host.appendChild(jobEl);
   const s = flow.stage, pk = flow.pickup, dr = flow.drop, nm = pk ? (pk.pickup || pk.title) : '';
   let ic = 'bag', lab = '', title = '', sub = '', btn = '', bars = 0;
-  if(s === 'pickup'){ bars = 1; title = nm; lab = flow.near ? 'At the pickup' + (waitS ? ' · waiting ' + fmtWait((Date.now() - waitS.t0) / 1000) : '') : 'Pickup'; sub = flow.near ? 'Moves on when you ride off' : pk.title !== nm ? pk.title : pk.pc || '';
-    if(flow.near && inNav) btn = '<button class="p" data-j="paste">Paste drop-off</button><button data-j="scan">Scan</button>'; else if(!inNav && !flow.near) btn = '<button class="p" data-j="go">Go</button>' }
+  if(s === 'pickup'){ bars = 1; title = nm; lab = flow.near ? 'At the pickup' + (waitS ? ' · waiting ' + fmtWait((Date.now() - waitS.t0) / 1000) : '') : 'Pickup'; sub = dr ? 'Then ' + dr.title : flow.near ? 'Moves on when you ride off' : pk.title !== nm ? pk.title : pk.pc || '';
+    if(flow.near && inNav && !dr) btn = '<button class="p" data-j="paste">Paste drop-off</button><button data-j="scan">Scan</button>'; else if(!inNav && !flow.near) btn = '<button class="p" data-j="go">Go</button>' }
   else if(s === 'drop' || s === 'door'){ ic = 'door'; bars = 2; title = dr ? (dr.flat && !/flat/i.test(dr.title) ? 'Flat ' + dr.flat + ', ' : '') + dr.title : 'Paste the drop-off address';
     lab = s === 'door' ? 'At the door' : 'Drop-off' + (nm ? ' · from ' + nm : ''); sub = s === 'door' ? 'Delivered when you ride off' : dr ? [dr.pc && !dr.title.includes(dr.pc) ? dr.pc : '', dr.rough ? 'postcode area only' : dr.near ? 'pin within ' + Math.ceil(dr.off / 10) * 10 + ' m' : ''].filter(Boolean).join(' · ') : '';
     if(s === 'door') btn = '<button data-j="savedoor">Save this door</button>'; else if(dr && !inNav) btn = '<button class="p" data-j="go">Go</button>' }
   else if(s === 'done'){ ic = 'ok'; bars = 3; lab = 'Delivered' + (flow.done.min ? ` · ${flow.done.min} min` : ''); title = dr ? dr.title : 'Job done'; sub = '' }
   const html = !title ? (inNav && dest ? `<div class="jm" data-j="more"><span class="jt"><b>${esc(dest.title)}</b></span></div>` : '') :
     `<div class="bars"><i class="${bars > 0 ? 'on' : ''}"></i><i class="${bars > 1 ? 'on' : ''}"></i><i class="${bars > 2 ? 'on' : ''}"></i></div><div class="jr"><button class="jm" data-j="more" aria-label="More for this job"><span class="ji">${LINE[ic]}</span><span class="jt"><small>${esc(lab)}</small><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>${(s === 'pickup' && !pk.rough) || (['drop','door'].includes(s) && dr && !dr.rough) ? '<button class="jl" data-j="look" aria-label="See the door in Street View">' + LINE.eye + 'See door</button>' : ''}</div>${btn ? `<div class="jb">${btn}</div>` : ''}`;
-  const more = jobOpen && title && s !== 'done' ? '<button data-j="back">Back a step</button><button data-j="on">Next step</button>' + (dest ? '<button data-j="note">Note</button>' : '') + (['drop','door'].includes(s) ? '<button data-j="from">Change restaurant</button>' : '') + '<button data-j="cancel">Cancel job</button>' : '';
+  const more = jobOpen && title && s !== 'done' ? '<button data-j="back">Back a step</button><button data-j="on">Next step</button>' + (dest ? '<button data-j="note">Note</button>' : '') + (s === 'pickup' && !flow.near ? '<button data-j="scan">Scan drop-off</button><button data-j="paste">Paste drop-off</button>' : '') + (['drop','door'].includes(s) ? '<button data-j="from">Change restaurant</button>' : '') + '<button data-j="cancel">Cancel job</button>' : '';
   const sig = html + more; if(sig === jobSig) return; jobSig = sig;
   jobEl.innerHTML = html + (more ? `<div id="jobMore">${more}</div>` : '');
   if(more && s === 'door') $('jobMore').appendChild($tagChips);
