@@ -483,12 +483,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612201600"></script>
-<script src="address.js?v=202612201600"></script>
+<script src="router.js?v=202612201745"></script>
+<script src="address.js?v=202612201745"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612201600';
+const VERSION = '202612201745';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1487,7 +1487,7 @@ $('scanFile').onchange = async () => {
 let lookT = null, lookSrc = '';
 function lookTile(p){
   clearTimeout(lookT); const el = $('cLook'), live = false; el.classList.toggle('hide', !!p.rough); if(p.rough) return; // the picture itself sits above the card (peekCard)
-  el.classList.toggle('live', live); el.lastElementChild.innerHTML = LINE.door + (p.near ? 'Rough view: look both sides' : p.pickup || p.food ? 'See the entrance' : 'See the door'); el.onclick = () => { autoStop(); lookAround(p) };
+  el.classList.toggle('live', live); el.lastElementChild.innerHTML = LINE.door + (p.near && !(S.get('gfind', false) && gSaved(p)?.pano) ? 'Rough view: look both sides' : p.pickup || p.food ? 'See the entrance' : 'See the door'); el.onclick = () => { autoStop(); lookAround(p) };
   if(!live) return; $('cLookF').src = 'about:blank'; lookSrc = '';
   lookT = setTimeout(() => { if(dest !== p) return; const v = lookSpot(p); if(v.guess) el.lastElementChild.innerHTML = LINE.door + 'Rough view: look both sides'; const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if(u !== lookSrc){ lookSrc = u; $('cLookF').src = u } }, 900); // once the pin has settled on the door
 }
@@ -1872,7 +1872,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">Routes</h3><div class="chips" id="rpChips"><button class="chip${routePref() === 'quiet' ? ' on' : ''}" data-rp="quiet">Quiet: avoid main roads</button><button class="chip${routePref() === 'fast' ? ' on' : ''}" data-rp="fast">Fastest</button></div>
     <div class="row"><button class="btn${S.get('zoneOn', false) ? ' p' : ''}" id="zoneBtn">Zone: ${S.get('zoneOn', false) ? 'On' : 'Off'}</button><button class="btn" id="rrBtn">Copy ride report</button></div>
     <h3 style="margin-top:20px">Address search</h3><div class="row" style="margin-top:0"><button class="btn${S.get('mbx','') ? '' : ' p'}" id="mbxBtn">${S.get('mbx','') ? 'Better address search: On' : 'Turn on better address search'}</button></div>
-    <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn${S.get('gkey','') ? '' : ' p'}" id="gkBtn">${S.get('gkey','') ? 'Google Street View: On' : 'Add Google Street View'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
+    <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn${S.get('gkey','') ? '' : ' p'}" id="gkBtn">${S.get('gkey','') ? 'Google Street View: On' : 'Add Google Street View'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="gfBtn">${S.get('gfind', false) ? 'Exact house from Google: On' : 'Set up exact house from Google'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
     <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
     <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#14B85A">green door</b> entrances · <b style="color:#14B85A">dashed door</b> likely entrance (our best guess) (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#b38f00">yellow M</b> motorcycle bays · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#14B85A">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#FF1A8C">hot pink</b> directions · <b style="color:#ff4fa3">pink</b> your bike routes · <b style="color:#8b5cf6">purple</b> your walking routes. Map data © OpenStreetMap contributors.</p>
@@ -1887,7 +1887,7 @@ $('menuBtn').onclick = () => {
   $('rpChips').onclick = e => { const b = e.target.closest('[data-rp]'); if(!b) return; S.set('p.routePref', b.dataset.rp); $('rpChips').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); toast(b.dataset.rp === 'quiet' ? 'Routes will avoid main roads' : 'Routes will be the fastest') };
   $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', false); S.set('zoneOn', on); try{ for(const l of ['zone-line', 'zone-shade']) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none') }catch(e){} $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
   $('rrBtn').onclick = async () => { const t = rideReport() + ridePaths().replace(/^(?=.)/, '\n'); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
-  $('gkBtn').onclick = () => gkeySetup();
+  $('gkBtn').onclick = () => gkeySetup(); $('gfBtn').onclick = () => gfindSetup();
   $('awakeBtn').onclick = async () => {
     keepAwake = !keepAwake; S.set('awake', keepAwake);
     if(keepAwake){ await wakeOn(); toast(navigator.wakeLock ? 'Screen will stay on while Artemis is open' : 'Your iPhone needs an iOS update for this') } else if(!nav){ wakeOff(); toast('Screen will sleep as normal') }
@@ -3038,13 +3038,57 @@ function lookSpot(p){
   const heading = at === t ? 0 : Math.round((Math.atan2(y, x)*180/Math.PI + 360) % 360);
   return {at, t, heading};
 }
+/* ---------- exact house from Google (her own key, off until she turns it on) ----------
+   Google knows where nearly every London house number is. Its answer only aims Google's own Street View picture: their terms don't allow it on another map, so the pin and the route never use it.
+   Kept 28 days at most (their limit is 30). 10,000 look-ups a month are free; this stops itself at 2,000. */
+let gAims = S.get('gaim', {}), gWhy = '', gBusy = {};
+const gKeyOf = p => p.street && p.num ? normAddr([p.num, p.street, p.pc || ''].join(' ')) : '';
+const gSaved = p => { const k = gKeyOf(p), g = k && gAims[k]; return g && Date.now() - g.t < 28 * 864e5 ? g : null };
+function lookAim(p){ const v = lookSpot(p); if(v.saved || p.face != null || !S.get('gfind', false)) return v; const g = gSaved(p); return g && g.pano ? {at:{lat:g.lat, lon:g.lon}, t:v.t, heading:g.h, pano:g.pano, google:true, guess:false} : v }
+const gSrc = (v, fov) => `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&${v.pano ? 'pano=' + encodeURIComponent(v.pano) : `location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}`}&heading=${v.heading}&pitch=5&fov=${fov}`;
+const inTime = (q, ms) => Promise.race([q, new Promise((ok, no) => setTimeout(() => no(new Error('TIMEOUT')), ms))]);
+function gCount(){ const m = new Date().toISOString().slice(0, 7), c = S.get('gcount', {}); if(c.m !== m){ c.m = m; c.n = 0 } if(c.n >= 2000) return false; c.n++; S.set('gcount', c); return true }
+/* address in, camera and direction out. null = Google doesn't know this exact number; throws when it couldn't be asked */
+async function gAsk(p){
+  if(!await loadGM(S.get('gkey', '')) || gmFailed || !window.google?.maps?.Geocoder) throw new Error(gmFailed ? 'KEY' : 'LOAD'); if(!gCount()) throw new Error('CAP');
+  let res; try{ res = (await inTime(new google.maps.Geocoder().geocode({address:`${p.num} ${p.street}, London ${p.pc || ''}, UK`, componentRestrictions:{country:'GB'}}), 8000)).results || [] }catch(e){ if(/ZERO_RESULTS/.test((e.code || '') + e.message)) return null; throw e }
+  const bare = x => parseInt(String(x).match(/\d+/)?.[0] || 0), hit = res.find(x => x.geometry && x.geometry.location_type === 'ROOFTOP' && x.address_components.some(c => c.types.includes('street_number') && bare(c.long_name) === bare(p.num))); if(!hit) return null;
+  const house = {lat:hit.geometry.location.lat(), lon:hit.geometry.location.lng()}; if(dist(house, p) > 500) return null; // another street with the same name
+  const d = p.door; if(d && (d.kind === 'mine' || d.kind === 'hist') && dist(house, d) > 60) return null; // you've stood at this door: you know better
+  // stand on the address's own street, so a corner house is seen from its front and not from the main road
+  const q = AR && AR.ready() ? AR.spot({...house, street:p.street}) : null, near = q && q.d < 60 ? q : house;
+  let L = null; try{ L = (await inTime(new google.maps.StreetViewService().getPanorama({location:{lat:near.lat, lng:near.lon}, radius:40, source:google.maps.StreetViewSource.OUTDOOR, preference:google.maps.StreetViewPreference.NEAREST}), 8000)).data.location }catch(e){ if(/ZERO_RESULTS/.test((e.code || '') + e.message)) return null; throw e }
+  const at = {lat:L.latLng.lat(), lon:L.latLng.lng()}; return {pano:L.pano, lat:at.lat, lon:at.lon, h:headTo(at, house)} }
+function gFind(p){ const k = gKeyOf(p); if(!k || !S.get('gkey', '') || !S.get('gfind', false) || p.rough || p.face != null || gSaved(p) || gBusy[k] || gWhy && Date.now() - gFind.t < 120000) return; gBusy[k] = true;
+  gAsk(p).then(g => { gWhy = ''; for(const x in gAims) if(Date.now() - gAims[x].t > 28 * 864e5) delete gAims[x]; gAims[k] = {...(g || {}), t:Date.now() - (g ? 0 : 21 * 864e5)}; S.set('gaim', gAims); // not known: ask again in a week
+    if(!g) return; if(dest === p) $('cLook').lastElementChild.innerHTML = LINE.door + 'See the door'; if(peekP === p) peekShow(p, $('peek').classList.contains('big')); if(lookP === p && !$('look').classList.contains('hide') && !$('gsvView').classList.contains('hide') && pose && !pose.mine) lookEmbed(p) })
+    .catch(e => { gWhy = String(e.code || e.message || e); gFind.t = Date.now() }).finally(() => { delete gBusy[k] }) }
+/* Settings: the two switches at Google, then a test that says exactly what's missing */
+function gfindSetup(run){
+  if(!S.get('gkey', '')) return gkeySetup(); const on = S.get('gfind', false);
+  modal(`<h3>Exact house from Google</h3><p style="margin:0 0 10px">The door picture points at the right house first time. Free for up to 10,000 addresses a month; Artemis stops at 2,000.</p>
+    <ol style="padding-left:20px;margin:0">
+      <li>Open <a href="https://console.cloud.google.com/apis/library/geocoding-backend.googleapis.com" target="_blank" rel="noopener">Geocoding API</a>, check your Artemis project is at the top, tap <b>Enable</b>.</li>
+      <li>Open <a href="https://console.cloud.google.com/apis/library/maps-backend.googleapis.com" target="_blank" rel="noopener">Maps JavaScript API</a>, tap <b>Enable</b>.</li>
+      <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">your key</a>. Under API restrictions tick <b>Geocoding API</b> and <b>Maps JavaScript API</b> as well as Maps Embed API, then <b>Save</b>.</li>
+      <li>Wait 5 minutes, come back here and tap Test.</li>
+    </ol><p id="gfMsg" style="font-weight:700;margin:12px 0 0">${on ? (gWhy ? 'On, but Google didn’t answer last time. Tap Test' : 'On') : ''}</p>
+    <div class="row"><button class="btn p" id="gfT">Test</button>${on ? '<button class="btn" id="gfOff">Turn off</button>' : ''}<button class="btn" id="gfC">Close</button></div>`);
+  const say = t => { if($('gfMsg')) $('gfMsg').textContent = t };
+  $('gfC').onclick = closeModal; if($('gfOff')) $('gfOff').onclick = () => { S.set('gfind', false); closeModal(); toast('Exact house is off') };
+  const test = async () => { say('Asking Google…');
+    try{ const g = await gAsk({num:'222', street:'Upper Street', pc:'N1 1XR', title:'', lat:51.544229, lon:-0.103852}); S.set('gfind', true); gWhy = ''; say(g ? 'It works. Exact house is on' : 'Google answered. Exact house is on') }
+    catch(e){ const m = String(e.code || '') + ' ' + e.message; say(/CAP/.test(m) ? 'This month’s limit is used up' : /LOAD|TIMEOUT/.test(m) ? 'No answer from Google. Check your signal, then Test again' : /KEY/.test(m) ? 'Google said no to Maps JavaScript API. Check steps 2 and 3, wait 5 minutes, then Test again' : /DENIED|not activated|not authorized/i.test(m) ? 'Google said no to Geocoding API. Check steps 1 and 3, wait 5 minutes, then Test again' : 'Google said: ' + m.slice(0, 140)) } };
+  $('gfT').onclick = () => { if(gmFailed){ S.set('gtest', true); location.reload(); return } test() }; // a refused key is only checked again on a fresh start
+  if(run) test() }
+if(S.get('gtest', false)){ S.set('gtest', false); setTimeout(() => gfindSetup(true), 2500) }
 let lookP = null;
 function lookTitle(p, extra){
   const dl = p.door ? (p.door.kind === 'mine' ? 'Your entrance' : p.door.kind === 'mapped' ? 'Entrance' : 'Likely entrance') : '';
   $('lookTitle').textContent = (dl ? '🚪 ' + dl + ' · ' : '') + p.title + (extra || '');
 }
 async function lookGoogle(p){
-  const key = S.get('gkey', ''), v = lookSpot(p);
+  const key = S.get('gkey', ''), v = lookAim(p); gFind(p);
   $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
   if(!key){ window.open($('lkOpen').href, '_blank'); return }
   try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = '';
@@ -3053,19 +3097,20 @@ async function lookGoogle(p){
   if(lookP === p) lookEmbed(p, v);
 }
 let pose = null; // where the full view is standing and facing, so it can be nudged and kept
-function lookEmbed(p, v = lookSpot(p)){
-  panoHide(); pose = {lat:v.at.lat, lon:v.at.lon, h:v.heading, f:v.fov || 80}; $('lkOwn').classList.add('hide'); $('lkSet').classList.remove('hide'); $('lkKeep').textContent = v.saved ? 'Saved' : 'This is the door'; $('lkPic').textContent = viewFor(p)?.pic ? 'See my photo' : 'Use my photo';
+function lookEmbed(p, v = lookAim(p)){
+  panoHide(); pose = {lat:v.at.lat, lon:v.at.lon, h:v.heading, f:v.fov || 80, ...(v.pano ? {pano:v.pano} : {})}; $('lkOwn').classList.add('hide'); $('lkSet').classList.remove('hide'); $('lkKeep').textContent = v.saved ? 'Saved' : 'This is the door'; $('lkPic').textContent = viewFor(p)?.pic ? 'See my photo' : 'Use my photo';
   poseShow(); $('gsvView').classList.remove('hide');
 }
-function poseShow(){ $('gsvView').src = 'about:blank'; $('gsvView').src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${pose.lat.toFixed(6)},${pose.lon.toFixed(6)}&heading=${pose.h}&pitch=5&fov=${pose.f}`;
+function poseShow(){ $('gsvView').src = 'about:blank'; $('gsvView').src = gSrc({at:pose, heading:pose.h, pano:pose.pano}, pose.f);
   $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${pose.lat.toFixed(6)},${pose.lon.toFixed(6)}&heading=${pose.h}&pitch=5&fov=${pose.f}` }
-$('lkSet').onclick = e => { const b = e.target.closest('[data-v]'); if(!b || !pose) return; const w = b.dataset.v; $('lkKeep').textContent = 'This is the door';
+$('lkSet').onclick = e => { const b = e.target.closest('[data-v]'); if(!b || !pose) return; const w = b.dataset.v; pose.mine = true; $('lkKeep').textContent = 'This is the door';
   if(w === 'tl' || w === 'tr') pose.h = (pose.h + (w === 'tl' ? -30 : 30) + 360) % 360; else if(w === 'z') pose.f = pose.f > 60 ? 45 : pose.f > 40 ? 28 : 80;
   else { // a step along the road, whichever way is nearer to your left or right
     const go = pose.h + (w === 'ml' ? -90 : 90), q = AR && AR.ready() ? AR.spot({lat:pose.lat, lon:pose.lon}) : null, df = a => Math.abs(((a - go) % 360 + 540) % 360 - 180), a = q ? (df(q.brg) <= df(q.brg + 180) ? q.brg : q.brg + 180) : go, rad = a * Math.PI / 180;
-    const n = {lat:pose.lat + 11 * Math.cos(rad) / 110540, lon:pose.lon + 11 * Math.sin(rad) / (Math.cos(pose.lat * Math.PI / 180) * 111320)}, on = AR && AR.ready() ? AR.spot(n) : null; Object.assign(pose, on && on.d < 8 ? {lat:on.lat, lon:on.lon} : n) }
+    const n = {lat:pose.lat + 11 * Math.cos(rad) / 110540, lon:pose.lon + 11 * Math.sin(rad) / (Math.cos(pose.lat * Math.PI / 180) * 111320)}, on = AR && AR.ready() ? AR.spot(n) : null; Object.assign(pose, on && on.d < 8 ? {lat:on.lat, lon:on.lon} : n); delete pose.pano }
   poseShow() };
-$('lkKeep').onclick = () => { if(!pose || !lookP) return; viewSet(lookP, {pose:{...pose}}); $('lkKeep').textContent = 'Saved'; toast('Saved. Artemis will show this view for ' + lookP.title, 2800) };
+$('lkKeep').onclick = () => { if(!pose || !lookP) return; { const q = pose.pano && AR && AR.ready() ? AR.spot({lat:pose.lat, lon:pose.lon, street:lookP.street}) : null, k = {h:pose.h, f:pose.f, lat:q && q.d < 25 ? q.lat : pose.lat, lon:q && q.d < 25 ? q.lon : pose.lon}; viewSet(lookP, {pose:k}) } // kept as a spot on the road, not Google's own data
+  $('lkKeep').textContent = 'Saved'; toast('Saved. Artemis will show this view for ' + lookP.title, 2800) };
 $('lkPic').onclick = () => { if(!lookP) return; viewFor(lookP)?.pic ? lookOwn(lookP) : askPic(lookP) };
 async function lookOwn(p){ const v = viewFor(p), u = v && v.pic ? await picFor(v) : ''; if(!u || lookP !== p) return false;
   panoHide(); $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('lkSet').classList.add('hide'); $('look').classList.remove('hide'); $('lkOwn').classList.remove('hide'); $('lkOwn').querySelector('img').src = u; $('lkBot').classList.add('own');
@@ -3206,7 +3251,7 @@ function confirmDoor(p, pt){
 function lookTabs(w){ $('lkG').style.background = w === 'g' ? '#FF1A8C' : '#fff'; $('lkG').style.color = w === 'g' ? '#fff' : ''; $('lkM').style.background = w === 'm' ? '#FF1A8C' : '#fff'; $('lkM').style.color = w === 'm' ? '#fff' : '' }
 async function lookAround(p){
   lookP = p; if(!p.tapped) $('lkGo').classList.add('hide'); if(viewFor(p)?.pic && await lookOwn(p)) return;
-  const v = lookSpot(p); $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
+  const v = lookAim(p); $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
   if(S.get('gkey', '')) return lookGoogle(p);           // Google first when you have a key
   if(S.get('mly', '')) return lookMly(p);               // otherwise Mapillary
   return lookGoogle(p);                                 // no keys: open Google Street View in Maps
@@ -5380,11 +5425,11 @@ function peekTuck(on){ $('peek').classList.toggle('tuck', on) }
 function peekSky(t, w, h){ const z = 19, n = 2 ** z, k = w > 200 ? 1 : 0.7, x = (t.lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(t.lat * Math.PI / 180)) / Math.PI) / 2 * n, px = v => Math.round(v * 256 * k); let o = '';
   for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++){ const X = Math.floor(x) + i, Y = Math.floor(y) + j; o += `<img alt="" onerror="this.remove()" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${Y}/${X}" style="left:${px(X - x) + Math.round(w / 2)}px;top:${px(Y - y) + Math.round(h / 2)}px;width:${px(1)}px;height:${px(1)}px">` }
   if(peekSky.last !== o){ peekSky.last = o; $('peekS').innerHTML = o + '<u></u>' } }
-function peekShow(p, big){ if(!p) return; const own = viewFor(p), v = lookSpot(p), key = S.get('gkey', ''), t = p.door || p, el = $('peek'); peekP = p;
+function peekShow(p, big){ if(!p) return; const own = viewFor(p), v = lookAim(p), key = S.get('gkey', ''), t = p.door || p, el = $('peek'); peekP = p;
   el.classList.toggle('sky', !key); el.classList.toggle('big', !!big); el.classList.remove('hide'); if(!big) el.style.bottom = ''; peekTuck(false); el.classList.toggle('own', !!own?.pic);
   if(own?.pic){ $('peekN').textContent = 'Your photo'; $('peekF').src = 'about:blank'; picFor(own).then(u => { if(u && peekP === p) $('peekO').src = u; else if(!u) el.classList.remove('own') }); return }
-  if(key){ const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=${v.fov || 75}`; if(peekShow.u !== u || $('peekF').src === 'about:blank'){ peekShow.u = u; $('peekF').src = u } } else peekSky(t, el.clientWidth, el.clientHeight);
-  $('peekN').textContent = v.saved && key ? 'Your saved view' : p.rough ? 'Postcode area' : p.near && !p.door || v.guess ? 'Wrong side? Tap to fix' : p.pickup || p.food ? 'Entrance' : 'Door' }
+  if(key){ const u = gSrc(v, v.fov || 75); gFind(p); if(peekShow.u !== u || $('peekF').src === 'about:blank'){ peekShow.u = u; $('peekF').src = u } } else peekSky(t, el.clientWidth, el.clientHeight);
+  $('peekN').textContent = v.saved && key ? 'Your saved view' : v.google ? 'Door' : p.rough ? 'Postcode area' : p.near && !p.door || v.guess ? 'Wrong side? Tap to fix' : p.pickup || p.food ? 'Entrance' : 'Door' }
 let peekSig = '', peekShut = null;
 /* not riding yet: a big picture sitting right on top of the address card, for every address, postcode-only ones too */
 function peekCard(){ const box = [$('card'), $('jobIdle')].find(e => e && !e.classList.contains('hide') && e.offsetHeight > 40);
