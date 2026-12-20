@@ -471,12 +471,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612200800"></script>
-<script src="address.js?v=202612200800"></script>
+<script src="router.js?v=202612200945"></script>
+<script src="address.js?v=202612200945"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612200800';
+const VERSION = '202612200945';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1368,12 +1368,28 @@ async function readShot(file){
   const top = Math.max(0, ...best.map(a => a.score)), full = best.filter(a => FULL(a) && a.score >= top - 6).sort((a, b) => a.line - b.line);
   return {list:full.length ? full : best.slice(0, 1), txt};
 }
-/* the shop named on the screen, if it's right by that address (or the nearest branch, when only the name shows) */
+/* words on every address or screen: never a shop's name by themselves (there really is a place called "London" in Wood Green) */
+const NOT_NAME = /^(london|england|uk|gb|emea|united kingdom|greater london|north london|islington|camden|hackney|haringey|barnet|tottenham|highgate|archway|holloway|hornsey|wood green|crouch end|finsbury park|stoke newington|highbury|angel|kentish town|camden town|muswell hill|new southgate|bounds green|kings cross|dalston|shoreditch|high road|high street|uber|uber eats|deliveroo|just eat)$/i;
+const SCREEN_WORD = /^(deliver|drop|leave|meet|hand|order|item|bag|navigate|directions|start|confirm|call|message|chat|help|accept|decline|match|trip|arriv|total|includ|exclusive|verify|today|est|map|google|legend|report|show|more|details|notes?|instructions?|customer|restaurant|pin|code|going online|online|offline|you'?re|finding|contact|issue|flat|floor|unit|door|buzz|ring|ready|waiting|pick ?up|collect|picking up|continue|done|close|back|menu|home)\b/i;
+const shotLines = txt => String(txt || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.replace(/[|•·®©™_*~<>=]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+/* the shop named on the screen, if it's right by that address (or the nearest branch, when only the name shows).
+   The name has to be most of a line, not a word picked out of the address */
 function shopIn(txt, p, r = 250){
-  const T = nameKey(txt); let hit = null, bd = r;
-  for(const n of NAMES_L){ if(!FOODISH.test(n.x[7] || '') || n.k.length < 4 || Math.abs(n.x[2] - p.lat) > r / 100000 || !T.includes(n.k)) continue; const d = dist(p, {lat:n.x[2], lon:n.x[3]}) - n.k.length * 2; if(d < bd){ bd = d; hit = n } }
+  const L = shotLines(txt).map(l => ({l, k:nameKey(l.replace(/^(pick(ing)? ?up|collect(ing)?)( from| at)?[:\s]*/i, '').split(',')[0])})).filter(x => x.k.length >= 3 && !NOT_NAME.test(x.l.split(',')[0].trim())); let hit = null, bd = r;
+  for(const n of NAMES_L){ if(!FOODISH.test(n.x[7] || '') || n.k.length < 3 || Math.abs(n.x[2] - p.lat) > r / 100000 || NOT_NAME.test(String(n.x[0]).trim())) continue;
+    const part = Math.max(0, ...L.map(x => x.k === n.k ? 1 : n.k.length >= 4 && x.k.includes(n.k) ? n.k.length / x.k.length : x.k.length >= 6 && n.k.includes(x.k) ? x.k.length / n.k.length : 0)); if(part < 0.5) continue;
+    const d = dist(p, {lat:n.x[2], lon:n.x[3]}) - n.k.length * 2 - (part === 1 ? 60 : 0); if(d < bd){ bd = d; hit = n } }
   return hit ? {name:hit.x[0], lat:hit.x[2], lon:hit.x[3]} : null;
 }
+/* a shop that isn't on the map: the name as written, from the line just above its address */
+function nameOnShot(txt, a){
+  const L = shotLines(txt), pc = String(a.pc || '').replace(/\s/g, '').toUpperCase(), flat = x => x.toUpperCase().replace(/[^A-Z0-9]/g, ''), st = a.street ? nameKey(a.street) : '';
+  let at = L.findIndex(l => (st && nameKey(l).includes(st)) || (pc && flat(l).includes(pc))); if(at < 0) at = Math.min(a.line ?? 0, L.length - 1);
+  const clean = l => l.replace(/^(pick(ing)? ?up|collect(ing)?)( from| at)?[:\s]*/i, '').replace(/\s*[-–(]*\s*\d+(\.\d+)?\s*(min|mins|mi|miles|km|m)\b.*$/i, '').replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)'!&]+$/g, '').trim();
+  const good = l => (l.match(/[A-Za-z]/g) || []).length >= 3 && l.length <= 48 && !NOT_NAME.test(l) && !SCREEN_WORD.test(l) && !/[£$]|\d{1,2}[:.]\d\d/.test(l) && !/^[A-Z][a-z]+ [A-Z]\.?$/.test(l) && !(AD.parse(l) || {}).street && !postcodeOf(l);
+  const first = clean(L[at].split(',')[0]); if(L[at].includes(',') && !/^\d/.test(first) && !(st && nameKey(first).includes(st)) && good(first)) return first; // "Bone London, 1 High Road, N22"
+  for(let i = at - 1; i >= Math.max(0, at - 3); i--){ const l = clean(L[i]); if(good(l)) return l }
+  return '' }
 $('scanBtn').onclick = () => { $('scanFile').value = ''; $('scanFile').click() };
 $('scanFile').onchange = async () => {
   const f = $('scanFile').files[0]; if(!f) return;
@@ -1388,8 +1404,13 @@ $('scanFile').onchange = async () => {
       const ok = await smartSearch(pk[1]); if(ok === true) autoStart(); if(ok) jobAddress(); return }
     // pickup and drop-off on one screen: no job yet = ride to the first and keep the second ready; otherwise it's the drop-off you need
     const two = list.length > 1, a = two && busy ? list[list.length-1] : list[0];
-    const ok = await smartSearch(AD.text(a), a); if(!ok) return;
-    if(!busy && dest){ const sh = shopIn(txt, dest); if(sh && (two || !/flat/i.test(dest.sub || ''))){ showPlace({...dest, title:sh.name, sub:[dest.title, dest.pc].filter(Boolean).join(' · '), lat:sh.lat, lon:sh.lon, pickup:sh.name, food:true}, true) } else if(two) dest.pickup = dest.title }
+    let ok = await smartSearch(AD.text(a), a); if(!ok) return;
+    if(!busy && dest){ const sh = shopIn(txt, dest); if(sh && (two || !/flat/i.test(dest.sub || ''))){ showPlace({...dest, title:sh.name, sub:[...new Set([dest.title, dest.pc])].filter(Boolean).join(' · '), lat:sh.lat, lon:sh.lon, rough:false, pickup:sh.name, food:true}, true); if(ok !== true) ok = true }
+      else { const nm = /deliver(ing)? to|drop.?off|leave at|meet at/i.test(txt) && !/pick\s?up|collect/i.test(txt) && !two ? '' : nameOnShot(txt, a);
+        if(nm){ const p0 = dest; let at = null; // known by name anywhere near that address? then go to its own door, not the middle of the postcode
+          if(p0.rough || p0.near) at = (await within(nameSearch(nm), 4000).catch(() => null) || []).filter(x => dist(x, p0) < 400).sort((x, y) => dist(x, p0) - dist(y, p0))[0] || null;
+          if(dest === p0){ showPlace({...p0, title:nm, sub:[...new Set([p0.title, p0.pc])].filter(Boolean).join(' · '), ...(at ? {lat:at.lat, lon:at.lon, rough:false, near:false} : {}), pickup:nm, food:true}, true); if(at) ok = true } }
+        else if(two) dest.pickup = dest.title } }
     const nextP = two && !busy ? await resolvePlace(list[list.length-1]) : null;
     if(ok === true) autoStart(); jobAddress();
     if(nextP && !nextP.ambiguous && flow.stage === 'pickup'){ flow.drop = placeOf(nextP); flowSave(); paintJob(); toast('Pickup and drop-off both read', 3000) }
@@ -1430,7 +1451,7 @@ function showPlace(p, fly){
   if(n){ $('cNote').innerHTML = '<b>Your note</b>' + esc(n.text) }
   $('noteBtn').textContent = n ? 'Edit note' : 'Add note';
   const how = SURE(p); $('cHow').textContent = how; $('cHow').classList.toggle('hide', !how);
-  $('cSub').textContent = (p.sub ? p.sub + ' · ' : '') + (n ? 'tap the name to edit your note' : 'tap the name to add a note');
+  $('cSub').textContent = (p.sub ? p.sub + ' · ' : '') + (n ? 'tap the name to edit your note' : ''); $('cSub').textContent = $('cSub').textContent.replace(/ · $/, '');
   const fav = favs.find(f => dist(f, p) < 8);
   $('saveBtn').textContent = fav ? 'Edit saved spot' : 'Save spot';
   $('goApple').href = `https://maps.apple.com/?daddr=${p.lat},${p.lon}&q=${encodeURIComponent(p.title)}`;
@@ -4192,9 +4213,9 @@ function nearPickup(p){ let best = null, bd = 45; for(const [n] of PICKUPS){ con
 function showPickupLine(p){
   const name = p.pickup || nearPickup(p) || (p.food ? p.title : null), el = $('cPick');
   if(!name){ el.classList.add('hide'); return }
-  const st = pickupStats(name);
+  const st = pickupStats(name); if(!st && !p.pickup){ el.classList.add('hide'); return }
   const bits = st ? [`<b style="color:${SCORE_COL[st.score]}">● Pickup score: ${SCORE_TXT[st.score]}</b>`, st.jobs ? `${st.jobs} job${st.jobs > 1 ? 's' : ''} · avg £${st.avgPay.toFixed(2)}${st.perMile ? ' · £' + st.perMile.toFixed(2) + '/mi' : ''}` : '', st.avgWait != null ? `usual wait ${fmtWait(st.avgWait)}` : ''].filter(Boolean)
-    : ['<b style="color:#8c9a92">● Pickup: no jobs logged here yet</b>'];
+    : [];
   el.innerHTML = bits.join('<br>') + ` <button class="ib" id="cWait" style="background:#eef3f0;margin-top:6px">Start wait timer</button>`;
   el.classList.remove('hide');
   $('cWait').onclick = () => startWait(name);
