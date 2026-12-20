@@ -483,12 +483,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612201745"></script>
-<script src="address.js?v=202612201745"></script>
+<script src="router.js?v=202612201940"></script>
+<script src="address.js?v=202612201940"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612201745';
+const VERSION = '202612201940';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1870,6 +1870,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">My routes</h3>${shapeList('route')}<h3 style="margin-top:20px">My areas</h3>${shapeList('area')}
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Routes</h3><div class="chips" id="rpChips"><button class="chip${routePref() === 'quiet' ? ' on' : ''}" data-rp="quiet">Quiet: avoid main roads</button><button class="chip${routePref() === 'fast' ? ' on' : ''}" data-rp="fast">Fastest</button></div>
+    <div class="row"><button class="btn${S.get('leftIn', true) ? ' p' : ''}" id="leftBtn">Door on your left: ${S.get('leftIn', true) ? 'On' : 'Off'}</button></div>
     <div class="row"><button class="btn${S.get('zoneOn', false) ? ' p' : ''}" id="zoneBtn">Zone: ${S.get('zoneOn', false) ? 'On' : 'Off'}</button><button class="btn" id="rrBtn">Copy ride report</button></div>
     <h3 style="margin-top:20px">Address search</h3><div class="row" style="margin-top:0"><button class="btn${S.get('mbx','') ? '' : ' p'}" id="mbxBtn">${S.get('mbx','') ? 'Better address search: On' : 'Turn on better address search'}</button></div>
     <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn${S.get('gkey','') ? '' : ' p'}" id="gkBtn">${S.get('gkey','') ? 'Google Street View: On' : 'Add Google Street View'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="gfBtn">${S.get('gfind', false) ? 'Exact house from Google: On' : 'Set up exact house from Google'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="mlyBtn">${S.get('mly','') ? 'Change Mapillary token' : 'Set up street photos'}</button></div>
@@ -1887,6 +1888,7 @@ $('menuBtn').onclick = () => {
   $('rpChips').onclick = e => { const b = e.target.closest('[data-rp]'); if(!b) return; S.set('p.routePref', b.dataset.rp); $('rpChips').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); toast(b.dataset.rp === 'quiet' ? 'Routes will avoid main roads' : 'Routes will be the fastest') };
   $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', false); S.set('zoneOn', on); try{ for(const l of ['zone-line', 'zone-shade']) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none') }catch(e){} $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
   $('rrBtn').onclick = async () => { const t = rideReport() + ridePaths().replace(/^(?=.)/, '\n'); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
+  $('leftBtn').onclick = () => { const on = !S.get('leftIn', true); S.set('leftIn', on); $('leftBtn').textContent = 'Door on your left: ' + (on ? 'On' : 'Off'); $('leftBtn').classList.toggle('p', on); toast(on ? 'Routes bring you in with the door on your left, up to 3 min longer' : 'Routes go straight there, either side', 3000) };
   $('gkBtn').onclick = () => gkeySetup(); $('gfBtn').onclick = () => gfindSetup();
   $('awakeBtn').onclick = async () => {
     keepAwake = !keepAwake; S.set('awake', keepAwake);
@@ -2131,6 +2133,9 @@ function isDarkNow(){ const d = new Date(), m = d.getMonth(), h = d.getHours() +
 /* hills: ground heights for the zone, kept on the phone (the land doesn't change) */
 let heightsT = null;
 function loadHeights(){ return heightsT || (heightsT = (async () => { const k = 'pack:height1'; try{ let d = await OVC.get(k).catch(() => null); if(!d){ const r = await fetch('../pack/height.json?v=1'); if(!r.ok) throw 0; d = await r.json(); OVC.put(k, d) } AR.heights(d); return true }catch(e){ heightsT = null; return false } })()) }
+/* pull in on the left: up to 3 minutes longer so the door is on her side of the road. Only when the side is really known, and less the closer she already is */
+function leftSide(p, from){ if(!S.get('leftIn', true) || nav?.anySide || !p || p.rough || p.face != null) return null; const sec = Math.min(180, dist(from, p.door || p) * 0.3); if(sec < 36) return null;
+  try{ const v = lookSpot({...p, title:'', flat:''}); return v.known ? {lat:v.t.lat, lon:v.t.lon, sec} : null }catch(e){ return null } }
 async function localChoices(pts, brg = null){
   await within(loadHeights(), 2500);
   if(!AR || pts.length !== 2) return null;
@@ -2138,10 +2143,11 @@ async function localChoices(pts, brg = null){
   if(!AR.covers(pts[0]) || !AR.covers(pts[1])) return null;
   try{
     const job = !!shift || routePref() === 'fast' || ['pickup','drop','door'].includes(flow.stage), to = {...pts[1]}; // the quickest way wins, main road or not; on a job always
-    const dp = dest && dist(pts[1], dest.door || dest) < 3 ? dest : null; if(dp && !to.street){ to.street = dp.street || ''; to.block = !!dp.block || ['mine','mapped'].includes(dp.door?.kind) } // your marked doors are trusted even round the corner
+    const dp = dest && dist(pts[1], dest.door || dest) < 3 ? dest : null; if(dp && !to.street){ to.street = dp.street || ''; to.block = !!dp.block || ['mine','mapped'].includes(dp.door?.kind) }
+    if(dp) to.side = leftSide(dp, pts[0]); // your marked doors are trusted even round the corner
     const rs = AR.routes(pts[0], to, {shift:job, ms:cruiseMs(), sig:quietHours() ? 4 : 10, brg, alts:3, mainSave:0, dark:isDarkNow(), shut:parksShut()});
     if(!rs || !rs.length) return null;
-    if(job){ rs.sort((a, b) => a.duration - b.duration); rs.forEach((r, i) => { r.primary = i === 0 }) } // truly the quickest first, your own way included
+    if(job){ const cost = r => r.duration + (to.side && r.side === 'right' ? to.side.sec : 0); rs.sort((a, b) => cost(a) - cost(b)); rs.forEach((r, i) => { r.primary = i === 0 }) } // truly the quickest first, your own way included
     rs.forEach(r => { r.pref = r.kind === 'quiet' || r.kind === 'yours' ? 'quiet' : 'fast'; if(r.kind === 'quiet') r.quiet = true });
     return rs;
   }catch(e){ try{ rlog('error', 'own routes: ' + (e.message || e)) }catch(x){} return null }
@@ -2332,7 +2338,7 @@ function altLabel(r, cur, sel, rem){ // the difference first and big, the way Go
   const sec = rem(r), mins = Math.max(1, Math.round(sec / 60)), eta = new Date(Date.now() + sec * 1000).toTimeString().slice(0, 5);
   if(sel) return `<b>${mins} min</b><span>${eta}</span><small>${altMainTxt(r)}</small>`;
   const gap = sec - rem(cur), m = gap <= -45 ? Math.round(gap / 60) || -1 : gap <= aboutSame(rem(cur)) + 15 ? 0 : Math.max(1, Math.round(gap / 60));
-  return `<b class="${m < 0 ? 'f' : m > 0 ? 's' : ''}">${m === 0 ? 'Similar ETA' : Math.abs(m) + ' min ' + (m > 0 ? 'slower' : 'faster')}</b><span>${eta}</span><small>${altMainTxt(r)}</small>`;
+  return `<b class="${m < 0 ? 'f' : m > 0 ? 's' : ''}">${m === 0 ? 'Similar ETA' : Math.abs(m) + ' min ' + (m > 0 ? 'slower' : 'faster')}</b><span>${eta}</span><small>${r.side === 'right' && cur.side === 'left' ? 'door on the right' : altMainTxt(r)}</small>`;
 }
 /* each label sits at the START of its route: just past where it leaves the one you're on, clear of your arrow and the other labels */
 function labelSpot(coords, main, taken = []){
@@ -2438,7 +2444,7 @@ async function refreshAlts(force){
     if(own){
       if(!nav || nav.route !== route0) return;
       // search stretch by stretch for other ways about as quick, a piece at a time so the map stays smooth
-      const base = own[0], f = base.edges && AR.finder ? AR.finder(from, {...pts[1], street:dest.street, block:!!dest.block}, {ms:cruiseMs(), sig:quietHours() ? 4 : 10, brg, dark:isDarkNow(), shut:parksShut()}, base) : null;
+      const base = own[0], f = base.edges && AR.finder ? AR.finder(from, {...pts[1], street:dest.street, block:!!dest.block, side:leftSide(dest, from)}, {ms:cruiseMs(), sig:quietHours() ? 4 : 10, brg, dark:isDarkNow(), shut:parksShut()}, base) : null;
       if(f){ while(f.step()){ await new Promise(r => setTimeout(r, 30)); if(!nav || nav.route !== route0) return } own.push(...f.found) }
       const pool = [...own, ...(nav.alts || []).filter(a => a.local && distToLine(me, a.geometry.coordinates) < 40)];
       nav.alts = pickAlts(pool, nav.route);
@@ -2464,7 +2470,7 @@ function fasterAsk(cands){
   if(!nav || !nav.route.local || nav.arrived || nav.near) return;
   if(Date.now() - (nav.fasterNo || 0) < 5 * 60000) return;
   const left = remSec(nav.route);
-  const best = cands.filter(r => r !== nav.route && distToLine(me, r.geometry.coordinates.slice(0, 8)) < 60 && !nearCopy(r, nav.route)).sort((a, b) => a.duration - b.duration)[0];
+  const best = cands.filter(r => r !== nav.route && !(r.side === 'right' && nav.route.side === 'left') && distToLine(me, r.geometry.coordinates.slice(0, 8)) < 60 && !nearCopy(r, nav.route)).sort((a, b) => a.duration - b.duration)[0];
   if(!best || left - best.duration < 120) return;
   const mins = Math.round((left - best.duration) / 60);
   if(!nav.alts.includes(best)) nav.alts = [best, ...nav.alts].slice(0, MAX_ALTS);
@@ -2538,6 +2544,7 @@ function switchAlt(k, quiet){ // tap a light-pink way while riding to switch ont
   const old = nav.route;
   nav.alts = nav.alts.filter(x => x !== a);
   if(distToLine(me, old.geometry.coordinates) < 40 && altSec(old) < altSec(a) + aboutSame(altSec(a))) nav.alts.push(old);
+  if(a.side) nav.anySide = a.side === 'right'; // you picked the way with the door on the right: new routes stop pulling you round to the left
   setNavRoute(a, {pref: a.car ? 'car' : a.quiet ? 'quiet' : (a.pref || nav.pref)});
   if(!quiet){ speak('Switched route') } else if(Date.now() - (nav.saidOwn || 0) > 120000){ nav.saidOwn = Date.now(); speak('Following your way') } else chime();
   drawNavAlts(); navTick();
@@ -2795,7 +2802,7 @@ async function navTick(){
 }
 /* which side of you the destination is, from your direction of travel at the end of the route */
 function destSide(){
-  if(!nav || !dest) return null;
+  if(!nav || !dest) return null; if(nav.route.side) return nav.route.side;
   const c = nav.route.geometry.coordinates, door = dest.door || dest; if(c.length < 2) return null;
   const end = {lon:c[c.length-1][0], lat:c[c.length-1][1]};
   let j = c.length - 2; while(j > 0 && dist({lon:c[j][0], lat:c[j][1]}, end) < 15) j--;
@@ -3013,14 +3020,14 @@ function lookSpot(p){
   const t = p.door || p; let best = null, bd = Infinity;
   try{ const q = AR && AR.ready() && AR.spot({lat:t.lat, lon:t.lon, street:p.street || (AD ? AD.streetNear(t) : ''), block:!!p.block});
     const gps = p.door && (p.door.kind === 'hist' || p.door.kind === 'mine'); // where a phone said you stood: good to 5 or 10 m, so this close to the road it can't be trusted to point at the door
-    if(q && q.d > (gps ? 12 : 5) && q.d < 90) return {at:{lat:q.lat, lon:q.lon}, t:{lat:t.lat, lon:t.lon}, heading:headTo(q, t)};
+    if(q && q.d > (gps ? 12 : 5) && q.d < 90) return {at:{lat:q.lat, lon:q.lon}, t:{lat:t.lat, lon:t.lon}, heading:headTo(q, t), known:true};
     if(q){ // the pin is on the road itself (house not on the map): face the buildings, never along the street
       const side = a => { const r = a * Math.PI / 180; return {lat:q.lat + 14 * Math.cos(r) / 110540, lon:q.lon + 14 * Math.sin(r) / (Math.cos(q.lat * Math.PI / 180) * 111320)} };
       const L = (q.brg + 270) % 360, R2 = (q.brg + 90) % 360; let has = a => { try{ return !!buildingRing(side(a)) }catch(e){ return false } };       // which side? the odd and even house numbers know best, then the side your spot falls on, then wherever there's a building
       const off = (((headTo(q, t) - q.brg) % 360) + 360) % 360, st = AD ? p.street || AD.streetNear(t) : '', odd = AD && AD.sideOf ? AD.sideOf(st, p.num, q) : 0,
         num = odd || (!gps && AD && AD.sidePc ? AD.sidePc(st, p.pc, q, AR.spot) : 0); // no house numbers mapped: the postcode's own side of the street (right 9 times in 10)
       const h = num ? (num > 0 ? R2 : L) : q.d > 2 ? (off < 180 ? R2 : L) : !has(L) && has(R2) ? R2 : L;
-      return {at:{lat:q.lat, lon:q.lon}, t:side(h), heading:Math.round(h), brg:q.brg, guess:!odd} } }catch(e){}
+      return {at:{lat:q.lat, lon:q.lon}, t:side(h), heading:Math.round(h), brg:q.brg, guess:!odd, known:!!num || q.d > 2} } }catch(e){}
   if(!best) try{
     const geo = f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
     const street = String(p.street || (p.title || '').replace(/^\s*\d+[a-z]?\s+/i, '')).trim().toLowerCase();

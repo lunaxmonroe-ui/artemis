@@ -295,16 +295,22 @@ function starts(p, brg){
 }
 /* where you stop: the spot on the address's own street right outside the door. A road behind the building is never "closest".
    With no street name (blocks, estates, map taps) every way nearby counts, and the walk from bike to door is timed in. */
+/* pull in on the left: which side of you the door is on when you arrive along road e. to.side = {lat, lon, sec}: the building, and how many seconds longer she'll ride to get it on her left */
+function sideOn(e, q){ const i = G.from[e], j = G.to[e], k = Math.cos(q.lat * toRad) * 111320, ex = (G.lon[j] - G.lon[i]) * k, ey = (G.lat[j] - G.lat[i]) * 110540, L = Math.hypot(ex, ey) || 1;
+  const x = (ex * (q.lat - G.lat[i]) * 110540 - ey * (q.lon - G.lon[i]) * k) / L; return Math.abs(x) < 2 ? '' : x > 0 ? 'left' : 'right' }
+/* turning back on yourself near the end, even over two quick corners (a gap in a dual carriageway): the edges where it happens, or null */
+function flips(r){ const E = r.edges; let left = 0; for(let i = E.length - 1; i > 0 && left < 800; i--){ const b = E[i]; if(b < 0) return null; left += G.len[b]; let m = 0;
+    for(let j = i - 1; j >= 0 && m < 45; j--){ const a = E[j]; if(a < 0) break; if(Math.abs(angDiff(G.brgs[a], G.brgs[b])) > 155) return E.slice(j + 1, i + 1); m += G.len[a] } } return null }
 function ends(p){
   const key = streetKey(p.street), all = edgesNear(p, 140); let L = [];
   if(key) L = all.filter(x => x[2] <= 110 && G.name[x[0]] >= 0 && G.nkey[G.name[x[0]]] === key && !(G.bits[x[0]] & E_STEPS));
   if(L.length && !p.block){ const n = Math.min(...L.map(x => x[2])); L = L.filter(x => x[2] <= n + 10) } // the whole street is on offer: take the stretch outside the house
   else { const n = all.length ? Math.min(...all.map(x => x[2])) : 0; L = all.filter(x => x[2] <= Math.max(n + 12, 45)) }
-  return L.map(([e, t, d]) => ({e, t, d, walk:d * 1.25 / WALK_MS}));
+  return L.map(([e, t, d]) => ({e, t, d, walk:d * 1.25 / WALK_MS + (p.side && sideOn(e, p.side) === 'right' ? p.side.sec : 0)}));
 }
 function turnSec(e, f, o){ // from road e into road f (both real)
   const v = G.to[e], a = angDiff(G.brgs[e], G.brgs[f]), A = Math.abs(a), w = (G.bits[f] & E_WALK) !== 0;
-  let c = A > 150 ? 60 : A > 100 ? SHARP_S : A > 45 ? TURN_S : 0;
+  let c = A > 150 ? (o.to && o.to.side ? 60 + o.to.side.sec + 60 : 60) : A > 100 ? SHARP_S : A > 45 ? TURN_S : 0;
   if(G.onMain[v] && !w && !G.sig[v]){ const m1 = G.cls[e] === 0, m2 = G.cls[f] === 0; if(a > 45 && A <= 150 && (m1 || m2)) c += RIGHT_MAIN_S; else if(!m1 && !m2 && A < 100) c += CROSS_MAIN_S }
   if(w && !(G.bits[e] & E_WALK)) c += DISMOUNT_S;
   return c;
@@ -395,7 +401,7 @@ function build(path, from, to, ms){
   }
   const steps = makeSteps(segs);
   return {geometry:{type:'LineString', coordinates:coords}, distance:dist0, duration:dur, legs:[{steps}], mainPct: dist0 ? Math.round(mainM / dist0 * 100) : 0,
-    walks: walks.filter(w => w.len >= 8), local:true, named:true, quiet:false, edges:path.map(p => p.virt ? -1 - p.virt.id : p.e), endName: le != null && G.name[le] >= 0 ? G.names[G.name[le]] : '', toDoor:Math.round(gap), shutPark:path.some(p => p.e != null && (G.bits[p.e] & E_SHUT)), shortcuts:path.filter(p => p.virt).length};
+    walks: walks.filter(w => w.len >= 8), local:true, named:true, quiet:false, edges:path.map(p => p.virt ? -1 - p.virt.id : p.e), endName: le != null && G.name[le] >= 0 ? G.names[G.name[le]] : '', toDoor:Math.round(gap), side:to.side && le != null ? sideOn(le, to.side) : '', shutPark:path.some(p => p.e != null && (G.bits[p.e] & E_SHUT)), shortcuts:path.filter(p => p.virt).length};
 }
 /* turns at every junction where you change way and actually turn (or the street name changes) */
 function makeSteps(segs){
@@ -452,10 +458,12 @@ function makeSteps(segs){
 /* ---------- route choices ----------
    o: {shift, ms (your cruising speed m/s), brg (heading), alts (how many others), mainSave (seconds main roads must save), dark} */
 R.routes = function(from, to, o = {}){
-  if(!G) return null;
+  if(!G) return null; if(to.side && !(to.side.sec > 0)) to = {...to, side:null};
   SIGNAL_S = o.sig ?? 10; const ms = o.ms || 5.6, mainSave = o.mainSave ?? 120;
   const S = starts(from, o.brg), T = ends(to); if(!S.length || !T.length) return null;
-  const run = (mode, pen, own) => { const p = searchE(S, T, {mode, ms, pen, to, dark:o.dark, shut:o.shut, own}); return p ? build(p, from, to, ms) : null };
+  const no = new Map(), mix = pen => { if(!no.size) return pen; const x = new Map(pen || []); for(const [e, v] of no) x.set(e, v); return x };
+  const run = (mode, pen, own) => { const p = searchE(S, T, {mode, ms, pen:mix(pen), to, dark:o.dark, shut:o.shut, own}); return p ? build(p, from, to, ms) : null };
+  if(to.side) for(let i = 0; i < 4; i++){ const r = run('fast'), f = r && flips(r); if(!f) break; for(const e of f) no.set(e, 60 + 200 / Math.max(1, G.len[e])) } // left-hand side by riding round, never by turning back
   const fast = run('fast'), quiet = run('quiet'), calm = o.shift ? run('nomain') : null;
   if(!fast && !quiet) return null;
   if(fast) fast.kind = 'fast'; if(quiet) quiet.kind = 'quiet'; if(calm) calm.kind = 'quiet';
@@ -467,6 +475,8 @@ R.routes = function(from, to, o = {}){
     primary = [calm, quiet, fast].filter(Boolean).filter(r => r.duration - quick.duration < mainSave).sort((a, b) => a.mainPct - b.mainPct || a.duration - b.duration)[0] || quick;
   } else primary = quiet || fast;
   primary.primary = true;
+  // the straight-there way, when arriving on the left costs more than a moment: kept as a choice
+  let direct = null; if(to.side && primary.side !== 'right'){ const t2 = {...to, side:null}, p = searchE(S, ends(t2), {mode:'fast', ms, to:t2, dark:o.dark, shut:o.shut}), r = p && build(p, from, to, ms); if(r && r.side === 'right' && r.duration < primary.duration - 30){ r.kind = 'direct'; direct = r } }
   const out = [primary];
   const same = (a, b) => overlapE(a, b) > 0.85 && overlapE(b, a) > 0.85;
   for(const r of [fast, quiet, calm]) if(r && !out.includes(r) && !out.some(x => same(r, x))) out.push(r);
@@ -489,6 +499,7 @@ R.routes = function(from, to, o = {}){
       if(dup) dup.yours = true; else { y.kind = 'yours'; y.yours = true; out.push(y) }
     }
   }
+  if(direct && !out.includes(direct)) out.push(direct);
   return out;
 };
 /* ---------- other ways that take about the same time ----------
@@ -503,12 +514,12 @@ function apart(a, b){ // is a really a different way? the longest unbroken run o
   return {...best, split}; }
 R.apart = apart;
 R.finder = function(from, to, o, best){
-  const S = starts(from, o.brg), T = ends(to), ms = o.ms || 5.6, lim = best.duration + R.similar(best.duration), found = []; let k = 0;
+  if(to.side && !(to.side.sec > 0)) to = {...to, side:null}; const S = starts(from, o.brg), T = ends(to), ms = o.ms || 5.6, lim = best.duration + R.similar(best.duration), found = []; let k = 0;
   const real = r => { const x = apart(r, best); if(x.len < 250 || x.far < 45) return false; r.split = x.split; return true };
   return {found, step(){ if(k >= STRETCH.length * 2 || found.length >= 4) return false; const [a, b] = STRETCH[k % STRETCH.length], dear = k < STRETCH.length ? 1.5 : 2.5; k++;
     SIGNAL_S = o.sig ?? 10; let at = 0; const pen = new Map(); for(const e of best.edges){ const l = e >= 0 ? G.len[e] : G.virtList[-1 - e].len; if(at >= a && at < b) pen.set(e, dear); at += l } if(at < a) return true;
     for(const f of found) for(const e of f.edges) if(!pen.has(e) && !best.edges.includes(e)) pen.set(e, 1.4);
-    const p = searchE(S, T, {mode:'fast', ms, pen, to, dark:o.dark, shut:o.shut}), r = p && build(p, from, to, ms); if(!r || r.duration > lim || !real(r)) return true;
+    const p = searchE(S, T, {mode:'fast', ms, pen, to, dark:o.dark, shut:o.shut}), r = p && build(p, from, to, ms); if(!r || r.duration > lim || !real(r) || (to.side && flips(r))) return true;
     { let fast = 0; for(const e of r.edges) if(e >= 0 && G.fastRd[e]) fast += G.len[e]; if(fast > 60) return true }
     if(new Set(r.edges).size < r.edges.length || found.some(f => { const x = apart(r, f); return x.len < 250 || x.far < 45 })) return true;
     r.kind = 'alt'; found.push(r); return true }};
