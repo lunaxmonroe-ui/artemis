@@ -28,4 +28,10 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
 { const H = J('height.json'); const a = {lat:51.5655, lon:-0.1349}, b = {lat:51.5712, lon:-0.1438}, o = {ms:6, shift:true, mainSave:0, alts:0}; // Archway up to Highgate
   const flat = R.routes(a, b, o)[0].duration; R.heights(H); const up = R.routes(a, b, o)[0].duration, down = R.routes(b, a, o)[0].duration;
   ok(up > flat * 1.15 && up < flat * 3, `Highgate Hill: up ${Math.round(up)} s, without hills ${Math.round(flat)} s`); ok(down < up * 0.85, `and quicker down: ${Math.round(down)} s`); R.heights(null) }
+// Look around: which side of the street a house is on, with that house itself hidden from the data
+{ const all = Object.entries(J('addr.json').streets).flatMap(([s, L]) => L.filter(x => /^\d+[a-z]?$/i.test(x[0])).map(x => [s, x])); let right = 0, wrong = 0, n = 0;
+  for(let i = 0; i < all.length; i += 31){ const [s, x] = all[i], t = {lat:x[1], lon:x[2]}, q = R.spot({...t, street:s}); if(!q || q.d < 5 || q.d > 30) continue; n++;
+    const b = q.brg * Math.PI / 180, side = (t.lon - q.lon) * 69200 * Math.cos(b) - (t.lat - q.lat) * 110540 * Math.sin(b) > 0 ? 1 : -1, rows = A._rows(s), keep = rows.slice(); rows.splice(0, rows.length, ...keep.filter(r => r.num !== x[0]));
+    const g = A.sideOf(s, x[0], q); rows.splice(0, rows.length, ...keep); if(g) g === side ? right++ : wrong++ }
+  ok(100 * right / (right + wrong) > 94 && (right + wrong) / n > 0.7, `which side of the street: ${(100 * right / (right + wrong)).toFixed(1)}% right, knows ${(100 * (right + wrong) / n).toFixed(0)}% of ${n}`) }
 process.exit(fails ? 1 : 0);

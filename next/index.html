@@ -244,6 +244,11 @@ body.following #locBtn{display:none}
 #peek .pv{position:absolute;inset:0;border-radius:13px;overflow:hidden}#peekF{position:absolute;left:0;top:-24px;width:264px;height:360px;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none;margin-top:0}#peek.sky #peekF{display:none}#peekS{display:none;position:absolute;inset:0}#peek.sky #peekS{display:block}#peekS img{position:absolute;max-width:none}#peekS u{position:absolute;left:calc(50% - 9px);top:calc(50% - 9px);width:18px;height:18px;border-radius:50%;background:#FF1A8C;border:3px solid #fff;box-sizing:border-box}
 #peek>b{position:absolute;left:6px;bottom:6px;background:#fff;color:#000;border-radius:10px;padding:3px 9px;font-size:13px;font-weight:700}#peekX{position:absolute;right:-6px;top:-12px;width:44px;height:44px;border:0;background:none;display:grid;place-items:center}#peekX::after{content:'';width:26px;height:26px;border-radius:50%;background:#000 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7L7 17'/%3E%3C/svg%3E") center/18px no-repeat}
 #peek .tab{display:none;position:absolute;left:-46px;top:46px;width:44px;height:56px;border-radius:14px 0 0 14px;background:#fff;box-shadow:-2px 2px 8px rgba(0,0,0,.25);place-items:center}#peek .tab svg{width:24px;height:24px}#peek.tuck{transform:translateX(145px)}#peek.tuck .tab{display:grid}#peek.tuck #peekX{display:none}
+#peekO{display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#peek.own #peekO{display:block}#peek.own #peekF,#peek.own #peekS{display:none}#peek:not(.big)>b{font-size:12px;right:6px;text-align:center}
+#lkOwn{position:absolute;inset:0;background:#000;z-index:1}#lkOwn.hide,#lkSet.hide{display:none}#lkOwn img{width:100%;height:100%;object-fit:contain}
+#lkSet{position:absolute;left:10px;right:10px;bottom:calc(var(--sb) + 74px);z-index:2;background:#fff;border-radius:18px;padding:12px;box-shadow:0 3px 16px rgba(0,0,0,.4)}#lkSet p{margin:0 0 10px;font-size:14px;color:#333;text-align:center}#lkSet .mv,#lkSet .sv{display:flex;gap:8px}#lkSet .sv{margin-top:8px}
+#lkSet button{flex:1;min-height:52px;border:0;border-radius:12px;background:#efefef;color:#000;font-weight:700;font-size:16px;display:grid;place-items:center}#lkSet .mv svg{width:26px;height:26px}#lkKeep{background:#000!important;color:#fff!important}
+#lkBot #lkNew,#lkBot #lkDel{display:none}#lkBot.own #lkNew,#lkBot.own #lkDel{display:block}#lkBot.own #lkM,#lkBot.own #lkOpen{display:none}
 #peek.big{top:auto;left:10px;right:84px;width:auto;height:170px}#peek.big.slim{height:120px}#peek.big #peekF{width:200%;height:calc(200% + 48px)}#peek.big>b{font-size:15px;padding:5px 12px;left:8px;bottom:8px}
 body:has(#ask.show) #peek:not(.big){top:calc(env(safe-area-inset-top) + 290px)}body:has(#look:not(.hide)) #peek{display:none}
 .pk{width:30px;height:30px;border-radius:8px;background:#1558d6;color:#fff;font-weight:800;font-size:19px;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
@@ -307,6 +312,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="#6b7570" stroke-width="2.4"/><path d="m15 15 5 5" stroke="#6b7570" stroke-width="2.6" stroke-linecap="round"/></svg>
     <input id="q" type="search" placeholder="Search a place, address or restaurant" autocomplete="off" enterkeyhint="search">
     <input type="file" id="scanFile" accept="image/*" class="hide">
+    <input type="file" id="picFile" accept="image/*" class="hide">
   </div>
   <div id="sug" class="hide"></div>
   <button id="searchOpen" class="hide" aria-label="Search"></button>
@@ -395,7 +401,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <div class="chips" id="tipQuick" style="margin-top:8px"></div>
   <button class="chip" id="tipSave" style="margin-top:8px;width:100%;background:#14B85A;color:#fff;font-weight:700;border:0">Save tip</button>
 </div>
-<div id="peek" class="hide" role="button" aria-label="Picture of the door. Tap for the full view"><div class="pv"><iframe id="peekF" title="Street View of the door" tabindex="-1"></iframe><div id="peekS"></div></div><b id="peekN">Door</b><button id="peekX" aria-label="Tuck away"></button><span class="tab"></span></div>
+<div id="peek" class="hide" role="button" aria-label="Picture of the door. Tap for the full view"><div class="pv"><iframe id="peekF" title="Street View of the door" tabindex="-1"></iframe><div id="peekS"></div><img id="peekO" alt="Your photo of the door"></div><b id="peekN">Door</b><button id="peekX" aria-label="Tuck away"></button><span class="tab"></span></div>
 <div id="navBot" class="hide"><button id="waySt" aria-label="Add a stop on the way"></button><div id="wayBar" class="hide"></div>
   <div class="nrow">
     <div id="spd" class="hide" aria-label="Speed"><b id="spdN">0</b><small>mph</small></div>
@@ -448,11 +454,16 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <div id="lkAim" class="hide" style="position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;z-index:2;pointer-events:none"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke-linecap="round"><g stroke="#fff" stroke-width="6"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><g stroke="#FF1A8C" stroke-width="3"><circle cx="24" cy="24" r="11"/><path d="M24 2v10M24 36v10M2 24h10M36 24h10"/></g><circle cx="24" cy="24" r="2.5" fill="#FF1A8C"/></svg></div>
   <button class="ib hide" id="lkMark" style="position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 68px);z-index:2;background:#14B85A;color:#fff;border-radius:999px;font-weight:800;padding:10px 18px;box-shadow:0 3px 12px rgba(0,0,0,.35)">🚪 Mark door here</button>
   <iframe id="gsvView" class="hide" style="position:absolute;inset:0;width:100%;height:100%;border:0" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="Google Street View"></iframe>
-  <div style="position:absolute;left:10px;right:10px;bottom:calc(var(--sb) + 14px);display:flex;gap:8px;justify-content:center;z-index:2">
+  <div id="lkOwn" class="hide"><img alt="Your photo of the door"></div>
+  <div id="lkSet" class="hide"><p>Not the door? Line it up with these, then save. Dragging the picture isn’t saved.</p>
+    <div class="mv"><button data-v="ml" aria-label="Move left along the street"></button><button data-v="tl" aria-label="Turn left"></button><button data-v="z" aria-label="Zoom"></button><button data-v="tr" aria-label="Turn right"></button><button data-v="mr" aria-label="Move right along the street"></button></div>
+    <div class="sv"><button id="lkKeep">This is the door</button><button id="lkPic">Use my photo</button></div></div>
+  <div id="lkBot" style="position:absolute;left:10px;right:10px;bottom:calc(var(--sb) + 14px);display:flex;gap:8px;justify-content:center;z-index:2">
     <button class="ib" id="lkG" style="background:#fff;border-radius:999px">Google</button>
     <button class="ib" id="lkM" style="background:#fff;border-radius:999px">Mapillary</button>
     <button class="ib hide" id="lkGo" style="background:#FF1A8C;color:#fff;border-radius:999px;font-weight:700">Go here</button>
     <a class="ib" id="lkOpen" style="background:#fff;border-radius:999px;text-decoration:none;color:inherit" href="#" target="_blank" rel="noopener">Open in Google Maps</a>
+    <button class="ib" id="lkNew" style="background:#fff;border-radius:999px">New photo</button><button class="ib" id="lkDel" style="background:#fff;border-radius:999px">Delete photo</button>
   </div>
   <div style="position:absolute;left:10px;right:10px;top:calc(var(--st) + 10px);display:flex;gap:8px;align-items:center;z-index:2">
     <div id="lookTitle" style="flex:1;background:rgba(255,255,255,.95);border-radius:14px;padding:8px 12px;font-weight:700;font-size:15px"></div>
@@ -472,12 +483,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612201010"></script>
-<script src="address.js?v=202612201010"></script>
+<script src="router.js?v=202612201300"></script>
+<script src="address.js?v=202612201300"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612201010';
+const VERSION = '202612201300';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1651,6 +1662,7 @@ function updateDoor(p){
   doorMarker = new maplibregl.Marker({element:el, anchor:'bottom', offset:[0, 8]}).setLngLat([door.lon, door.lat]).addTo(map);
   $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'hist' ? 'The door you used last time' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : door.shop ? 'Shop front of ' + door.shop + ' (best guess, facing the street)' : 'Likely entrance (best guess, facing the street)');
   if(door.tip) $('cDoor').textContent += ' · 💬 ' + door.tip;
+  if(door.kind === 'mine' || door.kind === 'hist'){ $('cHow').classList.add('hide'); $('cLook').lastElementChild.innerHTML = LINE.door + 'See the door' } // your own door is known: the address pin's doubts don't matter
   if(door.kind === 'guess' || door.kind === 'mapped'){ const g = gateNear(p); if(g){ door.gate = g; $('cDoor').textContent += ` · 🚧 ${g.t} ${Math.round(g.d)} m away, the way in may be through it` } }
   $('cDoor').classList.remove('hide');
   $('goApple').href = `https://maps.apple.com/?daddr=${door.lat},${door.lon}&q=${encodeURIComponent(p.title)}`;
@@ -2916,17 +2928,39 @@ function snapOnLine(coords, p){
   }
   return best;
 }
+/* ---------- what each door looks like: the Street View you lined up yourself, or your own photo. Kept on this phone only, never uploaded ---------- */
+let views = S.get('views', []);
+const viewKey = p => normAddr([p.title || '', p.flat ? 'flat ' + p.flat : ''].join(' '));
+const viewFor = p => { const a = viewKey(p); return a.length < 3 ? null : views.find(v => v.a === a && dist(v, p) < (/\d/.test(a) ? 200 : 40)) || null };
+function viewSet(p, o){ let v = viewFor(p); if(!v){ v = {id:uid(), a:viewKey(p), lat:p.lat, lon:p.lon}; views.push(v) } Object.assign(v, o, {t:Date.now()});
+  while(views.length > 400){ const old = views.sort((x, y) => x.t - y.t).shift(); PIC.del(old.id) } S.set('views', views); peekSig = ''; peekP = null; return v }
+const PIC = {db:null, open(){ return this.db || (this.db = new Promise((ok, no) => { const q = indexedDB.open('artemis-photos', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => ok(q.result); q.onerror = () => { this.db = null; no(q.error) } })) },
+  async run(mode, f){ const d = await this.open(); return new Promise((ok, no) => { const t = d.transaction('p', mode), q = f(t.objectStore('p')); t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error) }) },
+  put(k, v){ return this.run('readwrite', o => o.put(v, k)) }, get(k){ return this.run('readonly', o => o.get(k)) }, del(k){ delete picUrl[k]; return this.run('readwrite', o => o.delete(k)).catch(() => {}) }};
+const picUrl = {}, picFor = async v => picUrl[v.id] || (await PIC.get(v.id).then(b => b ? (picUrl[v.id] = URL.createObjectURL(b)) : '').catch(() => ''));
+/* take one or choose one (a screenshot works too): shrunk to about 150 KB before it's kept */
+let picTo = null;
+function askPic(p){ picTo = p; $('picFile').value = ''; $('picFile').click() }
+async function savePic(file, p){ const u = URL.createObjectURL(file);
+  try{ const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u }), k = Math.min(1, 1100 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.75)); if(!b) throw 0; const v = viewFor(p) || viewSet(p, {}); delete picUrl[v.id]; await PIC.put(v.id, b); viewSet(p, {pic:true}); toast('Photo saved for ' + p.title, 2500); return true }
+  catch(e){ toast('Couldn’t save that photo. Try again'); return false } finally{ URL.revokeObjectURL(u) } }
+$('picFile').onchange = async () => { const f = $('picFile').files[0], p = picTo; if(!f || !p) return; if(await savePic(f, p) && lookP === p && !$('look').classList.contains('hide')) lookOwn(p) };
 const headTo = (a, b) => Math.round((Math.atan2((b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360);
 function lookSpot(p){
+  const sv = viewFor(p); if(sv && sv.pose) return {at:{lat:sv.pose.lat, lon:sv.pose.lon}, t:p.door || p, heading:sv.pose.h, fov:sv.pose.f, saved:true}; // the view you set yourself
   if(p.face != null) return {at:{lat:p.lat, lon:p.lon}, t:{lat:p.lat, lon:p.lon}, heading:Math.round(p.face)}; // standing on the route, facing along it
   if(!p.door) updateDoor(p);
   const t = p.door || p; let best = null, bd = Infinity;
   try{ const q = AR && AR.ready() && AR.spot({lat:t.lat, lon:t.lon, street:p.street || (AD ? AD.streetNear(t) : ''), block:!!p.block});
-    if(q && q.d > 5 && q.d < 90) return {at:{lat:q.lat, lon:q.lon}, t:{lat:t.lat, lon:t.lon}, heading:headTo(q, t)};
+    const gps = p.door && (p.door.kind === 'hist' || p.door.kind === 'mine'); // where a phone said you stood: good to 5 or 10 m, so this close to the road it can't be trusted to point at the door
+    if(q && q.d > (gps ? 12 : 5) && q.d < 90) return {at:{lat:q.lat, lon:q.lon}, t:{lat:t.lat, lon:t.lon}, heading:headTo(q, t)};
     if(q){ // the pin is on the road itself (house not on the map): face the buildings, never along the street
       const side = a => { const r = a * Math.PI / 180; return {lat:q.lat + 14 * Math.cos(r) / 110540, lon:q.lon + 14 * Math.sin(r) / (Math.cos(q.lat * Math.PI / 180) * 111320)} };
-      const L = (q.brg + 270) % 360, R2 = (q.brg + 90) % 360; let has = a => { try{ return !!buildingRing(side(a)) }catch(e){ return false } }; const h = !has(L) && has(R2) ? R2 : L;
-      return {at:{lat:q.lat, lon:q.lon}, t:side(h), heading:Math.round(h), guess:true} } }catch(e){}
+      const L = (q.brg + 270) % 360, R2 = (q.brg + 90) % 360; let has = a => { try{ return !!buildingRing(side(a)) }catch(e){ return false } };       // which side? the odd and even house numbers know best, then the side your spot falls on, then wherever there's a building
+      const off = (((headTo(q, t) - q.brg) % 360) + 360) % 360, num = AD && AD.sideOf ? AD.sideOf(p.street || AD.streetNear(t), p.num, q) : 0;
+      const h = num ? (num > 0 ? R2 : L) : q.d > 2 ? (off < 180 ? R2 : L) : !has(L) && has(R2) ? R2 : L;
+      return {at:{lat:q.lat, lon:q.lon}, t:side(h), heading:Math.round(h), brg:q.brg, guess:!num} } }catch(e){}
   if(!best) try{
     const geo = f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
     const street = String(p.street || (p.title || '').replace(/^\s*\d+[a-z]?\s+/i, '')).trim().toLowerCase();
@@ -2958,12 +2992,26 @@ async function lookGoogle(p){
   // simple Street View every time: the full viewer draws a black screen on iPhone (door marking is parked for the iPhone app)
   if(lookP === p) lookEmbed(p, v);
 }
+let pose = null; // where the full view is standing and facing, so it can be nudged and kept
 function lookEmbed(p, v = lookSpot(p)){
-  panoHide();
-  $('gsvView').src = 'about:blank';
-  $('gsvView').src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
-  $('gsvView').classList.remove('hide');
+  panoHide(); pose = {lat:v.at.lat, lon:v.at.lon, h:v.heading, f:v.fov || 80}; $('lkOwn').classList.add('hide'); $('lkSet').classList.remove('hide'); $('lkKeep').textContent = v.saved ? 'Saved' : 'This is the door'; $('lkPic').textContent = viewFor(p)?.pic ? 'See my photo' : 'Use my photo';
+  poseShow(); $('gsvView').classList.remove('hide');
 }
+function poseShow(){ $('gsvView').src = 'about:blank'; $('gsvView').src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${pose.lat.toFixed(6)},${pose.lon.toFixed(6)}&heading=${pose.h}&pitch=5&fov=${pose.f}`;
+  $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${pose.lat.toFixed(6)},${pose.lon.toFixed(6)}&heading=${pose.h}&pitch=5&fov=${pose.f}` }
+$('lkSet').onclick = e => { const b = e.target.closest('[data-v]'); if(!b || !pose) return; const w = b.dataset.v; $('lkKeep').textContent = 'This is the door';
+  if(w === 'tl' || w === 'tr') pose.h = (pose.h + (w === 'tl' ? -30 : 30) + 360) % 360; else if(w === 'z') pose.f = pose.f > 60 ? 45 : pose.f > 40 ? 28 : 80;
+  else { // a step along the road, whichever way is nearer to your left or right
+    const go = pose.h + (w === 'ml' ? -90 : 90), q = AR && AR.ready() ? AR.spot({lat:pose.lat, lon:pose.lon}) : null, df = a => Math.abs(((a - go) % 360 + 540) % 360 - 180), a = q ? (df(q.brg) <= df(q.brg + 180) ? q.brg : q.brg + 180) : go, rad = a * Math.PI / 180;
+    const n = {lat:pose.lat + 11 * Math.cos(rad) / 110540, lon:pose.lon + 11 * Math.sin(rad) / (Math.cos(pose.lat * Math.PI / 180) * 111320)}, on = AR && AR.ready() ? AR.spot(n) : null; Object.assign(pose, on && on.d < 8 ? {lat:on.lat, lon:on.lon} : n) }
+  poseShow() };
+$('lkKeep').onclick = () => { if(!pose || !lookP) return; viewSet(lookP, {pose:{...pose}}); $('lkKeep').textContent = 'Saved'; toast('Saved. Artemis will show this view for ' + lookP.title, 2800) };
+$('lkPic').onclick = () => { if(!lookP) return; viewFor(lookP)?.pic ? lookOwn(lookP) : askPic(lookP) };
+async function lookOwn(p){ const v = viewFor(p), u = v && v.pic ? await picFor(v) : ''; if(!u || lookP !== p) return false;
+  panoHide(); $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('lkSet').classList.add('hide'); $('look').classList.remove('hide'); $('lkOwn').classList.remove('hide'); $('lkOwn').querySelector('img').src = u; $('lkBot').classList.add('own');
+  $('lookTitle').textContent = 'Your photo · ' + p.title; return true }
+$('lkNew').onclick = () => lookP && askPic(lookP);
+$('lkDel').onclick = () => { const v = lookP && viewFor(lookP); if(!v) return; PIC.del(v.id); v.pic = false; S.set('views', views); peekSig = ''; peekP = null; toast('Photo deleted'); $('lkBot').classList.remove('own'); lookAround(lookP) };
 /* ---------- Google Street View viewer: mark the real door from the photo ---------- */
 let gmLoad = null, gmFailed = false, pano = null, panoSeq = 0;
 function loadGM(key){
@@ -3097,14 +3145,14 @@ function confirmDoor(p, pt){
 }
 function lookTabs(w){ $('lkG').style.background = w === 'g' ? '#FF1A8C' : '#fff'; $('lkG').style.color = w === 'g' ? '#fff' : ''; $('lkM').style.background = w === 'm' ? '#FF1A8C' : '#fff'; $('lkM').style.color = w === 'm' ? '#fff' : '' }
 async function lookAround(p){
-  lookP = p; if(!p.tapped) $('lkGo').classList.add('hide');
+  lookP = p; if(!p.tapped) $('lkGo').classList.add('hide'); if(viewFor(p)?.pic && await lookOwn(p)) return;
   const v = lookSpot(p); $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=80`;
   if(S.get('gkey', '')) return lookGoogle(p);           // Google first when you have a key
   if(S.get('mly', '')) return lookMly(p);               // otherwise Mapillary
   return lookGoogle(p);                                 // no keys: open Google Street View in Maps
 }
 // Google again while the full viewer is showing: switch to the simple view (fixes a black photo)
-$('lkG').onclick = () => { if(!lookP) return; panoSeq++; lookGoogle(lookP) };
+$('lkG').onclick = () => { if(!lookP) return; $('lkBot').classList.remove('own'); $('lkOwn').classList.add('hide'); panoSeq++; lookGoogle(lookP) };
 $('lkM').onclick = () => { if(!lookP) return; if(!S.get('mly', '')) return mlySetup(() => lookMly(lookP)); lookMly(lookP) };
 function gkeySetup(){
   modal(`<h3>Google Street View in Artemis</h3>
@@ -3122,7 +3170,7 @@ function gkeySetup(){
   $('gkOk').onclick = () => { const t = $('gkTok').value.trim(); if(!/^AIza[\w-]{20,}$/.test(t)) return toast('That should start with AIza'); S.set('gkey', t); closeModal(); toast('Google Street View is ready. Try Look around') };
 }
 async function lookMly(p){
-  lookP = p; panoSeq++; panoHide(); $('gsvView').classList.add('hide'); $('gsvView').src = 'about:blank'; lookTabs('m');
+  lookP = p; panoSeq++; panoHide(); $('lkSet').classList.add('hide'); $('gsvView').classList.add('hide'); $('gsvView').src = 'about:blank'; lookTabs('m');
   const token = S.get('mly', ''); if(!token) return mlySetup(() => lookMly(p));
   if(!p.door) updateDoor(p);
   const t = p.door || p; toast('Looking for street photos…', 1800);
@@ -3166,7 +3214,7 @@ async function lookMly(p){
 }
 $('lookBtn').onclick = () => dest && lookAround(dest);
 $('doorFab').onclick = () => dest ? lookAround(dest) : toast('Pick an address first'); // Street View facing the door
-$('lookX').onclick = () => { panoSeq++; panoHide(); try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = ''; $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('look').classList.add('hide') };
+$('lookX').onclick = () => { panoSeq++; panoHide(); try{ mlyViewer?.remove() }catch(e){} mlyViewer = null; $('mlyView').innerHTML = ''; $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('look').classList.add('hide'); $('lkOwn').classList.add('hide'); $('lkSet').classList.add('hide'); $('lkBot').classList.remove('own') };
 
 /* ---------- Nearby: motorbike bays and cycle hire ---------- */
 let nearCache = null, nearTab = 'moto';
@@ -5270,10 +5318,11 @@ function peekTuck(on){ $('peek').classList.toggle('tuck', on) }
 function peekSky(t, w, h){ const z = 19, n = 2 ** z, k = w > 200 ? 1 : 0.7, x = (t.lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(t.lat * Math.PI / 180)) / Math.PI) / 2 * n, px = v => Math.round(v * 256 * k); let o = '';
   for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++){ const X = Math.floor(x) + i, Y = Math.floor(y) + j; o += `<img alt="" onerror="this.remove()" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${Y}/${X}" style="left:${px(X - x) + Math.round(w / 2)}px;top:${px(Y - y) + Math.round(h / 2)}px;width:${px(1)}px;height:${px(1)}px">` }
   if(peekSky.last !== o){ peekSky.last = o; $('peekS').innerHTML = o + '<u></u>' } }
-function peekShow(p, big){ if(!p) return; const v = lookSpot(p), key = S.get('gkey', ''), t = p.door || p, el = $('peek'); peekP = p;
-  el.classList.toggle('sky', !key); el.classList.toggle('big', !!big); el.classList.remove('hide'); if(!big) el.style.bottom = ''; peekTuck(false);
-  if(key){ const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if(peekShow.u !== u || $('peekF').src === 'about:blank'){ peekShow.u = u; $('peekF').src = u } } else peekSky(t, el.clientWidth, el.clientHeight);
-  $('peekN').textContent = p.rough ? 'Postcode area' : p.near && !p.door || v.guess ? 'Rough view' : p.pickup || p.food ? 'Entrance' : 'Door' }
+function peekShow(p, big){ if(!p) return; const own = viewFor(p), v = lookSpot(p), key = S.get('gkey', ''), t = p.door || p, el = $('peek'); peekP = p;
+  el.classList.toggle('sky', !key); el.classList.toggle('big', !!big); el.classList.remove('hide'); if(!big) el.style.bottom = ''; peekTuck(false); el.classList.toggle('own', !!own?.pic);
+  if(own?.pic){ $('peekN').textContent = 'Your photo'; $('peekF').src = 'about:blank'; picFor(own).then(u => { if(u && peekP === p) $('peekO').src = u; else if(!u) el.classList.remove('own') }); return }
+  if(key){ const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=${v.fov || 75}`; if(peekShow.u !== u || $('peekF').src === 'about:blank'){ peekShow.u = u; $('peekF').src = u } } else peekSky(t, el.clientWidth, el.clientHeight);
+  $('peekN').textContent = v.saved && key ? 'Your saved view' : p.rough ? 'Postcode area' : p.near && !p.door || v.guess ? 'Wrong side? Tap to fix' : p.pickup || p.food ? 'Entrance' : 'Door' }
 let peekSig = '', peekShut = null;
 /* not riding yet: a big picture sitting right on top of the address card, for every address, postcode-only ones too */
 function peekCard(){ const box = [$('card'), $('jobIdle')].find(e => e && !e.classList.contains('hide') && e.offsetHeight > 40);
@@ -5336,7 +5385,7 @@ function finishDrop(tap){
   dlDeliver({t:at ? at.t : Date.now(), pos:at || undefined, to:flow.drop || undefined, tap: tap && !late}); // tapped long after leaving the door: keep the time and place Artemis saw
   if(dlJob) return; // no GPS yet
   stage('done', {done:{id:job.id, job, until:Date.now() + 180000, min:Math.round(((at ? at.t : Date.now()) - job.pickedUp) / 60000)}});
-  popUndo('Delivered', [flow.done.min ? flow.done.min + ' min' : '', flow.drop ? flow.drop.title : ''].filter(Boolean).join(' · ')); setTimeout(popSignIn, 16000);
+  popUndo('Delivered', [flow.done.min ? flow.done.min + ' min' : '', flow.drop ? flow.drop.title : ''].filter(Boolean).join(' · '), flow.drop && !flow.drop.rough && !viewFor(flow.drop)?.pic ? (d => ({t:'Door photo', fn:() => askPic(d)}))({...flow.drop}) : null); setTimeout(popSignIn, 16000);
 }
 
 /* what GPS says: every 2 s */
@@ -5413,7 +5462,7 @@ function popJob(){
   else askShow({kind:'deliver', keep:true, title:'At the door?', sub: dr ? dr.title : '', until:() => flow.stage === 'door',
     btns:[{t:'Delivered', cls:'y', fn:() => stepOn(true)}, {t:'Not there yet', fn:() => { flow.nope = Date.now(); stage('drop', {door:null}) }}]});
 }
-const popUndo = (title, sub) => askShow({kind:'undo', gone:true, ms:15000, title, sub, btns:[{t:'OK', cls:'y'}, {t:'Undo', fn:stepBack}]});
+const popUndo = (title, sub, extra) => askShow({kind:'undo', gone:true, ms:15000, title, sub, btns:[{t:'OK', cls:'y'}, ...(extra ? [extra] : []), {t:'Undo', fn:stepBack}]});
 /* signed out on this phone: your drops are safe on it, but nobody else can check them */
 function popSignIn(){ if(dlSess || !dlQueue.length || Date.now() - S.get('signAsk', 0) < 12 * 3600000) return; S.set('signAsk', Date.now());
   askShow({kind:'sign', title:`${dlQueue.length} ${dlQueue.length === 1 ? 'drop' : 'drops'} only on this phone`, sub:'Sign in to back up', btns:[{t:'Sign in', cls:'y', fn:dlAccount}, {t:'Later'}]}) }
@@ -5472,7 +5521,8 @@ popJob(); setTimeout(popSignIn, 9000);
 
 /* plain line icons, and everything that left the screen goes in the menu */
 $('menuBtn').innerHTML = LINE.menu; $('locBtn').innerHTML = LINE.loc;
-$('navAdd').innerHTML = LINE.pin + 'Stop'; $('waySt').innerHTML = LI('<path d="M12 5v14M5 12h14" stroke-width="2.600"/>') + 'Stop'; $('peek').querySelector('.tab').innerHTML = LINE.eye; $('doorFab').innerHTML = LINE.door + 'Door'; $('navMore').innerHTML = LI('<path d="M6 12v.1M12 12v.1M18 12v.1" stroke-width="3.5"/>');
+$('navAdd').innerHTML = LINE.pin + 'Stop'; $('waySt').innerHTML = LI('<path d="M12 5v14M5 12h14" stroke-width="2.600"/>') + 'Stop'; $('peek').querySelector('.tab').innerHTML = LINE.eye;
+  for(const [k, d] of Object.entries({ml:'<path d="M20 12H4M10 6l-6 6 6 6"/>', mr:'<path d="M4 12h16M14 6l6 6-6 6"/>', tl:'<path d="M4 4v6h6"/><path d="M4.500 10a8 8 0 1 1-.5 4"/>', tr:'<path d="M20 4v6h-6"/><path d="M19.500 10a8 8 0 1 0 .5 4"/>', z:'<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21M10.500 8v5M8 10.500h5"/>'})) $('lkSet').querySelector(`[data-v="${k}"]`).innerHTML = LI(d); $('doorFab').innerHTML = LINE.door + 'Door'; $('navMore').innerHTML = LI('<path d="M6 12v.1M12 12v.1M18 12v.1" stroke-width="3.5"/>');
 $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.scan + 'Scan'; $('offerTab').innerHTML = LINE.coin + 'Offer'; $('navOffer').innerHTML = LINE.coin + 'Offer';
 { const M = {searchOpen:'search', offerBtn:'coin', dlHist:'list', holeList:'warn', shiftBtn:'clock', pinBtn:'pin', nearBtn:'bike', d3Btn:'cube', doorFab:'door', learnBtn:'learn'};
   for(const t of TOOLS) t[1] = LINE[M[t[0]] || 'pin'];

@@ -27,6 +27,12 @@ A.load = function(addr, names, lines){
   return {streets:street.size, postcodes:Object.keys(D.pcc).length, blocks:blocks.length};
 };
 A._rows = s => D.street.get(key(s)).rows;
+/* which side of the road this number is on: 1 = right of the road's own direction (q.brg), -1 = left, 0 = can't tell.
+   Goes by the mapped houses nearby with the same odd or even numbers, and only when they agree */
+A.sideOf = function(street, num, q){ const s = D && street && D.street.get(key(street)), n = parseInt(num); if(!s || !n || !q) return 0;
+  const b = q.brg * Math.PI / 180, ux = Math.sin(b), uy = Math.cos(b); let odd = [0, 0], even = [0, 0];
+  for(const r of s.rows){ const k = parseInt(r.num); if(!k) continue; const x = (r.lon - q.lon) * 69200, y = (r.lat - q.lat) * 110540, along = Math.abs(x * ux + y * uy), side = x * uy - y * ux; if(along > 110 || Math.abs(side) < 3 || Math.abs(side) > 40) continue; (k % 2 ? odd : even)[side > 0 ? 0 : 1]++ }
+  const pick = c => c[0] + c[1] >= 2 && Math.max(...c) / (c[0] + c[1]) >= 0.8 ? (c[0] > c[1] ? 1 : -1) : 0, me = pick(n % 2 ? odd : even), them = pick(n % 2 ? even : odd); return me && them === me ? 0 : me || -them || 0 };
 // The street a place most likely fronts, when nobody gave one: the street of the nearest numbered address.
 let nearG = null;
 A.streetNear = function(p){ if(!D) return '';
