@@ -461,12 +461,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612191830"></script>
-<script src="address.js?v=202612191830"></script>
+<script src="router.js?v=202612200550"></script>
+<script src="address.js?v=202612200550"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612191830';
+const VERSION = '202612200550';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1787,7 +1787,7 @@ $('menuBtn').onclick = () => {
   $('mbxBtn').onclick = () => mbxSetup();
   $('rpChips').onclick = e => { const b = e.target.closest('[data-rp]'); if(!b) return; S.set('p.routePref', b.dataset.rp); $('rpChips').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); toast(b.dataset.rp === 'quiet' ? 'Routes will avoid main roads' : 'Routes will be the fastest') };
   $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', false); S.set('zoneOn', on); try{ for(const l of ['zone-line', 'zone-shade']) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none') }catch(e){} $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
-  $('rrBtn').onclick = async () => { const t = rideReport(); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
+  $('rrBtn').onclick = async () => { const t = rideReport() + ridePaths().replace(/^(?=.)/, '\n'); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
   $('gkBtn').onclick = () => gkeySetup();
   $('awakeBtn').onclick = async () => {
     keepAwake = !keepAwake; S.set('awake', keepAwake);
@@ -4038,6 +4038,13 @@ function dropLines(k){
     L.push(`  ${new Date(x.delivered_at).toTimeString().slice(0,5)} ${x.restaurant || '?'} → ${x.drop_address || '?'}${x.drop_area ? ' (' + x.drop_area + ')' : ''} · wait ${x.wait_min ?? '?'} · bike-to-door ${x.bike_to_door_min ?? '?'} · job ${x.job_min ?? '?'} min · ETA ${x.eta_min ?? '?'} · vs ETA ${x.minutes_saved ?? '?'} · ${x.miles ?? '?'} mi${x.avg_mph ? ' · ' + x.avg_mph + ' mph' : ''} · door ${x.drop_door_lat != null ? (+x.drop_door_lat).toFixed(5) + ',' + (+x.drop_door_lon).toFixed(5) : '?'}${f.length ? ' · FLAGS: ' + f.join(', ') : ''}`) });
   return L;
 }
+/* the exact way you rode, packed small enough to paste: lon/lat to 5 places and seconds, each as the change from the last point.
+   Letters, digits, - and _ only, so a chat can't mangle it. Unpacked by tools/unpack-rides.mjs */
+const PK = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+function packRide(p){ let o = '', a = [0, 0, 0]; for(const q of p){ const b = [Math.round(q[0] * 1e5), Math.round(q[1] * 1e5), Math.round(q[2])];
+  for(let i = 0; i < 3; i++){ let v = b[i] - a[i]; v = v < 0 ? -v * 2 - 1 : v * 2; do{ const d = v % 32; v = Math.floor(v / 32); o += PK[d + (v ? 32 : 0)] }while(v) } a = b } return o }
+function ridePaths(){ const t0 = new Date(Date.now() - 864e5).setHours(0, 0, 0, 0), L = S.get(RIDES_KEY, []).filter(r => r.t >= t0 && r.p?.length > 1).slice(-25);
+  return L.length ? ['', `PATHS (${L.length}, yesterday and today):`, ...L.map(r => `P ${Math.round(r.t / 1000)} ${r.m} ${packRide(r.p)}`)].join('\n') : '' }
 function rideReport(only){
   const ks = only || Object.keys(RL.days).sort().slice(-7), L = ['ARTEMIS RIDE REPORT (version ' + VERSION + ')'];
   for(const k of ks){
@@ -4834,7 +4841,7 @@ function dlAccount(){
     <div id="dlMsg" style="margin-top:10px;font-weight:600"></div>
     <div class="row"><button class="btn p" id="dlIn">Sign in</button><button class="btn" id="dlAx">Close</button></div>
     <div class="row"><button class="btn" id="dlLink">Email me a sign-in link</button><button class="btn" id="dlUp">New here? Create account</button></div>
-    <label for="dlPaste">Email link opened a page that won’t load? Copy that page’s address and paste it here</label><input id="dlPaste" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste here">`);
+    <label for="dlPaste">Email link opened a page that won’t load? Copy that page’s address and paste it here</label><input id="dlPaste" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste here">`);
   const msg = (t, bad) => { $('dlMsg').textContent = t; $('dlMsg').style.color = bad ? '#b3261e' : '#14B85A' };
   const creds = () => ({email:$('dlEm').value.trim(), password:$('dlPw').value});
   $('dlAx').onclick = closeModal;
@@ -4843,7 +4850,7 @@ function dlAccount(){
       if(r.ok && sbKeep(j)){ msg('Signed in ✓'); dlSync(); setTimeout(dlReportUp, 2000); const n = await dlPull(); toast('Signed in' + (n ? ` · ${n} drops loaded from the cloud` : ''), 3000); setTimeout(openDropHist, 600) }
       else msg(/confirm/i.test(j.msg || j.error_description || '') ? 'Confirm your email first: tap the link Supabase sent you, then sign in' : (j.error_description || j.msg || 'Wrong email or password'), true) }catch(e){ msg('No signal. Try again in a moment', true) } };
   const inNow = async () => { msg('Signed in ✓'); dlSync(); setTimeout(dlReportUp, 2000); const n = await dlPull(); toast('Signed in' + (n ? ` · ${n} drops loaded from the cloud` : ''), 3000); setTimeout(openDropHist, 600) };
-  $('dlPaste').oninput = async () => { const v = $('dlPaste').value.trim(); if(v.length < 40) return; $('dlPaste').value = ''; // holds a sign-in key: never left on screen
+  $('dlPaste').oninput = async () => { const v = $('dlPaste').value.trim(); if(!v) return; if(v.length < 40){ if(/localhost|github|supabase|^http/i.test(v)){ $('dlPaste').value = ''; msg('Safari only copied the start of the address. You don’t need this to send a ride: use menu › Copy ride report', true) } return } $('dlPaste').value = ''; // holds a sign-in key: never left on screen
     try{ const u = new URL(v), h = new URLSearchParams(u.hash.slice(1)), own = u.origin === SB_URL || u.hostname === 'localhost' || u.origin === location.origin; if(!own) return msg('That’s not the sign-in page. Copy the address of the page the email link opened', true);
       if(h.get('access_token')){ msg('Signing in…'); if(sbKeep({access_token:h.get('access_token'), refresh_token:h.get('refresh_token'), expires_in:60})){ if(await sbToken()) return inNow(); return msg('That link has run out. Tap Email me a sign-in link for a new one', true) } } // swapped for a fresh key straight away
       if(u.origin === SB_URL && u.searchParams.get('token')){ msg('Signing in…'); const r = await sbFetch('/auth/v1/verify', {method:'POST', body:JSON.stringify({type:u.searchParams.get('type') || 'magiclink', token_hash:u.searchParams.get('token')})}), j = await r.json(); if(r.ok && sbKeep(j)) return inNow() }
