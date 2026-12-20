@@ -1,0 +1,28 @@
+name: Heights
+on:
+  push:
+    branches: [main]
+    paths: ['tools/build-heights.mjs']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: zone-pack
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/build-heights.mjs
+      - name: Save the heights
+        run: |
+          git config user.name "Artemis zone pack"
+          git config user.email "actions@users.noreply.github.com"
+          git add pack/height.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Heights $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push
