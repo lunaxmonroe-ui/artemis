@@ -484,14 +484,14 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612211550"></script>
-<script src="address.js?v=202612211550"></script>
-<script src="aim.js?v=202612211550"></script>
-<script src="shift.js?v=202612211550"></script>
+<script src="router.js?v=202612211810"></script>
+<script src="address.js?v=202612211810"></script>
+<script src="aim.js?v=202612211810"></script>
+<script src="shift.js?v=202612211810"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612211550';
+const VERSION = '202612211810';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -5631,13 +5631,15 @@ function staleJob(){
   askShow({kind:'stale', keep:true, title:'Still on this job?', sub:to ? to.title : '', until:() => !!dlJob, btns:[{t:'Still on it', cls:'y', fn:() => { flow.kept = true; flowSave() }}, {t:'Cancel it', fn:() => { dlJob = null; dlSave(); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]});
 }
 setInterval(() => { try{ staleJob() }catch(e){} }, 300000);
-/* "What's new": the overnight changes, shown once when you're not on a job */
-async function whatsNew(){
-  try{ if(flow.stage !== 'idle' || $('modal') && !$('modal').classList.contains('hide')) return setTimeout(whatsNew, 60000);
-    const j = await (await fetch('whatsnew.json?t=' + Date.now(), {cache:'no-store'})).json(); if(!j || !j.id || !Array.isArray(j.items) || !j.items.length || S.get('wnSeen', '') === j.id) return;
+/* "What's new": the overnight changes, once, when you're not on a job or riding. Only counts as read when you close it yourself: a reload or another card brings it back */
+let wnT = 0; const wnLater = (ms = 60000) => { clearTimeout(wnT); wnT = setTimeout(() => whatsNew(), ms) };
+async function whatsNew(asked){
+  const busy = () => !asked && (flow.stage !== 'idle' || nav || document.visibilityState !== 'visible' || !$('modal').classList.contains('hide')); if(busy()) return wnLater();
+  try{ const r = await fetch('whatsnew.json?t=' + Date.now(), {cache:'no-store'}); if(!r.ok) throw new Error('whatsnew ' + r.status); const j = await r.json(); if(!j || !j.id || !Array.isArray(j.items) || !j.items.length || (!asked && S.get('wnSeen', '') === j.id)) return; if(busy()) return wnLater();
     modal(`<h3>What's new</h3><p class="sub">${esc(j.date || '')}</p><ul style="margin:8px 0 14px;padding-left:20px">${j.items.slice(0, 12).map(x => `<li style="margin:6px 0">${esc(x)}</li>`).join('')}</ul><div class="row"><button class="btn p" id="wnOk">OK</button></div>`);
-    S.set('wnSeen', j.id); $('wnOk').onclick = closeModal }catch(e){} }
-setTimeout(whatsNew, 5000); setTimeout(() => { try{ staleJob() }catch(e){ console.warn('stale', e) } }, 2500);
+    closeModal.on = () => $('modal').classList.contains('hide') ? S.set('wnSeen', j.id) : wnLater(); $('wnOk').onclick = closeModal }catch(e){ if(asked) toast('No signal. Try again in a moment', 3000); else wnLater() } }
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') wnLater(4000) }); // coming back to the app counts too, not only opening it fresh
+wnLater(5000); setTimeout(() => { try{ staleJob() }catch(e){ console.warn('stale', e) } }, 2500);
 
 /* back a step, on a step */
 let undone = null; // the pickup you just undid: if you go forward again soon, its real time and trace come back
@@ -5800,8 +5802,8 @@ $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.sc
     $('proPts').value = cur; $('proPts').oninput = run; run(); $('proC').onclick = closeModal;
   };
 
-  for(const [id, f] of [['spotBtn', () => openSpots(false)], ['proBtn', openPro]]){ const x = document.createElement('button'); x.id = id; x.className = 'hide'; x.onclick = f; document.body.appendChild(x) }
-  TOOLS.push(['spotBtn', LINE.loc, 'Waiting spots'], ['proBtn', LINE.ok, 'Uber Pro']);
+  for(const [id, f] of [['spotBtn', () => openSpots(false)], ['proBtn', openPro], ['wnBtn', () => whatsNew(true)]]){ const x = document.createElement('button'); x.id = id; x.className = 'hide'; x.onclick = f; document.body.appendChild(x) }
+  TOOLS.push(['spotBtn', LINE.loc, 'Waiting spots'], ['proBtn', LINE.ok, 'Uber Pro'], ['wnBtn', LINE.ok, "What's new"]);
 }
 /* place card: one big Go, the rest under More */
 { const rows = [...$('card').querySelectorAll(':scope > .row')], main = document.createElement('div'); main.className = 'row';

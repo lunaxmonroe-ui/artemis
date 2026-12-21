@@ -93,4 +93,7 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
   ok(/gOn \? await within\(gHouse\(a\)/.test(h) && /q\.mine \|\| \(!gOn &&/.test(h) && /location_type === 'ROOFTOP' && bare\(comp\(x, 'street_number'\)\) === bare\(a\.num\)/.test(h), 'pin: Google house for every numbered address when switched on (your own doors still win), rooftop and same number only');
   ok(/if\(c && dist\(h, c\) > 400\) return null/.test(h), 'pin: a same-named street elsewhere is ignored') }
+// What's new: only marked as read when she closes it, tried again after no signal or a reload
+{ const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('async function whatsNew'), h.indexOf('wnLater(5000)'));
+  ok((f.match(/S\.set\('wnSeen'/g) || []).length === 1 && /closeModal\.on = \(\) => \$\('modal'\)\.classList\.contains\('hide'\) \? S\.set\('wnSeen'/.test(f), "What's new: only counts as read when it's closed"); ok(/catch\(e\)\{[^}]*wnLater\(\)/.test(f) && /visibilitychange/.test(f), "What's new: tries again after no signal, and when she comes back to the app") }
 process.exit(fails ? 1 : 0);
