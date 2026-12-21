@@ -26,12 +26,25 @@ A.load = function(addr, names, lines){
   D = {street, pc, blocks, bkey, byLen, bLen, pcc, flats:(addr.flats || []).map(([f, lat, lon]) => ({f, lat, lon})), lines:lines || (() => [])};
   return {streets:street.size, postcodes:Object.keys(D.pcc).length, blocks:blocks.length};
 };
+/* doors you've really delivered to: [{adr:'31C Beacon Hill', lat, lon}], newest first. Only fills in houses nobody has mapped, and only when
+   the spot is on that street. A few visits are averaged, and one stray reading is outvoted */
+A.learn = function(list){ if(!D) return 0; for(const s of D.street.values()) if(s.mine){ s.rows = s.rows.filter(r => !r.mine); s.mine = false }
+  const by = new Map(); for(const x of list || []){ const m = String(x.adr || '').match(/^(\d{1,4}[a-z]?)\s+([^,]+)/i); if(!m || !Number.isFinite(x.lat) || !Number.isFinite(x.lon)) continue; const s = D.street.get(key(m[2])); if(!s) continue; const k = m[1].toUpperCase() + '|' + s.k; if(!by.has(k)) by.set(k, {num:m[1].toUpperCase(), s, at:[]}); by.get(k).at.push(x) }
+  let n = 0; for(const {num, s, at} of by.values()){ let best = []; for(const a of at.slice(0, 12)){ const g = at.slice(0, 12).filter(b => M(a, b) < 40); if(g.length > best.length) best = g }
+    const p = {lat:best.reduce((t, b) => t + b.lat, 0) / best.length, lon:best.reduce((t, b) => t + b.lon, 0) / best.length};
+    if(s.rows.some(r => !r.mine && A.covers(r.num, num) && M(r, p) < 400) || !D.lines(s.name).some(l => l.some((q, i) => i && offLine(p, l[i-1], q) < 45))) continue;
+    const e = onStreet(s, bare(num), null, s.rows.filter(r => !r.mine && M(r, p) < 500)); if(e && e.off < 60 && M(e, p) > 150) continue; // the known numbers say it's further along: tapped somewhere else
+    s.rows.push({num, lat:p.lat, lon:p.lon, pc:'', street:s.name, k:s.k, mine:true}); s.mine = true; n++ } return n };
+/* does this street name exist in more than one part of town? Hops along its own pieces from one end and sees whether any are left far behind */
+const twice = s => { if(s.twice != null) return s.twice; const P = D.lines(s.name).flat().map(q => ({lon:q[0], lat:q[1]})); let left = P.slice(1), todo = P.slice(0, 1); const got = todo.slice();
+  while(todo.length){ const p = todo.pop(), rest = []; for(const q of left) if(M(p, q) < 300){ todo.push(q); got.push(q) } else rest.push(q); left = rest } return s.twice = left.some(q => got.every(p => M(p, q) > 1000)) };
+const offLine = (p, a, b) => { const x = (a[0] - p.lon) * 69200, y = (a[1] - p.lat) * 110540, dx = (b[0] - a[0]) * 69200, dy = (b[1] - a[1]) * 110540, q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, -(x * dx + y * dy) / q)) : 0; return Math.hypot(x + t * dx, y + t * dy) };
 A._rows = s => D.street.get(key(s)).rows;
 /* which side of the road this number is on: 1 = right of the road's own direction (q.brg), -1 = left, 0 = can't tell.
    Goes by the mapped houses nearby with the same odd or even numbers, and only when they agree */
 A.sideOf = function(street, num, q){ const s = D && street && D.street.get(key(street)), n = parseInt(num); if(!s || !n || !q) return 0;
   const b = q.brg * Math.PI / 180, ux = Math.sin(b), uy = Math.cos(b); let odd = [0, 0], even = [0, 0];
-  for(const r of s.rows){ const k = parseInt(r.num); if(!k) continue; const x = (r.lon - q.lon) * 69200, y = (r.lat - q.lat) * 110540, along = Math.abs(x * ux + y * uy), side = x * uy - y * ux; if(along > 110 || Math.abs(side) < 3 || Math.abs(side) > 40) continue; (k % 2 ? odd : even)[side > 0 ? 0 : 1]++ }
+  for(const r of s.rows){ const k = parseInt(r.num); if(!k || r.mine) continue; const x = (r.lon - q.lon) * 69200, y = (r.lat - q.lat) * 110540, along = Math.abs(x * ux + y * uy), side = x * uy - y * ux; if(along > 110 || Math.abs(side) < 3 || Math.abs(side) > 40) continue; (k % 2 ? odd : even)[side > 0 ? 0 : 1]++ }
   const pick = c => c[0] + c[1] >= 2 && Math.max(...c) / (c[0] + c[1]) >= 0.8 ? (c[0] > c[1] ? 1 : -1) : 0, me = pick(n % 2 ? odd : even), them = pick(n % 2 ? even : odd); return me && them === me ? 0 : me || -them || 0 };
 /* nobody mapped the numbers: a postcode's centre is always at a real address in it, so it shows which side of the road those houses are on */
 A.sidePc = function(street, pc, q, spot){ const c = D && pc && D.pcc[pc]; if(!c || !q || !spot) return 0; const C = {lat:c[0], lon:c[1], street}, r = spot(C); if(!r || r.d < 5 || r.d > 35 || M(r, q) > 160) return 0;
@@ -163,12 +176,13 @@ A.locate = function(a, here){
   if(a.block){ const L = (D.bkey.get(key(a.block)) || []).filter(b => !c || b.pc === a.pc || M(b, c) < 450); if(L.length && (c || L.every(b => M(b, L[0]) < 300))){ const b = L.sort((x, y) => (y.pc === a.pc) - (x.pc === a.pc) || (c ? M(x, c) - M(y, c) : 0))[0]; return {lat:b.lat, lon:b.lon, how:'block', off:15, pc:a.pc || b.pc} } }
   const s = a.street && D.street.get(key(a.street));
   if(s && a.num){
+    if(!c && s.mine && twice(s)) return {ambiguous:true}; // one drop on a Station Road doesn't mean every Station Road is that one
     let rows = s.rows.map(r => ({...r, d:c ? M(r, c) : 0})).filter(r => !c || r.pc === a.pc || r.d < (r.pc ? 260 : 500));
     if(!c && rows.length && rows.some(r => M(r, rows[0]) > 1500)){ if(!here) return {ambiguous:true}; // same street name in two boroughs and no postcode
       const q = rows.filter(r => A.covers(r.num, a.num)); if(q.length > 1 && q.some(r => M(r, q[0]) > 1500)) return {ambiguous:true}; if(q.length) rows = rows.filter(r => M(r, q[0]) < 1500); else return {ambiguous:true} }
     const rank = (x, y) => (y.pc === a.pc) - (x.pc === a.pc) || x.d - y.d, n = bare(a.num);
-    const ex = rows.filter(r => r.num.toLowerCase() === a.num.toLowerCase()).sort(rank)[0]; if(ex) return {lat:ex.lat, lon:ex.lon, how:'exact', off:6, pc:a.pc || ex.pc};
-    const same = rows.filter(r => single(r.num) && bare(r.num) === n).sort(rank)[0]; if(same) return {lat:same.lat, lon:same.lon, how:'exact', off:8, pc:a.pc || same.pc};
+    const ex = rows.filter(r => r.num.toLowerCase() === a.num.toLowerCase()).sort(rank)[0]; if(ex) return {lat:ex.lat, lon:ex.lon, how:'exact', off:ex.mine ? 12 : 6, mine:!!ex.mine, pc:a.pc || ex.pc};
+    const same = rows.filter(r => single(r.num) && bare(r.num) === n).sort(rank)[0]; if(same) return {lat:same.lat, lon:same.lon, how:'exact', off:same.mine ? 12 : 8, mine:!!same.mine, pc:a.pc || same.pc};
     const between = () => { // neighbours either side, on the same side of the street
       const side = rows.filter(r => single(r.num) && bare(r.num) % 2 === n % 2).map(r => ({...r, h:bare(r.num)})).sort((x, y) => x.h - y.h); let best = null;
       for(const lo of side) if(lo.h < n) for(const hi of side) if(hi.h > n && hi.h - lo.h <= 24 && M(lo, hi) < 40 + (hi.h - lo.h) * 9 && (!best || hi.h - lo.h < best.w)) best = {lo, hi, w:hi.h - lo.h};
@@ -181,17 +195,32 @@ A.locate = function(a, here){
   if(s && !a.num && c){ const e = onStreet(s, 0, c, []); if(e) return {...e, pc:a.pc} }
   return c ? {lat:c.lat, lon:c.lon, how:'postcode', off:60, pc:a.pc} : null;
 };
-/* number not mapped: the part of that street nearest the postcode's centre (a postcode is about 15 doors), nudged along by any numbers we do know */
+/* number not mapped: slide along the street to where the number should be. Two clues, weighed together: the postcode's centre
+   (a postcode is about 15 doors), and how many doors away the numbers we do know are, measured along the road itself */
+// metres of road per house number, both sides counted (7 m of terrace is two numbers); how far, in metres, a door usually is from its postcode's centre; how much a known number counts against that
+const STEP_M = 3.6, SIG = 45, KW = 0.8;
 function onStreet(s, n, c, rows){
-  const L = D.lines(s.name); if(!L.length) return null; const ref = c || rows[0]; if(!ref) return null;
-  const k = Math.cos(ref.lat * Math.PI / 180) * 111320, K = 110540; let best = null, bd = 400;
-  const drop = (p, cb) => { for(const l of L) for(let i = 0; i < l.length - 1; i++){ const ax = (l[i][0] - p.lon) * k, ay = (l[i][1] - p.lat) * K, dx = (l[i+1][0] - l[i][0]) * k, dy = (l[i+1][1] - l[i][1]) * K, q = dx*dx + dy*dy; if(!q) continue; const t = Math.max(0, Math.min(1, -(ax*dx + ay*dy) / q)), d = Math.hypot(ax + t*dx, ay + t*dy); cb(d, {lon:p.lon + (ax + t*dx) / k, lat:p.lat + (ay + t*dy) / K}, dx, dy) } };
-  drop(ref, (d, p, dx, dy) => { if(d < bd){ bd = d; best = {...p, dx, dy} } }); if(!best) return null;
-  // which side of the road: the side that the known odd or even numbers are on
-  let side = 0; if(n) for(const r of rows){ if(!single(r.num) || M(r, best) > 400) continue; let sd = 0, dm = 60; drop(r, (d, p, dx, dy) => { if(d < dm && d > 3){ dm = d; sd = Math.sign(((r.lon - p.lon) * k) * best.dy - ((r.lat - p.lat) * K) * best.dx) } }); side += bare(r.num) % 2 === n % 2 ? sd : -sd }
-  const len = Math.hypot(best.dx, best.dy) || 1, off = side ? 11 * Math.sign(side) : 0;
-  return {lat:best.lat - best.dx / len * off / K, lon:best.lon + best.dy / len * off / k, how:'street', off:Math.round(70 + bd / 3), est:'nearest part of the street'};
+  const L = D.lines(s.name); if(!L.length) return null; const ref = c || rows.slice().sort((x, y) => Math.abs(bare(x.num) - n) - Math.abs(bare(y.num) - n))[0]; if(!ref) return null;
+  const k = Math.cos(ref.lat * Math.PI / 180) * 111320, K = 110540, xy = p => [(p.lon - ref.lon) * k, (p.lat - ref.lat) * K];
+  // the street as joined-up pieces, only the stretch round here (the same name can exist twice in town)
+  const id = new Map(), P = [], E = [], node = q => { const h = q[0] + ',' + q[1]; if(!id.has(h)){ id.set(h, P.length); P.push(xy({lon:q[0], lat:q[1]})); E.push([]) } return id.get(h) }, seg = [];
+  for(const l of L) for(let i = 0; i < l.length - 1; i++){ const a = xy({lon:l[i][0], lat:l[i][1]}); if(Math.hypot(a[0], a[1]) > 1500) continue; const u = node(l[i]), v = node(l[i+1]), w = Math.hypot(P[u][0] - P[v][0], P[u][1] - P[v][1]); if(!w) continue; E[u].push([v, w]); E[v].push([u, w]); seg.push([u, v, w]) }
+  const snap = (x, y) => { let b = null; for(const [u, v, w] of seg){ const dx = P[v][0] - P[u][0], dy = P[v][1] - P[u][1], t = Math.max(0, Math.min(1, ((x - P[u][0]) * dx + (y - P[u][1]) * dy) / (w * w))), X = P[u][0] + t * dx, Y = P[u][1] + t * dy, d = Math.hypot(x - X, y - Y); if(!b || d < b.d) b = {u, v, w, t, d, x:X, y:Y, side:Math.sign((x - X) * dy - (y - Y) * dx)} } return b };
+  const home = snap(...xy(ref)); if(!home || home.d > 400) return null;
+  const from = q => { const g = new Array(P.length).fill(Infinity), todo = [[q.t * q.w, q.u], [(1 - q.t) * q.w, q.v]]; while(todo.length){ let m = 0; for(let i = 1; i < todo.length; i++) if(todo[i][0] < todo[m][0]) m = i; const [d, u] = todo.splice(m, 1)[0]; if(d >= g[u]) continue; g[u] = d; for(const [v, w] of E[u]) if(d + w < g[v]) todo.push([d + w, v]) } return g };
+  // the known numbers nearest to this one; "11,13,15" counts as 13
+  const known = !n ? [] : rows.map(r => { const m = String(r.num).match(/\d+/g) || [], h = m.length && /^\d/.test(r.num) ? (+m[0] + +m[m.length-1]) / 2 : 0; return {r, h, gap:Math.abs(h - n)} }).filter(x => x.h && x.gap <= 60 && M(x.r, ref) < 500).sort((x, y) => x.gap - y.gap).slice(0, 8)
+    .map(x => ({...x, q:snap(...xy(x.r))})).filter(x => x.q.d < 45).map(x => ({...x, g:from(x.q)}));
+  const cost = (sg, t) => { const [u, v, w] = sg, x = P[u][0] + t * (P[v][0] - P[u][0]), y = P[u][1] + t * (P[v][1] - P[u][1]); let z = c ? (x * x + y * y) / (2 * SIG * SIG) : 0;
+    for(const o of known){ const g = o.q.u === u && o.q.v === v ? Math.abs(o.q.t - t) * w : Math.min(o.g[u] + t * w, o.g[v] + (1 - t) * w), sd = 12 + o.gap * 1.1, e = (g - o.gap * STEP_M) / sd; z += Math.min(4, e * e / 2) * KW } return z };
+  let best = {z:cost([home.u, home.v, home.w], home.t), sg:[home.u, home.v, home.w], t:home.t};
+  if(known.length) for(const sg of seg){ const m = Math.max(1, Math.ceil(sg[2] / 4)); for(let i = 0; i <= m; i++){ const z = cost(sg, i / m); if(z < best.z - 1e-9) best = {z, sg, t:i / m} } }
+  const [u, v, w] = best.sg, dx = P[v][0] - P[u][0], dy = P[v][1] - P[u][1], X = P[u][0] + best.t * dx, Y = P[u][1] + best.t * dy;
+  // which side of the road: where the known odd or even numbers are, or else the side the postcode's own centre is on
+  let side = 0; for(const o of known){ if(o.q.d < 3 || !single(o.r.num) || o.r.mine) continue; const ux = P[o.q.v][0] - P[o.q.u][0], uy = P[o.q.v][1] - P[o.q.u][1], same = Math.sign(ux * dx + uy * dy) || 1; side += o.q.side * same * (o.h % 2 === n % 2 ? 1 : -1) }
+  if(!side && c && home.d > 4 && home.d < 35){ const ux = P[home.v][0] - P[home.u][0], uy = P[home.v][1] - P[home.u][1]; side = home.side * (Math.sign(ux * dx + uy * dy) || 1) }
+  const off = side ? 11 * Math.sign(side) : 0, x = X + dy / w * off, y = Y - dx / w * off, near = known[0];
+  return {lat:ref.lat + y / K, lon:ref.lon + x / k, how:'street', off:near && near.gap <= 20 ? Math.round(40 + near.gap * 2) : Math.round(70 + home.d / 3), est:near && near.gap <= 20 ? `a few doors from ${near.r.num}` : 'nearest part of the street'};
 }
-
 if(typeof module !== 'undefined' && module.exports) module.exports = A; else root.ArtemisAddress = A;
 })(typeof window !== 'undefined' ? window : globalThis);

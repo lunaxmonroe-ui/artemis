@@ -484,14 +484,14 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612211415"></script>
-<script src="address.js?v=202612211415"></script>
-<script src="aim.js?v=202612211415"></script>
-<script src="shift.js?v=202612211415"></script>
+<script src="router.js?v=202612211500"></script>
+<script src="address.js?v=202612211500"></script>
+<script src="aim.js?v=202612211500"></script>
+<script src="shift.js?v=202612211500"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612211415';
+const VERSION = '202612211500';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1231,7 +1231,12 @@ async function onlineExact(a){
   const out = await Promise.all(jobs.map(j => within(j, 3500))); return out.find(Boolean) || null;
 }
 /* one address -> one place to ride to, and how sure we are of it */
+/* houses nobody has mapped: the doors you've really delivered to teach the address book where they are */
+let learnt = '';
+function learnDoors(){ try{ if(!AD || !AD.ready()) return; const L = dlLog.filter(x => x.drop_address && x.drop_door_lat != null), sig = L.length + '|' + L.reduce((t, x) => t + x.drop_door_lat + x.drop_door_lon, 0); if(sig === learnt) return;
+  learnt = sig; AD.learn(L.map(x => ({adr:x.drop_address, lat:x.drop_door_lat, lon:x.drop_door_lon}))) }catch(e){} }
 async function resolvePlace(a){
+  learnDoors();
   const here = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}; let q = AD.locate(a, here);
   const sure = q && !q.ambiguous && (q.how === 'exact' || (q.how === 'between' && q.off <= 15) || (q.how === 'block' && !osKey()));
   if(!sure && (a.num || a.block || a.flat)){
@@ -1240,9 +1245,9 @@ async function resolvePlace(a){
   if(!q) return null; if(q.ambiguous) return {ambiguous:true};
   const rough = q.how === 'postcode', title = a.block ? a.block : a.num && a.street ? a.num + ' ' + a.street : a.street || a.pc;
   const p = {title, sub:[a.flat && 'Flat ' + a.flat, a.name, a.block && a.num && a.num + ' ' + a.street, a.pc || q.pc].filter(x => x && x !== title).join(' · '), lat:q.lat, lon:q.lon, pc:a.pc || q.pc || '', num:a.num, street:a.street, flat:a.flat, how:q.how, off:q.off};
-  if(a.block) p.block = true; if(rough) p.rough = true; if(q.est) p.est = q.est; if(!rough && q.off > 20) p.near = true; return p;
+  if(q.mine) p.been = true; if(a.block) p.block = true; if(rough) p.rough = true; if(q.est) p.est = q.est; if(!rough && q.off > 20) p.near = true; return p;
 }
-const SURE = p => p.rough ? 'Postcode area only' : p.near ? `House not on the map yet: pin is within about ${Math.ceil(p.off / 10) * 10} m` : p.how === 'between' ? 'Pinned between its neighbours' : '';
+const SURE = p => p.rough ? 'Postcode area only' : p.near ? `House not on the map yet: pin is within about ${Math.ceil(p.off / 10) * 10} m${p.est && p.est !== 'nearest part of the street' ? ', ' + p.est : ''}` : p.been ? 'You’ve delivered here before' : p.how === 'between' ? 'Pinned between its neighbours' : '';
 /* only a postcode pasted: offer the mapped house numbers in it */
 async function pickNumber(p){
   const box = $('cNums'); box.classList.add('hide'); if(!p.rough || !p.pc || p.num) return;
@@ -1273,7 +1278,7 @@ async function smartSearch(raw, given){
   const a = given || A.parse(raw); if(!a || !(a.num || a.block || a.pc)) return oldSearch(raw);
   const p = await resolvePlace(a); if(!p) return oldSearch(raw);
   if(p.ambiguous){ toast(`There's more than one ${a.street} in London. Add the postcode`, 5000); $('q').value = text; suggest(text); return false }
-  showPlace(p, true); if(p.rough || p.near){ try{ rlog('miss', {kind:p.rough ? 'postcode centre only' : 'nearest part of the street', area:areaOf(p.pc)}) }catch(e){} }
+  showPlace(p, true); if(p.rough || p.near){ try{ rlog('miss', {kind:p.rough ? 'postcode centre only' : p.est || 'nearest part of the street', off:p.off, area:areaOf(p.pc)}) }catch(e){} }
   if(p.rough && a.num){ speak("I couldn't pin the house number. Showing the postcode area only.") }
   return p.rough ? 'rough' : true;
 }
@@ -1390,11 +1395,12 @@ async function readShot(file, quiet){ // quiet: the address goes into a box you 
 function scanLine(txt, a){ const L = shotLines(txt), st = a.street ? nameKey(a.street) : '', pc = String(a.pc || '').replace(/\s/g, '').toUpperCase(); return L.find(l => st && nameKey(l).includes(st)) || L.find(l => pc && l.toUpperCase().replace(/[^A-Z0-9]/g, '').includes(pc)) || '' }
 function scanGuess(txt, a, i, n){ if(n > 1) return i === 0 ? 'pickup' : 'drop'; if(a.flat) return 'drop'; const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); return d !== k ? (d ? 'drop' : 'pickup') : '' }
 function confirmScan(list, txt){
+  learnDoors();
   return new Promise(done => {
     const L = list.slice(0, 2), role = L.map((a, i) => scanGuess(txt, a, i, L.length));
     const CANT = 'Not on the map yet: add the street or postcode', how = a => { const q = AD.locate(a, me); if(!q) return 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
       if(a.name && q.how !== 'exact') return `${a.name} isn’t on the map yet: pin goes near the ${q.how === 'postcode' ? 'postcode' : 'street number'}`;
-      return q.how === 'exact' || q.how === 'block' ? 'Found on the map' : q.how === 'between' ? 'Number not mapped: pinned between its neighbours' : q.how === 'postcode' ? 'Postcode area only' : `Number ${a.num || ''} isn’t on the map yet: pin goes near the postcode` };
+      return q.mine ? 'You’ve delivered here before: pin goes to that door' : q.how === 'exact' || q.how === 'block' ? 'Found on the map' : q.how === 'between' ? 'Number not mapped: pinned between its neighbours' : q.how === 'postcode' ? 'Postcode area only' : `Number ${a.num || ''} isn’t on the map yet: pin goes ${q.est && q.est !== 'nearest part of the street' ? q.est : 'near the postcode'}` };
     modal(`<h3>${L.length > 1 ? 'Is this what it says?' : 'Is this the address?'}</h3>${L.map((a, i) => { const raw = scanLine(txt, a);
       return `<div style="margin:10px 0 14px"><input id="scA${i}" autocomplete="off" value="${esc(AD.text(a))}" style="font-weight:700"><p class="sub" id="scH${i}" style="margin:4px 0">${esc(how(a))}</p>${raw ? `<p class="sub" style="margin:2px 0;opacity:.7">Screenshot says: ${esc(raw)}</p>` : ''}<div class="chips" data-i="${i}"><button class="chip${role[i] === 'pickup' ? ' on' : ''}" data-r="pickup">Pickup</button><button class="chip${role[i] === 'drop' ? ' on' : ''}" data-r="drop">Drop-off</button></div></div>` }).join('')}<div class="row"><button class="btn p" id="scGo">Go</button><button class="btn" id="scNo">Cancel</button></div>`);
     let fin = false; const end = v => { if(fin) return; fin = true; done(v) };

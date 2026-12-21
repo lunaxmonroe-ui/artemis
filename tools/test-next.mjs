@@ -75,6 +75,16 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   const home = {lat:51.5536, lon:-0.1172}, hw = X.spots(P, [{...far, name:'Archway bench'}], at(19), {me:{lat:51.5705, lon:-0.1410}, home, homeward:true});
   ok(hw.busiest.every(s => s.home < 2000) && hw.mine.length === 1, 'spots: on the way home only offers spots nearer home');
   ok(X.spots([], [], Date.now(), {}).busiest.length === 0, 'spots: no pickups yet, no crash') }
+// Houses nobody mapped: slide along the street from the numbers we do know, and learn the doors she's really delivered to
+{ const L = []; for(const [s, X] of Object.entries(ad.streets)) if(onMap.has(A.key(s)) && X.length >= 8) for(const x of X) if(x[3] >= 0 && ad.pcc[ad.pcs[x[3]]] && /^\d+[a-z]?$/i.test(x[0])) L.push({street:s, num:x[0], lat:x[1], lon:x[2], pc:ad.pcs[x[3]]});
+  const mid = keep => { let s = 21; const rn = () => (s = s * 16807 % 2147483647) / 2147483647, d = []; for(let i = 0; i < 1500; i++){ const t = L[rn() * L.length | 0], rows = A._rows(t.street), old = rows.slice(), o = old.filter(x => parseInt(x.num) !== parseInt(t.num) && M(x, t) < 500), k = []; for(let j = 0; j < keep && o.length; j++) k.push(o.splice(rn() * o.length | 0, 1)[0]);
+      rows.splice(0, rows.length, ...k); const g = A.locate({num:t.num, street:t.street, pc:t.pc}); rows.splice(0, rows.length, ...old); if(g && g.how === 'street') d.push(M(g, t)) } return d.sort((x, y) => x - y)[d.length >> 1] };
+  const none = mid(0), few = mid(5); ok(none < 31, `house not mapped, no numbers on the street: usually ${none.toFixed(0)} m out`); ok(few < 23, `house not mapped, 5 numbers known on the street: usually ${few.toFixed(0)} m out`);
+  const door = {lat:51.55266, lon:-0.12285}, go = (num, street, pc = '') => A.locate({num, street, pc}, {lat:51.5527, lon:-.1228}), n = A.learn([{adr:'31C Beacon Hill', ...door}, {adr:'31c Beacon Hill', lat:51.55267, lon:-0.1229}, {adr:'31C Beacon Hill', lat:51.5555, lon:-0.1190}, {adr:'2 Station Road', lat:51.61195, lon:-0.13721}, {adr:'3 Hillmarton Road', lat:51.55268, lon:-0.12284}, {adr:'9 Beacon Hill', lat:51.5700, lon:-0.1000}, {adr:'Builder Depot', lat:51.61168, lon:-0.14001}]);
+  const b = go('31C', 'Beacon Hill'), b2 = go('31C', 'Beacon Hill', 'N7 9LY'); ok(b && b.mine && M(b, door) < 8 && b2 && M(b2, door) < 8, `31C Beacon Hill: goes to the door she delivered to, with or without the postcode (one stray reading outvoted)`);
+  ok(n === 2, `learned ${n} doors: not one already mapped, not one off its street, not a shop name`); ok(!go('3', 'Hillmarton Road').mine, 'a mapped house keeps its mapped spot');
+  ok(go('2', 'Station Road').ambiguous && M(go('2', 'Station Road', 'N11 1QJ'), {lat:51.61195, lon:-0.13721}) < 5, '2 Station Road: learned for N11, still asks which one without a postcode');
+  A.learn([]); ok(!go('31C', 'Beacon Hill'), 'an undone drop is forgotten again') }
 // A blank map or a script error is never silent: errors go in the ride report and lost map graphics reload the app
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
   ok(/addEventListener\('webglcontextlost'/.test(h) && /location\.reload\(\)/.test(h), 'blank map: lost graphics reload Artemis');
