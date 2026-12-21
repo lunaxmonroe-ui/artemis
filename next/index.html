@@ -483,12 +483,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612201940"></script>
-<script src="address.js?v=202612201940"></script>
+<script src="router.js?v=202612210700"></script>
+<script src="address.js?v=202612210700"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612201940';
+const VERSION = '202612210700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1371,14 +1371,37 @@ async function prepImage(file, W = 1000){
 }
 const FULL = a => a.pc && (a.num || a.block);
 /* the addresses in a screenshot, top to bottom */
-async function readShot(file){
+async function readShot(file, quiet){ // quiet: the address goes into a box you can edit anyway, so no check card
   const [w] = await Promise.all([getOCR(), within(addrPack(), 9000)]); let best = [], txt = '';
   for(const step of [() => prepImage(file), () => prepImage(file, 1500), () => file]){ // a second look, bigger, then the plain picture, only if the first wasn't clear
     let img; try{ img = await step() }catch(e){ continue } const {data} = await w.recognize(img); txt += '\n' + (data.text || '');
     const L = AD.ready() ? AD.parseAll(data.text || '') : []; if((L[0]?.score || 0) > (Math.max(0, ...best.map(a => a.score)))) best = L;
     if(L.some(a => FULL(a) && a.score >= 9)) break }
   const top = Math.max(0, ...best.map(a => a.score)), full = best.filter(a => FULL(a) && a.score >= top - 6).sort((a, b) => a.line - b.line);
-  return {list:full.length ? full : best.slice(0, 1), txt};
+  const read = full.length ? full : best.slice(0, 1), list = read.length && !quiet ? await confirmScan(read, txt) : read;
+  try{ rlog('scan', {raw:shotLines(txt).join('\n').slice(0, 1500), read:read.map(a => AD.text(a)), final:(list || []).map(a => AD.text(a) + (a.role ? ' [' + a.role + ']' : '')), how:(list || []).map(a => { const q = AD.locate(a, me); return q ? (q.ambiguous ? 'ambiguous' : q.how) : 'not found' }), edited:!!(list && list.some(a => a.edited)), cancelled:!list}) }catch(e){}
+  if(!list) throw new Error('scan cancelled');
+  return {list, txt};
+}
+/* show what was read before going anywhere: fix the number or street, and say which end it is */
+function scanLine(txt, a){ const L = shotLines(txt), st = a.street ? nameKey(a.street) : '', pc = String(a.pc || '').replace(/\s/g, '').toUpperCase(); return L.find(l => st && nameKey(l).includes(st)) || L.find(l => pc && l.toUpperCase().replace(/[^A-Z0-9]/g, '').includes(pc)) || '' }
+function scanGuess(txt, a, i, n){ if(n > 1) return i === 0 ? 'pickup' : 'drop'; if(a.flat) return 'drop'; const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); return d !== k ? (d ? 'drop' : 'pickup') : '' }
+function confirmScan(list, txt){
+  return new Promise(done => {
+    const L = list.slice(0, 2), role = L.map((a, i) => scanGuess(txt, a, i, L.length));
+    const how = a => { const q = AD.locate(a, me); if(!q) return 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
+      return q.how === 'exact' || q.how === 'block' ? 'Found on the map' : q.how === 'between' ? 'Number not mapped: pinned between its neighbours' : q.how === 'postcode' ? 'Postcode area only' : `Number ${a.num || ''} isn’t on the map yet: pin goes near the postcode` };
+    modal(`<h3>${L.length > 1 ? 'Is this what it says?' : 'Is this the address?'}</h3>${L.map((a, i) => { const raw = scanLine(txt, a);
+      return `<div style="margin:10px 0 14px"><input id="scA${i}" autocomplete="off" value="${esc(AD.text(a))}" style="font-weight:700"><p class="sub" id="scH${i}" style="margin:4px 0">${esc(how(a))}</p>${raw ? `<p class="sub" style="margin:2px 0;opacity:.7">Screenshot says: ${esc(raw)}</p>` : ''}<div class="chips" data-i="${i}"><button class="chip${role[i] === 'pickup' ? ' on' : ''}" data-r="pickup">Pickup</button><button class="chip${role[i] === 'drop' ? ' on' : ''}" data-r="drop">Drop-off</button></div></div>` }).join('')}<div class="row"><button class="btn p" id="scGo">Go</button><button class="btn" id="scNo">Cancel</button></div>`);
+    let fin = false; const end = v => { if(fin) return; fin = true; done(v) };
+    closeModal.on = () => end(null);
+    $('mbox').querySelectorAll('.chips[data-i]').forEach(box => box.onclick = e => { const b = e.target.closest('[data-r]'); if(!b) return; const i = +box.dataset.i, on = role[i] !== b.dataset.r; role[i] = on ? b.dataset.r : '';
+      if(on && L.length > 1) role[1 - i] = b.dataset.r === 'pickup' ? 'drop' : 'pickup'; $('mbox').querySelectorAll('.chips[data-i]').forEach(x => x.querySelectorAll('[data-r]').forEach(c => c.classList.toggle('on', role[+x.dataset.i] === c.dataset.r))) });
+    L.forEach((a, i) => { $('scA' + i).oninput = () => { const t = $('scA' + i).value, b = AD.parse(t); $('scH' + i).textContent = b ? how(b) : 'Can’t read that as an address yet' } });
+    $('scNo').onclick = () => closeModal();
+    $('scGo').onclick = () => { const out = L.map((a, i) => { const t = $('scA' + i).value.trim(); let b = a; if(t !== AD.text(a)){ const c = AD.parse(t); if(c) b = {...c, edited:true} } return {...b, role:role[i] || ''} });
+      closeModal.on = null; closeModal(); end(L.length > 1 && out[0].role === 'drop' ? [out[1], out[0]] : out) };
+  });
 }
 /* words on every address or screen: never a shop's name by themselves (there really is a place called "London" in Wood Green) */
 const NOT_NAME = /^(london|england|uk|gb|emea|united kingdom|greater london|north london|islington|camden|hackney|haringey|barnet|tottenham|highgate|archway|holloway|hornsey|wood green|crouch end|finsbury park|stoke newington|highbury|angel|kentish town|camden town|muswell hill|new southgate|bounds green|kings cross|dalston|shoreditch|high road|high street|uber|uber eats|deliveroo|just eat)$/i;
@@ -1408,15 +1431,16 @@ const early = () => flow.stage === 'pickup' && !!flow.pickup && !flow.near && !(
 const SAYS_DROP = /deliver(ing)? to|drop.?off|leave (it )?at|meet (at|outside)|hand (it )?to/i, SAYS_PICK = /pick(ing)?[ -]?up|collect(ing)? from/i;
 /* which end is this? 'pickup', 'drop', or '' when the words don't say */
 function whichEnd(txt, p, a){
+  if(a && (a.role === 'pickup' || a.role === 'drop')) return a.role;
   const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); if(p.flat) return 'drop'; if(d !== k) return d ? 'drop' : 'pickup';
   return shopIn(txt, p) ? 'pickup' : nameOnShot(txt, a) || !(p.num || p.block) ? '' : 'drop' }
 async function asPickup(e){ const p = e.p; if(p.pickup) return p; const sh = shopIn(e.txt, p), nm = sh ? sh.name : nameOnShot(e.txt, e.a); let at = sh;
   if(nm && !at && (p.rough || p.near)) at = (await within(nameSearch(nm), 4000).catch(() => null) || []).filter(x => dist(x, p) < 400).sort((x, y) => dist(x, p) - dist(y, p))[0] || null;
   return {...p, title:nm || p.title, sub:nm ? [...new Set([p.title, p.pc])].filter(Boolean).join(' · ') : p.sub, pickup:nm || p.title, food:true, ...(at ? {lat:at.lat, lon:at.lon, rough:false, near:false} : {})} }
 /* one screenshot -> the ends on it: [{p, kind, txt, a}] */
-async function shotEnds(f){
-  const {list, txt} = await readShot(f), two = list.length > 1, out = [];
-  for(const a of two ? [list[0], list[list.length-1]] : list){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous) out.push({p, txt, a, kind: two ? (a === list[0] ? 'pickup' : 'drop') : whichEnd(txt, p, a)}) }
+async function shotEnds(f, pre){
+  const {list, txt} = pre || await readShot(f), two = list.length > 1, out = [];
+  for(const a of two ? [list[0], list[list.length-1]] : list){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous) out.push({p, txt, a, kind: two ? (a.role || (a === list[0] ? 'pickup' : 'drop')) : whichEnd(txt, p, a)}) }
   if(!list.length && me){ const sh = shopIn(txt, me, 3000); if(sh) out.push({p:{title:sh.name, sub:'Nearest one to you. Check it’s the right branch', lat:sh.lat, lon:sh.lon, pc:'', num:'', street:'', food:true, pickup:sh.name}, txt, kind:'pickup'}) }
   return out }
 function rideTo(p){ showPlace(p, true); if(!p.rough) autoStart(); jobAddress() }
@@ -1437,9 +1461,9 @@ function askEnds(x, y){
   $('toast').classList.add('hide'); const nm = e => e.a ? nameOnShot(e.txt, e.a) : '';
   modal(`<h3>Which one is the pickup?</h3><p class="sub">The other will be the drop-off.</p><div class="row" style="flex-direction:column">${[x, y].map((e, i) => `<button class="btn" data-end="${i}">${nm(e) ? esc(nm(e)) + ' · ' : ''}${esc(e.p.title)}${e.p.pc && !e.p.title.includes(e.p.pc) ? ' · ' + esc(e.p.pc) : ''}</button>`).join('')}<button class="btn" id="enX">Cancel</button></div>`);
   $('mbox').querySelectorAll('[data-end]').forEach(b => b.onclick = () => { closeModal(); b.dataset.end === '0' ? startBoth(x, y) : startBoth(y, x) }); $('enX').onclick = closeModal }
-async function scanEnds(files){
+async function scanEnds(files, pre){
   const all = []; let missed = 0;
-  for(const f of files){ let E = []; try{ E = await shotEnds(f) }catch(e){ console.warn('scan', e) } if(E.length > 1) return startBoth(E[0], E[1]); if(E.length) all.push(E[0]); else missed++ }
+  for(const f of files){ let E = []; try{ E = await shotEnds(f, f === files[0] ? pre : null) }catch(e){ if(/cancelled/.test(e.message)) return; console.warn('scan', e) } if(E.length > 1) return startBoth(E[0], E[1]); if(E.length) all.push(E[0]); else missed++ }
   if(!all.length) return toast("Couldn't spot an address there. Make sure the address is on screen.", 4000);
   const [x, y] = all;
   if(y && !(dist(x.p, y.p) < 5 && x.p.title === y.p.title)){
@@ -1462,6 +1486,7 @@ $('scanFile').onchange = async () => {
   try{
     if(files[1] || early()) return await scanEnds(files);
     const {list, txt} = await readShot(f), busy = ['pickup','drop','door'].includes(flow.stage);
+    if(list.some(a => a.role)) return await scanEnds([f], {list, txt}); // you said which end it is: no guessing from the screen
     if(!list.length){ // no address: a known pickup, or the nearest branch of the shop named on screen
       const T = txt.toLowerCase().replace(/[^a-z0-9 ]/g, ' '), pk = PICKUPS.find(([n]) => { const a = n.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(x => x.length > 2); return a.length && a.every(x => T.includes(x)) });
       const near = !pk && me ? shopIn(txt, me, 3000) : null;
@@ -1480,7 +1505,7 @@ $('scanFile').onchange = async () => {
     const nextP = two && !busy ? await resolvePlace(list[list.length-1]) : null;
     if(ok === true) autoStart(); jobAddress();
     if(nextP && !nextP.ambiguous && flow.stage === 'pickup'){ flow.drop = placeOf(nextP); flowSave(); paintJob(); toast('Pickup and drop-off both read', 3000) }
-  }catch(e){ console.warn('scan', e); toast("Couldn't read that screenshot. Try again.") }
+  }catch(e){ if(/cancelled/.test(e.message)) return toast('Scan cancelled', 1500); console.warn('scan', e); toast("Couldn't read that screenshot. Try again.") }
 };
 
 /* the door, straight after the address is read: a live Street View picture (with your Google key) or a button. Tap it for the full view */
@@ -1817,8 +1842,8 @@ map.on('touchstart', e => { if(e.originalEvent.touches.length !== 1) return; con
 map.on('contextmenu', e => openSave({lat:e.lngLat.lat, lon:e.lngLat.lng}));
 
 /* ---------- modal: save spot / note / menu ---------- */
-function modal(html){ $('mbox').innerHTML = html; $('modal').classList.remove('hide') }
-function closeModal(){ $('modal').classList.add('hide') }
+function modal(html){ const f = closeModal.on; closeModal.on = null; if(f) f(); $('mbox').innerHTML = html; $('modal').classList.remove('hide') }
+function closeModal(){ $('modal').classList.add('hide'); const f = closeModal.on; closeModal.on = null; if(f) f() }
 $('modal').addEventListener('click', e => { if(e.target.id === 'modal') closeModal() });
 
 async function openSave(at){
@@ -2960,7 +2985,7 @@ function openNavAdd(){
   $('naPaste').onclick = async () => { try{ const v = await navigator.clipboard.readText(); if(!v) throw 0; $('naQ').value = v.replace(/\s+/g, ' ').trim(); run(v) }catch(e){ $('naQ').focus(); toast('Press and hold in the box, then tap Paste') } };
   $('naScan').onclick = () => { $('naFile').value = ''; $('naFile').click() };
   $('naFile').onchange = async () => { const f = $('naFile').files[0]; if(!f) return; render(ocrWorker ? 'Reading the address…' : 'Getting the text reader ready…');
-    try{ const L = (await readShot(f)).list, a = L.length ? AD.text(L[L.length-1]) : ''; if(!a) return render("Couldn't spot an address in that screenshot."); $('naQ').value = a; run(a) }catch(e){ render("Couldn't read that screenshot.") } };
+    try{ const L = (await readShot(f, true)).list, a = L.length ? AD.text(L[L.length-1]) : ''; if(!a) return render("Couldn't spot an address in that screenshot."); $('naQ').value = a; run(a) }catch(e){ render("Couldn't read that screenshot.") } };
   $('naC').onclick = closeModal;
   setTimeout(() => $('naQ').focus(), 60);
 }
@@ -4217,12 +4242,13 @@ async function scoreMain(routes){
    RIDE REPORT: what happened on the ride, for improving Artemis
    ===================================================================== */
 let RL = S.get('rlog', {days:{}});
-function rday(){ const k = new Date().toLocaleDateString('en-CA'); if(!RL.days[k]) RL.days[k] = {fixes:0, acc:[0,0,0,0], rejected:0, gaps:0, movSec:0, movM:0, reroutes:[], misses:[], arrivals:[], trips:[], errors:{}}; const ks = Object.keys(RL.days).sort(); while(ks.length > 14) delete RL.days[ks.shift()]; return RL.days[k] }
+function rday(){ const k = new Date().toLocaleDateString('en-CA'); if(!RL.days[k]) RL.days[k] = {fixes:0, acc:[0,0,0,0], rejected:0, gaps:0, movSec:0, movM:0, reroutes:[], misses:[], arrivals:[], trips:[], errors:{}, scans:[]}; const ks = Object.keys(RL.days).sort(); while(ks.length > 14) delete RL.days[ks.shift()]; return RL.days[k] }
 let rlT; function rsave(){ clearTimeout(rlT); rlT = setTimeout(() => S.set('rlog', RL), 3000) }
 function rlog(kind, data){
   try{ const d = rday();
     if(kind === 'reroute') d.reroutes.push({t:Date.now(), ...data});
     else if(kind === 'miss') d.misses.push({t:Date.now(), ...data});
+    else if(kind === 'scan'){ (d.scans = d.scans || []).push({t:Date.now(), ...data}); if(d.scans.length > 80) d.scans.shift() }
     else if(kind === 'arrival') d.arrivals.push({t:Date.now(), ...data});
     else if(kind === 'trip') d.trips.push({t:Date.now(), ...data});
     else if(kind === 'error'){ d.errors[data] = (d.errors[data] || 0) + 1 }
@@ -4262,6 +4288,7 @@ function rideReport(only){
       L.push(`Own routes: ${st ? 'map ' + (st.built || '').slice(0, 10) + ' · ' + st.shortcuts + ' learned shortcuts · ' + st.ridden + ' ridden stretches · ' + (st.timed || 0) + ' timed · ' + (st.avoided || 0) + ' avoided · ' + S.get(TL_KEY, []).length + ' timeline trips · ' + S.get(DROPTR_KEY, []).length + ' drop traces' : 'map not loaded'} · ${nr} recorded rides · your speed ${(cruiseMs() * 3.6).toFixed(1)} km/h`) }
     if(d.reroutes.length){ L.push(`Reroutes (${d.reroutes.length}):`); d.reroutes.forEach(r => L.push(`  ${new Date(r.t).toTimeString().slice(0,5)} near ${r.lat},${r.lon} · ${r.off} m off · ${r.mode}${r.own ? ' · following your way' : ''}`)) }
     if(d.arrivals.length){ L.push(`Arrivals (${d.arrivals.length}):`); d.arrivals.forEach(a => L.push(`  ${new Date(a.t).toTimeString().slice(0,5)} door: ${a.door || 'none'} · ${a.walk != null ? a.walk + ' m from door on arrival' : ''}${a.toDoor != null ? ' · reached door in ' + a.toDoor + 's' : ''}${a.side ? ' · side ' + a.side : ''}`)) }
+    if(d.scans?.length){ L.push(`Scans (${d.scans.length}):`); d.scans.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} read ${m.read.join(' | ') || 'nothing'}${m.cancelled ? ' · cancelled' : ` → ${m.final.join(' | ')} · ${m.how.join(', ')}${m.edited ? ' · FIXED BY HAND' : ''}`}`)) }
     if(d.misses.length){ L.push(`Search problems (${d.misses.length}):`); d.misses.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} ${m.kind} · area ${m.area}`)) }
     const er = Object.entries(d.errors); if(er.length) L.push('Server errors: ' + er.map(([h, n]) => `${h} ×${n}`).join(', '));
     L.push(...dropLines(k));
