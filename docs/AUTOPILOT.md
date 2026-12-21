@@ -44,6 +44,8 @@ Write a short research note in the run log with links.
 
 ## Ideas waiting
 - House numbers missing for many streets in `pack/addr.json`: interpolate along each street from the postcode centres and any known numbers, and learn real door spots from her deliveries (`jobs.drop_door_*`).
+- Use OS Open UPRN (free, Open Government Licence, every addressable point in Great Britain, but with no street or number attached): snap street-only pins to a real building point, and count building points along the street from known numbers to estimate where a missing number is. Source: https://www.ordnancesurvey.co.uk/products/os-open-uprn
+- Show one highlighted recommended entrance as a door icon on arrival, like Amazon Flex and Google's Immersive Navigation (entrance, parking and which side of the street).
 - Make sure every scan's raw text is in the report so misreads can be studied (done 21 Dec).
 
 ## Run log
