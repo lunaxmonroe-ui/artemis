@@ -49,4 +49,16 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   for(let i = 0; i < 200 && n < 80; i++){ const f = L[rn() * L.length | 0], t = L[rn() * L.length | 0], q = R.spot(t); if(!q || q.d < 4 || q.d > 40) continue; const a = R.routes(f, t, o), b = R.routes(f, {...t, side:{lat:t.lat, lon:t.lon, sec:180}}, o); if(!a || !b || a[0].distance < 700) continue; n++;
     if(b[0].side === 'left') left++; if(b[0].duration - a[0].duration > 190) over++; const u = r => r.legs[0].steps.slice(-4).some(x => /uturn/.test(x.maneuver.modifier || '')); if(u(b[0]) && !u(a[0])) turn++ }
   ok(left / n > 0.9, `door on the left on ${left} of ${n} trips`); ok(!over, 'never more than 3 minutes longer'); ok(turn / n < 0.02, `turning back on yourself to get there: ${turn}`) }
+// The arrow: real direction when moving, steady when stopped, plain compass on foot
+{ const Aim = need('../next/aim.js'), gap = (a, b) => Math.abs(Aim.diff(a, b)), ride = (a, course, comp, road = null, t0 = 0, n = 10) => { for(let i = 0; i < n; i++){ a.compass(comp, 10, t0 + i * 1000); a.fix({speed:6, course, road, t:t0 + i * 1000}) } return t0 + (n - 1) * 1000 };
+  let a = Aim.make(), t = ride(a, 90, 140); ok(gap(a.heading(t), 90) < 1, 'arrow: riding, goes by GPS and not a compass 50 degrees out');
+  for(let i = 1; i <= 30; i++){ a.compass(140, 10, t + i * 1000); a.fix({speed:0, course:null, t:t + i * 1000}) } ok(gap(a.heading(t + 30000), 90) < 3, 'arrow: stays put for 30 s at the lights');
+  a.compass(230, 10, t + 31000); ok(gap(a.heading(t + 31000), 180) < 3, 'arrow: still turns when you turn the bike'); ok(gap(a.heading(t + 31000, true), 230) < 1, 'arrow: on foot, the plain compass');
+  a = Aim.make(); t = ride(a, 5, 355); a.compass(355, 10, t + 6000); ok(gap(a.heading(t + 6000), 5) < 3, 'arrow: fine either side of north');
+  a = Aim.make(); t = ride(a, 100, 100, 92); ok(gap(a.heading(t), 92) < 1, 'arrow: lined up with the road'); a = Aim.make(); t = ride(a, 270, 270, 90); ok(gap(a.heading(t), 270) < 1, 'arrow: riding back along the route, points the way you are going');
+  a = Aim.make(); ok(!a.compass(50, -1, 0) && a.heading(0) == null, 'arrow: a compass that is not working is ignored') }
+// Building names: your own typing is never swapped for a similar name, and unknown ones are kept
+{ const typed = A.parse('Camla House, 12 Hornsey Road, London N7', true); ok(typed && !typed.block && typed.name === 'Camla House' && typed.num === '12' && A.key(typed.street) === A.key('Hornsey Road'), `typed building name kept: ${typed && A.text(typed)}`);
+  ok(!(A.parse('Camla House', true) || {}).block, 'a typed name alone is not swapped for another building'); const far = A.parse('Cameron House, 12 Hornsey Road, London N7'); ok(far && far.block !== 'Cameron House' && far.num === '12', `same-named block across town not used: ${far && A.text(far)}`);
+  const real = A.parse('Cambridge House', true); ok(!real || real.block === 'Cambridge House', 'real names still match exactly') }
 process.exit(fails ? 1 : 0);

@@ -87,9 +87,9 @@ function asNum(t, strict){
   if(strict || t.length > 4 || !/\d/.test(t)) return null;
   const f = [...t.toUpperCase()].map(toD).join(''); m = f.match(/^(\d{1,4})$/); return m ? {num:String(+m[1]), fix:1} : null;
 }
-A.parse = function(text){ const L = A.parseAll(text); return L[0] || null };
-/* every address that could be in this text, best first: {num, flat, street, block, pc, score, line} */
-A.parseAll = function(text){
+A.parse = function(text, typed){ const L = A.parseAll(text, typed); return L[0] || null };
+/* every address that could be in this text, best first: {num, flat, street, block, name, pc, score, line}. typed: she wrote the building's name herself, so it's never swapped for a similar one */
+A.parseAll = function(text, typed){
   if(!D) return [];
   const lines = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.replace(/[|•·®©™_*~]+/g, ' ').trim()).filter(Boolean), toks = [];
   lines.forEach((l, li) => { for(const m of l.matchAll(/[A-Za-z0-9][A-Za-z0-9'.]*(?:[-–][A-Za-z0-9']+)*|[,;:]/g)){ const raw = m[0]; if(/^[,;:]$/.test(raw)){ if(toks.length) toks[toks.length-1].cut = true } else toks.push({raw:raw.replace(/\.+$/, ''), li, cut:false}) } });
@@ -105,7 +105,7 @@ A.parseAll = function(text){
   for(const r of runs){
     if(/^\d/.test(r.k) && !/^\d+(st|nd|rd|th)/.test(r.k)) continue;
     if(D.street.has(r.k)) hits.push({...r, s:D.street.get(r.k), e:0}); else if(r.k.length >= 7 && /[a-z]{5}/.test(r.k)) for(const [c, e] of fuzzy(r.k, D.byLen, 's').slice(0, 6)) hits.push({...r, s:D.street.get(c), e});
-    if(D.bkey.has(r.k)) bh.push({...r, b:D.bkey.get(r.k), e:0}); else if(r.k.length >= 9 && BLOCKY.test(r.k)) for(const [c, e] of fuzzy(r.k, D.bLen, 'b').slice(0, 4)) bh.push({...r, b:D.bkey.get(c), e});
+    if(D.bkey.has(r.k)) bh.push({...r, b:D.bkey.get(r.k), e:0}); else if(!typed && r.k.length >= 9 && BLOCKY.test(r.k)) for(const [c, e] of fuzzy(r.k, D.bLen, 'b').slice(0, 4)) bh.push({...r, b:D.bkey.get(c), e});
   }
   const pcFor = h => { let best = null; for(const p of pcs){ const gap = p.i - h.j, dl = toks[p.i].li - toks[h.j].li; if(gap < 1 || gap > 14 || dl > 3) continue; if(!best || gap < best.gap) best = {...p, gap} } return best };
   const flatNear = (i, j) => { // "Flat 3" before or after the street, or a bare "3/24"
@@ -126,6 +126,7 @@ A.parseAll = function(text){
   }
   for(const h of bh){
     const pc = pcFor(h), c = pc && A.centre(pc.pc), b = c ? h.b.slice().sort((x, y) => M(x, c) - M(y, c))[0] : h.b[0]; if(c && M(b, c) > 450) continue; if(!pc && h.b.length > 1) continue;
+    if(!c && hits.some(x => !x.e && x.i > h.j && x.i - h.j <= 4 && (x.s.rows.length || D.lines(x.s.name).length) && !near(x.s, b, 600))) continue; // a block of that name, but nowhere near the street it's written with
     if(!BLOCKY.test(h.k) && h.k.length < 9) continue;
     const fl = flatNear(h.i, h.j), p = h.i > 0 && !fl ? asNum(toks[h.i-1].raw, true) : null; // "12 Kestrel House" = flat 12
     let score = 3.5 - h.e * 1.2 + (pc ? (pc.real ? 4 : 1) : 0) + (fl || p ? 2 : 0) + (BLOCKY.test(h.k) ? 1.5 : -2) + Math.min(1.5, h.k.length * 0.06);
@@ -140,9 +141,13 @@ A.parseAll = function(text){
   out.sort((a, b) => b.score - a.score);
   // one per place on the page: overlapping guesses and weaker readings of the same postcode drop out
   const keep = []; for(const o of out) if(o.score > 1 && !keep.some(k => (o.i <= k.j && k.i <= o.j) || (o.pc && o.pc === k.pc && Math.abs(o.line - k.line) <= 2))) keep.push(o);
+  // a building name that isn't on the map is still kept, so you can see it at the door
+  for(const o of keep) if(!o.block) for(let q = Math.max(1, o.i - 8); q < Math.min(n, o.i); q++){ if(!BLOCKY.test(toks[q].raw.toLowerCase()) || toks[o.i].li - toks[q].li > 2) continue;
+    let b = q; while(b > 0 && q - b < 3 && toks[b-1].li === toks[q].li && !toks[b-1].cut && /^[A-Z][A-Za-z'’-]+$/.test(toks[b-1].raw) && !FLAT.test(toks[b-1].raw)) b--;
+    if(b < q && !/^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(toks[q-1].raw)) o.name = toks.slice(b, q + 1).map(t => t.raw).join(' ') }
   return keep;
 };
-A.text = a => [a.flat && 'Flat ' + a.flat, a.block, a.num && a.street ? a.num + ' ' + a.street : a.block ? '' : a.street, a.pc].filter(Boolean).join(', ');
+A.text = a => [a.flat && 'Flat ' + a.flat, a.block || a.name, a.num && a.street ? a.num + ' ' + a.street : a.block ? '' : a.street, a.pc].filter(Boolean).join(', ');
 
 /* does "12", "12-16", "12;14" or "1-9" (a mapped label) cover this number? Ranges with both ends odd or both even are one side of the street */
 A.covers = function(label, num){

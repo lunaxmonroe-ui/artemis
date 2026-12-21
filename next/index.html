@@ -238,6 +238,7 @@ body.following #locBtn{display:none}
 /* job card */
 .altTag{z-index:1}
 #waySt{position:absolute;right:12px;top:-60px;height:48px;padding:0 18px 0 14px;border-radius:24px;background:#fff;color:#000;font-size:16px;font-weight:700;display:flex;align-items:center;gap:6px;box-shadow:0 2px 10px rgba(0,0,0,.25);border:0}#waySt svg{width:20px;height:20px}
+#recSt{position:absolute;left:12px;top:-64px;height:52px;padding:0 20px 0 15px;border-radius:26px;background:#000;color:#fff;font-size:17px;font-weight:700;display:none;align-items:center;gap:8px;box-shadow:0 2px 10px rgba(0,0,0,.3);border:0}#recSt svg{width:22px;height:22px}body.adrift #recSt{display:flex}body:has(#navBot:not(.hide)) #locBtn{display:none}
 #wayBar{display:flex;align-items:center;gap:10px;padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid #e5e5e5}#wayBar.hide{display:none}#wayBar span{flex:1;min-width:0}#wayBar b,#wayBar small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#wayBar b{font-size:17px}#wayBar small{font-size:14px;color:#555}#wayBar button{height:44px;padding:0 16px;border-radius:22px;background:#efefef;font-weight:700;font-size:15px;border:0;color:#000}
 .wy{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 4px;background:none;border:0;border-bottom:1px solid #eee;color:#000;min-height:56px}.wy span{flex:1;min-width:0}.wy b{display:block;font-size:17px}.wy small{display:block;font-size:14px;color:#555}.wy i{font-style:normal;font-weight:700;font-size:15px;white-space:nowrap}
 #peek{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 112px);z-index:5;width:132px;height:152px;border-radius:16px;background:#ddd;box-shadow:0 3px 14px rgba(0,0,0,.35);border:3px solid #fff;overflow:visible;transition:transform .3s,top .2s;cursor:pointer}#peek.hide{display:none}
@@ -402,7 +403,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <button class="chip" id="tipSave" style="margin-top:8px;width:100%;background:#14B85A;color:#fff;font-weight:700;border:0">Save tip</button>
 </div>
 <div id="peek" class="hide" role="button" aria-label="Picture of the door. Tap for the full view"><div class="pv"><iframe id="peekF" title="Street View of the door" tabindex="-1"></iframe><div id="peekS"></div><img id="peekO" alt="Your photo of the door"></div><b id="peekN">Door</b><button id="peekX" aria-label="Tuck away"></button><span class="tab"></span></div>
-<div id="navBot" class="hide"><button id="waySt" aria-label="Add a stop on the way"></button><div id="wayBar" class="hide"></div>
+<div id="navBot" class="hide"><button id="recSt" aria-label="Recentre the map on me"></button><button id="waySt" aria-label="Add a stop on the way"></button><div id="wayBar" class="hide"></div>
   <div class="nrow">
     <div id="spd" class="hide" aria-label="Speed"><b id="spdN">0</b><small>mph</small></div>
     <div id="navSum"></div>
@@ -483,12 +484,13 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612210730"></script>
-<script src="address.js?v=202612210730"></script>
+<script src="router.js?v=202612211150"></script>
+<script src="address.js?v=202612211150"></script>
+<script src="aim.js?v=202612211150"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612210730';
+const VERSION = '202612211150';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1236,7 +1238,7 @@ async function resolvePlace(a){
     else if(a.num && a.street && !(q && q.ambiguous)){ const e = await onlineExact(a).catch(() => null); if(e) q = {lat:e.lat, lon:e.lon, how:'exact', off:8, pc:a.pc || e.pc} } }
   if(!q) return null; if(q.ambiguous) return {ambiguous:true};
   const rough = q.how === 'postcode', title = a.block ? a.block : a.num && a.street ? a.num + ' ' + a.street : a.street || a.pc;
-  const p = {title, sub:[a.flat && 'Flat ' + a.flat, a.block && a.num && a.num + ' ' + a.street, a.pc || q.pc].filter(x => x && x !== title).join(' · '), lat:q.lat, lon:q.lon, pc:a.pc || q.pc || '', num:a.num, street:a.street, flat:a.flat, how:q.how, off:q.off};
+  const p = {title, sub:[a.flat && 'Flat ' + a.flat, a.name, a.block && a.num && a.num + ' ' + a.street, a.pc || q.pc].filter(x => x && x !== title).join(' · '), lat:q.lat, lon:q.lon, pc:a.pc || q.pc || '', num:a.num, street:a.street, flat:a.flat, how:q.how, off:q.off};
   if(a.block) p.block = true; if(rough) p.rough = true; if(q.est) p.est = q.est; if(!rough && q.off > 20) p.near = true; return p;
 }
 const SURE = p => p.rough ? 'Postcode area only' : p.near ? `House not on the map yet: pin is within about ${Math.ceil(p.off / 10) * 10} m` : p.how === 'between' ? 'Pinned between its neighbours' : '';
@@ -1389,7 +1391,8 @@ function scanGuess(txt, a, i, n){ if(n > 1) return i === 0 ? 'pickup' : 'drop'; 
 function confirmScan(list, txt){
   return new Promise(done => {
     const L = list.slice(0, 2), role = L.map((a, i) => scanGuess(txt, a, i, L.length));
-    const how = a => { const q = AD.locate(a, me); if(!q) return 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
+    const CANT = 'Not on the map yet: add the street or postcode', how = a => { const q = AD.locate(a, me); if(!q) return 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
+      if(a.name && q.how !== 'exact') return `${a.name} isn’t on the map yet: pin goes near the ${q.how === 'postcode' ? 'postcode' : 'street number'}`;
       return q.how === 'exact' || q.how === 'block' ? 'Found on the map' : q.how === 'between' ? 'Number not mapped: pinned between its neighbours' : q.how === 'postcode' ? 'Postcode area only' : `Number ${a.num || ''} isn’t on the map yet: pin goes near the postcode` };
     modal(`<h3>${L.length > 1 ? 'Is this what it says?' : 'Is this the address?'}</h3>${L.map((a, i) => { const raw = scanLine(txt, a);
       return `<div style="margin:10px 0 14px"><input id="scA${i}" autocomplete="off" value="${esc(AD.text(a))}" style="font-weight:700"><p class="sub" id="scH${i}" style="margin:4px 0">${esc(how(a))}</p>${raw ? `<p class="sub" style="margin:2px 0;opacity:.7">Screenshot says: ${esc(raw)}</p>` : ''}<div class="chips" data-i="${i}"><button class="chip${role[i] === 'pickup' ? ' on' : ''}" data-r="pickup">Pickup</button><button class="chip${role[i] === 'drop' ? ' on' : ''}" data-r="drop">Drop-off</button></div></div>` }).join('')}<div class="row"><button class="btn p" id="scGo">Go</button><button class="btn" id="scNo">Cancel</button></div>`);
@@ -1397,9 +1400,10 @@ function confirmScan(list, txt){
     closeModal.on = () => end(null);
     $('mbox').querySelectorAll('.chips[data-i]').forEach(box => box.onclick = e => { const b = e.target.closest('[data-r]'); if(!b) return; const i = +box.dataset.i, on = role[i] !== b.dataset.r; role[i] = on ? b.dataset.r : '';
       if(on && L.length > 1) role[1 - i] = b.dataset.r === 'pickup' ? 'drop' : 'pickup'; $('mbox').querySelectorAll('.chips[data-i]').forEach(x => x.querySelectorAll('[data-r]').forEach(c => c.classList.toggle('on', role[+x.dataset.i] === c.dataset.r))) });
-    L.forEach((a, i) => { $('scA' + i).oninput = () => { const t = $('scA' + i).value, b = AD.parse(t); $('scH' + i).textContent = b ? how(b) : 'Can’t read that as an address yet' } });
+    L.forEach((a, i) => { $('scA' + i).oninput = () => { const t = $('scA' + i).value, b = AD.parse(t, true); $('scH' + i).textContent = b ? how(b) : CANT } });
     $('scNo').onclick = () => closeModal();
-    $('scGo').onclick = () => { const out = L.map((a, i) => { const t = $('scA' + i).value.trim(); let b = a; if(t !== AD.text(a)){ const c = AD.parse(t); if(c) b = {...c, edited:true} } return {...b, role:role[i] || ''} });
+    $('scGo').onclick = () => { const bad = L.findIndex((a, i) => { const t = $('scA' + i).value.trim(); return t !== AD.text(a) && !AD.parse(t, true) }); if(bad >= 0){ $('scH' + bad).textContent = CANT; $('scA' + bad).focus(); return } // never fall back to the address you just corrected
+      const out = L.map((a, i) => { const t = $('scA' + i).value.trim(); let b = a; if(t !== AD.text(a)){ const c = AD.parse(t, true); if(c) b = {...c, edited:true} } return {...b, role:role[i] || ''} });
       closeModal.on = null; closeModal(); end(L.length > 1 && out[0].role === 'drop' ? [out[1], out[0]] : out) };
   });
 }
@@ -1946,7 +1950,8 @@ function updateGlow(){ if(!me) return; const mpp = 156543.03392*Math.cos(me.lat*
   const t = near ? Math.max(0, Math.min(1, (25 - (me.acc || 99)) / 20)) : 0;
   meEl.style.setProperty('--gc', [40 + (20 - 40) * t, 150 + (184 - 150) * t, 255 + (90 - 255) * t].map(Math.round).join(',')) }
 map.on('zoom', updateGlow);
-function heading(){ return (me && me.speed > 2 && me.course != null) ? me.course : compass }
+const aim = ArtemisAim.make(); // which way the arrow points (aim.js)
+function heading(){ return aim.heading(Date.now(), nav ? nav.mode === 'walk' || nav.arrived : false) }
 function startGPS(){
   if(startGPS.on || !navigator.geolocation) return; startGPS.on = true;
   startGPS.id = navigator.geolocation.watchPosition(p => {
@@ -1960,7 +1965,7 @@ function startGPS(){
     { const prev = me, gap = prev && now - (prev.t || 0) > 10000, mv = prev && (c.speed || 0) > 1.5 && now - prev.t < 5000;
       rlog('fix', {acc:c.accuracy, gap, movSec: mv ? (now - prev.t) / 1000 : 0, movM: mv ? dist(prev, {lat:c.latitude, lon:c.longitude}) : 0});
       if(arriveWatch){ if(dist({lat:c.latitude, lon:c.longitude}, arriveWatch.door) < 10){ try{ const a = rday().arrivals[arriveWatch.day]; if(a) a.toDoor = Math.round((now - arriveWatch.t) / 1000); rsave() }catch(e){} arriveWatch = null } else if(now - arriveWatch.t > 600000) arriveWatch = null } }
-    me = {lat:c.latitude, lon:c.longitude, acc:c.accuracy, speed:c.speed||0, course: (c.heading != null && !isNaN(c.heading) && (c.speed||0) > 1) ? c.heading : null, t:now};
+    me = {lat:c.latitude, lon:c.longitude, acc:c.accuracy, speed:c.speed||0, course: (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && (c.speed||0) > 1) ? c.heading : null, t:now};
     if(!meMarker){ meMarker = new maplibregl.Marker({element:meEl, rotationAlignment:'map'}).setLngLat([me.lon, me.lat]).addTo(map); disp = {lat:me.lat, lon:me.lon} }
     onFix(); updateGlow(); paintSpeed();
     if(nav) navTick();
@@ -1992,15 +1997,18 @@ function snapTo(p, coords){
   return best;
 }
 function onFix(){
-  let p = {lat:me.lat, lon:me.lon}, course = me.course;
+  let p = {lat:me.lat, lon:me.lon}, course = me.course, road = null;
   if(nav && nav.route && me.acc < 40 && !nav.arrived){
     const sp = snapTo(me, nav.route.geometry.coordinates);
-    if(sp && sp.d < Math.min(18, 6 + me.acc * 0.5)){ p = {lat:sp.lat, lon:sp.lon}; if(me.speed > 1.5) course = sp.brg }
+    if(sp && sp.d < Math.min(18, 6 + me.acc * 0.5)){ p = {lat:sp.lat, lon:sp.lon}; if(me.speed > 1.5 && (course == null || Math.abs(ArtemisAim.diff(course, sp.brg)) < 45)) course = road = sp.brg } // riding the other way along it: go by GPS
   }
+  aim.fix({speed:me.speed, course:me.course, road, t:me.t});
   tgt = {...p, t:performance.now(), speed: me.speed, course};
   if(!disp) disp = {...p};
 }
-let lastFrame = 0;
+let lastFrame = 0, touching = false; // a finger on the map: hold the camera still, or every move of it cancels your drag
+{ const c = map.getCanvasContainer(), set = e => { touching = e.touches.length > 0 };
+  for(const t of ['touchstart', 'touchend', 'touchcancel']) c.addEventListener(t, set, {passive:true}) }
 function frame(now){
   requestAnimationFrame(frame);
   if(!tgt || !disp || !meMarker) return;
@@ -2016,7 +2024,7 @@ function frame(now){
   meMarker.setLngLat([disp.lon, disp.lat]);
   const h = heading();
   if(h != null){ if(dispH == null) dispH = h; const dl = ((h - dispH + 540) % 360) - 180; if(Math.abs(dl) > 0.3){ dispH = (dispH + dl * kH + 360) % 360; meMarker.setRotation(dispH) } }
-  if(follow && now > camUntil){
+  if(follow && !touching && now > camUntil){
     lastCam = now; const o = {center:[disp.lon, disp.lat]};
     if(headingUp && dispH != null) o.bearing = dispH;
     // only move the map when something actually changed (stops constant redraws when you're standing still)
@@ -2038,11 +2046,14 @@ function recenter(zoom){
   camUntil = performance.now() + 700; map.easeTo(opts);
 }
 $('locBtn').onclick = () => { startGPS(); follow = true; $('locBtn').classList.add('on'); if(me) recenter(); else toast('Finding you…') };
-map.on('dragstart', () => { if(follow){ follow = false; $('locBtn').classList.remove('on') } });
+const adrift = () => document.body.classList.toggle('adrift', !!nav && !follow); // riding with the map moved away: the Recentre button shows
+map.on('dragstart', () => { if(follow){ follow = false; $('locBtn').classList.remove('on') } adrift() });
+$('recSt').onclick = () => { follow = true; headingUp = true; $('locBtn').classList.add('on'); $('compBtn').classList.add('on'); recenter(); adrift() };
 let compassMoved = false;
 function onOrient(e){
   let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
-  if(h == null) return; if(compass == null || Math.abs(((h - compass + 540) % 360) - 180) > 1) compassMoved = true; compass = h;
+  if(h == null) return; h = (h + (screen.orientation?.angle ?? window.orientation ?? 0) + 360) % 360; // phone on its side
+  if(!aim.compass(h, e.webkitCompassAccuracy, Date.now())) return; if(compass == null || Math.abs(((h - compass + 540) % 360) - 180) > 1) compassMoved = true; compass = h;
 }
 async function enableCompass(){
   if(enableCompass.on) return true;
@@ -5679,12 +5690,12 @@ jobEl.onclick = e => {
 /* a route's time label never sits on top of your arrow */
 function clearArrow(){ const a = nav && me && map.project([me.lon, me.lat]), hits = t => { const q = map.project(t.m.getLngLat()); return a && Math.abs(q.x - a.x) < 75 && q.y - a.y > -35 && q.y - a.y < 80 };
   if(altMarks.some(t => !t.sel && hits(t))) placeAlts(); for(const t of altMarks) t.el.style.visibility = hits(t) ? 'hidden' : '' } // move it along its route first, hide it only if there's no room
-setInterval(() => { try{ if(map.getLayer('b-fill')) plainMap(); clearArrow(); paintJob(); document.body.classList.toggle('following', follow && !!nav) }catch(e){} }, 1000);
+setInterval(() => { try{ if(map.getLayer('b-fill')) plainMap(); clearArrow(); paintJob(); document.body.classList.toggle('following', follow && !!nav); adrift() }catch(e){} }, 1000);
 popJob(); setTimeout(popSignIn, 9000);
 
 /* plain line icons, and everything that left the screen goes in the menu */
 $('menuBtn').innerHTML = LINE.menu; $('locBtn').innerHTML = LINE.loc;
-$('navAdd').innerHTML = LINE.pin + 'Stop'; $('waySt').innerHTML = LI('<path d="M12 5v14M5 12h14" stroke-width="2.600"/>') + 'Stop'; $('peek').querySelector('.tab').innerHTML = LINE.eye;
+$('navAdd').innerHTML = LINE.pin + 'Stop'; $('recSt').innerHTML = LINE.loc + 'Recentre'; $('waySt').innerHTML = LI('<path d="M12 5v14M5 12h14" stroke-width="2.600"/>') + 'Stop'; $('peek').querySelector('.tab').innerHTML = LINE.eye;
   for(const [k, d] of Object.entries({ml:'<path d="M20 12H4M10 6l-6 6 6 6"/>', mr:'<path d="M4 12h16M14 6l6 6-6 6"/>', tl:'<path d="M4 4v6h6"/><path d="M4.500 10a8 8 0 1 1-.5 4"/>', tr:'<path d="M20 4v6h-6"/><path d="M19.500 10a8 8 0 1 0 .5 4"/>', z:'<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21M10.500 8v5M8 10.500h5"/>'})) $('lkSet').querySelector(`[data-v="${k}"]`).innerHTML = LI(d); $('doorFab').innerHTML = LINE.door + 'Door'; $('navMore').innerHTML = LI('<path d="M6 12v.1M12 12v.1M18 12v.1" stroke-width="3.5"/>');
 $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.scan + 'Scan'; $('offerTab').innerHTML = LINE.coin + 'Offer'; $('navOffer').innerHTML = LINE.coin + 'Offer';
 { const M = {searchOpen:'search', offerBtn:'coin', dlHist:'list', holeList:'warn', shiftBtn:'clock', pinBtn:'pin', nearBtn:'bike', d3Btn:'cube', doorFab:'door', learnBtn:'learn'};
