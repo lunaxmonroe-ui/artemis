@@ -278,7 +278,7 @@ body:has(#navTop:not(.hide)) #ask{top:calc(var(--st) + 112px)}
 .altTag{position:absolute;width:max-content}
 body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag small{display:none}
 .altTag{padding:7px 12px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.32);border:2px solid #F58CC0}.altTag b{font-size:18px;font-weight:800;line-height:1.15;color:#000}.altTag b.f{color:#0b7a3b}.altTag span{display:block;font-size:14px;font-weight:600;color:#333}.altTag small{font-size:12px}.altTag.on b,.altTag.on span{color:#fff}.altTag.on{border-color:#000}
-.ropt .tg{background:#f0f0f0!important;color:#000!important}.ropt .tg.f{background:#000!important;color:#fff!important}
+.ropt .tg{background:#f0f0f0!important;color:#000!important}.ropt .tg.f{background:#000!important;color:#fff!important}.ropt .tg.sl{background:#0b7a3b!important;color:#fff!important}#navSum .sd{display:block;font-size:15px;font-weight:700;color:#333}#navSum .sd.sl{color:#0b7a3b}.altTag small.sl{color:#0b7a3b;font-weight:700}.altTag.on small.sl{color:#8ff0b0}
 .li .ib{border-radius:10px}
 /* offer: amount in, most minutes and miles out */
 #top:not(.open):not(.typing) #offerTab{order:1}
@@ -484,14 +484,14 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612211810"></script>
-<script src="address.js?v=202612211810"></script>
-<script src="aim.js?v=202612211810"></script>
-<script src="shift.js?v=202612211810"></script>
+<script src="router.js?v=202612211840"></script>
+<script src="address.js?v=202612211840"></script>
+<script src="aim.js?v=202612211840"></script>
+<script src="shift.js?v=202612211840"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612211810';
+const VERSION = '202612211840';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2180,8 +2180,9 @@ function isDarkNow(){ const d = new Date(), m = d.getMonth(), h = d.getHours() +
 let heightsT = null;
 function loadHeights(){ return heightsT || (heightsT = (async () => { const k = 'pack:height1'; try{ let d = await OVC.get(k).catch(() => null); if(!d){ const r = await fetch('../pack/height.json?v=1'); if(!r.ok) throw 0; d = await r.json(); OVC.put(k, d) } AR.heights(d); return true }catch(e){ heightsT = null; return false } })()) }
 /* pull in on the left: up to 3 minutes longer so the door is on her side of the road. Only when the side is really known, and less the closer she already is */
-function leftSide(p, from){ if(!S.get('leftIn', true) || nav?.anySide || !p || p.rough || p.face != null) return null; const sec = Math.min(180, dist(from, p.door || p) * 0.3); if(sec < 36) return null;
-  try{ const v = lookSpot({...p, title:'', flat:''}); return v.known ? {lat:v.t.lat, lon:v.t.lon, sec} : null }catch(e){ return null } }
+function leftSide(p, from){ const mine = !!nav?.wantLeft; if((!mine && !S.get('leftIn', true)) || nav?.anySide || !p) return null; let sec = Math.min(180, dist(from, p.door || p) * 0.3); if(mine) sec = Math.max(60, sec); if(sec < 36) return null; const q = doorAt(p); return q && {...q, sec} }
+/* the building, when it's really known which side of the road it's on */
+function doorAt(p){ if(!p || p.rough || p.face != null) return null; try{ const v = lookSpot({...p, title:'', flat:''}); return v.known ? {lat:v.t.lat, lon:v.t.lon} : null }catch(e){ return null } }
 async function localChoices(pts, brg = null){
   await within(loadHeights(), 2500);
   if(!AR || pts.length !== 2) return null;
@@ -2191,9 +2192,11 @@ async function localChoices(pts, brg = null){
     const job = !!shift || routePref() === 'fast' || ['pickup','drop','door'].includes(flow.stage), to = {...pts[1]}; // the quickest way wins, main road or not; on a job always
     const dp = dest && dist(pts[1], dest.door || dest) < 3 ? dest : null; if(dp && !to.street){ to.street = dp.street || ''; to.block = !!dp.block || ['mine','mapped'].includes(dp.door?.kind) }
     if(dp) to.side = leftSide(dp, pts[0]); // your marked doors are trusted even round the corner
-    const rs = AR.routes(pts[0], to, {shift:job, ms:cruiseMs(), sig:quietHours() ? 4 : 10, brg, alts:3, mainSave:0, dark:isDarkNow(), shut:parksShut()});
+    const o = {shift:job, ms:cruiseMs(), sig:quietHours() ? 4 : 10, brg, alts:3, mainSave:0, dark:isDarkNow(), shut:parksShut()}, rs = AR.routes(pts[0], to, o);
     if(!rs || !rs.length) return null;
     if(job){ const cost = r => r.duration + (to.side && r.side === 'right' ? to.side.sec : 0); rs.sort((a, b) => cost(a) - cost(b)); rs.forEach((r, i) => { r.primary = i === 0 }) } // truly the quickest first, your own way included
+    const bd = dp && doorAt(dp); if(bd){ rs.forEach(r => { r.side = r.side || AR.arriveSide(r, bd) }); // every way says which side the door is on, and one always brings you in on the left if there's one within 4 minutes
+      if(!rs.some(r => r.side === 'left')){ const l = AR.leftWay(pts[0], to, o, bd, Math.min(...rs.map(r => r.duration))); if(l) rs.push(l) } }
     rs.forEach(r => { r.pref = r.kind === 'quiet' || r.kind === 'yours' ? 'quiet' : 'fast'; if(r.kind === 'quiet') r.quiet = true });
     return rs;
   }catch(e){ try{ rlog('error', 'own routes: ' + (e.message || e)) }catch(x){} return null }
@@ -2364,8 +2367,13 @@ const otherWay = (r, o) => { if(r.edges && o.edges && AR?.apart) try{ const x = 
 function pickAlts(routes, cur){ // up to 3 others: faster ones first, then about the same, the ones that split off soonest before the rest
   const t0 = altSec(cur), lim = t0 + aboutSame(t0), uniq = [], sc = r => altSec(r) - t0 + (r.split || 0) / 40;
   for(const r of routes.filter(r => r !== cur && altSec(r) < lim && otherWay(r, cur)).sort((a, b) => sc(a) - sc(b))) if(!uniq.some(u => !otherWay(r, u))) uniq.push(r);
+  const l = leftAlt(routes, cur); if(l && !uniq.slice(0, MAX_ALTS).some(r => r.side === 'left')) uniq.unshift(l); // the drop-off on the left always gets a place
   return uniq.slice(0, MAX_ALTS);
 }
+const LEFT_MAX = 240; // seconds slower that a way with the door on the left may be and still be offered
+const leftAlt = (routes, cur) => cur.side === 'left' ? null : routes.filter(r => r !== cur && r.side === 'left' && altSec(r) < altSec(cur) + LEFT_MAX + 15).sort((a, b) => altSec(a) - altSec(b))[0] || null;
+const sideTxt = r => r.side === 'left' || r.side === 'right' ? `${dest?.pickup || dest?.food ? 'Pickup' : 'Drop-off'} on the ${r.side}` : '';
+const sideTag = r => r.side ? `<small class="${r.side === 'left' ? 'sl' : ''}">${sideTxt(r)}</small>` : '';
 const altMainTxt = r => r.mainPct == null ? 'main roads …' : r.mainPct < 3 ? 'no main roads' : r.mainPct + '% main';
 function altTag(r, cur){
   if(r.yours) return 'Your way';
@@ -2382,9 +2390,9 @@ function altTag(r, cur){
 }
 function altLabel(r, cur, sel, rem){ // the difference first and big, the way Google does it, then its arrival time
   const sec = rem(r), mins = Math.max(1, Math.round(sec / 60)), eta = new Date(Date.now() + sec * 1000).toTimeString().slice(0, 5);
-  if(sel) return `<b>${mins} min</b><span>${eta}</span><small>${altMainTxt(r)}</small>`;
+  if(sel) return `<b>${mins} min</b><span>${eta}</span>${sideTag(r)}<small>${altMainTxt(r)}</small>`;
   const gap = sec - rem(cur), m = gap <= -45 ? Math.round(gap / 60) || -1 : gap <= aboutSame(rem(cur)) + 15 ? 0 : Math.max(1, Math.round(gap / 60));
-  return `<b class="${m < 0 ? 'f' : m > 0 ? 's' : ''}">${m === 0 ? 'Similar ETA' : Math.abs(m) + ' min ' + (m > 0 ? 'slower' : 'faster')}</b><span>${eta}</span><small>${r.side === 'right' && cur.side === 'left' ? 'door on the right' : altMainTxt(r)}</small>`;
+  return `<b class="${m < 0 ? 'f' : m > 0 ? 's' : ''}">${m === 0 ? 'Similar ETA' : Math.abs(m) + ' min ' + (m > 0 ? 'slower' : 'faster')}</b><span>${eta}</span>${sideTag(r)}<small>${altMainTxt(r)}</small>`;
 }
 /* each label sits at the START of its route: just past where it leaves the one you're on, clear of your arrow and the other labels */
 function labelSpot(coords, main, taken = []){
@@ -2395,7 +2403,7 @@ function labelSpot(coords, main, taken = []){
   let first = null, n = 0;
   for(let i = split; i < c.length && n < 400; i++){ const a = c[i], b = c[i + 1] || a, parts = Math.max(1, Math.min(40, Math.ceil(dist({lon:a[0], lat:a[1]}, {lon:b[0], lat:b[1]}) / 25)));
     for(let j = 0; j < parts; j++, n++){ const q = [a[0] + (b[0] - a[0]) * j / parts, a[1] + (b[1] - a[1]) * j / parts]; if(distToLine({lon:q[0], lat:q[1]}, main) < 15) continue; first = first || q;
-      const s = map.project(q); if(taken.every(t => Math.abs(t.x - s.x) > 128 || Math.abs(t.y - s.y) > 56)) return q } }
+      const s = map.project(q); if(taken.every(t => Math.abs(t.x - s.x) > 140 || Math.abs(t.y - s.y) > 74)) return q } }
   return first || farPoint(c, [main]);
 }
 function placeAlts(){ const L = altMarks.lines; if(!L) return; const a = nav && me && map.project([me.lon, me.lat]), taken = a ? [a] : [];
@@ -2491,7 +2499,7 @@ async function refreshAlts(force){
       if(!nav || nav.route !== route0) return;
       // search stretch by stretch for other ways about as quick, a piece at a time so the map stays smooth
       const base = own[0], f = base.edges && AR.finder ? AR.finder(from, {...pts[1], street:dest.street, block:!!dest.block, side:leftSide(dest, from)}, {ms:cruiseMs(), sig:quietHours() ? 4 : 10, brg, dark:isDarkNow(), shut:parksShut()}, base) : null;
-      if(f){ while(f.step()){ await new Promise(r => setTimeout(r, 30)); if(!nav || nav.route !== route0) return } own.push(...f.found) }
+      if(f){ while(f.step()){ await new Promise(r => setTimeout(r, 30)); if(!nav || nav.route !== route0) return } f.found.forEach(r => { r.side = r.side || AR.arriveSide(r, doorAt(dest)) }); own.push(...f.found) }
       const pool = [...own, ...(nav.alts || []).filter(a => a.local && distToLine(me, a.geometry.coordinates) < 40)];
       nav.alts = pickAlts(pool, nav.route);
       fasterAsk(own);
@@ -2581,7 +2589,7 @@ function altTick(){ // keep the labels fresh; drop a way once you've ridden past
   if(nav.near){ nav.alts = []; clearAlts(); return }
   if(Date.now() - (nav.altT || 0) < 3000) return; nav.altT = Date.now();
   refreshAlts();
-  const lim = altSec(nav.route) + aboutSame(altSec(nav.route)) + 15, keep = nav.alts.filter(a => (me.acc >= 35 || distToLine(me, a.geometry.coordinates) < 40) && altSec(a) < lim);
+  const left = leftAlt(nav.alts, nav.route), lim = altSec(nav.route) + aboutSame(altSec(nav.route)) + 15, keep = nav.alts.filter(a => (me.acc >= 35 || distToLine(me, a.geometry.coordinates) < 40) && (altSec(a) < lim || a === left));
   if(keep.length !== nav.alts.length){ nav.alts = keep; drawNavAlts() } else relabelAlts();
 }
 function nearIdx(c, p){ let b = 0, bd = Infinity; c.forEach((x, i) => { const d = dist(p, {lon:x[0], lat:x[1]}); if(d < bd){ bd = d; b = i } }); return b }
@@ -2590,7 +2598,7 @@ function switchAlt(k, quiet){ // tap a light-pink way while riding to switch ont
   const old = nav.route;
   nav.alts = nav.alts.filter(x => x !== a);
   if(distToLine(me, old.geometry.coordinates) < 40 && altSec(old) < altSec(a) + aboutSame(altSec(a))) nav.alts.push(old);
-  if(a.side) nav.anySide = a.side === 'right'; // you picked the way with the door on the right: new routes stop pulling you round to the left
+  if(a.side){ nav.anySide = a.side === 'right'; nav.wantLeft = a.side === 'left' } // you picked the way with the door on the right: new routes stop pulling you round to the left
   setNavRoute(a, {pref: a.car ? 'car' : a.quiet ? 'quiet' : (a.pref || nav.pref)});
   if(!quiet){ speak('Switched route') } else if(Date.now() - (nav.saidOwn || 0) > 120000){ nav.saidOwn = Date.now(); speak('Following your way') } else chime();
   drawNavAlts(); navTick();
@@ -2615,7 +2623,7 @@ function showChoices(routes, mode){
         if(r.car){ const cm = Math.max(1, Math.round(r.carDur / 60));
           return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}"><span class="tg" style="background:#1f2430;color:#fff">🚗 Main roads</span><br><b>~${mins} min</b> for you · 🚗 ${cm} min by car · ${esc(fmtDist(r.distance))}<small>Arrive ${eta} · car's roads, timed at your bike speed</small></button>` }
         const tags = (r === quietest ? '<span class="tg" style="background:#1d4ed8;color:#fff">Quietest</span>' : '') + (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r !== fastest && r !== flattest && r !== quietest ? '<span class="tg">Alternative</span>' : '');
-        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : (mode === 'bike' ? ' · ' + (mainFail ? 'main roads: tap to retry' : 'checking main roads…') : '')}</small>${profileSvg(r.hills.prof)}</button>`;
+        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}${r.side ? `<span class="tg${r.side === 'left' ? ' sl' : ''}">${sideTxt(r)}</span>` : ''}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : (mode === 'bike' ? ' · ' + (mainFail ? 'main roads: tap to retry' : 'checking main roads…') : '')}</small>${profileSvg(r.hills.prof)}</button>`;
       }).join('');
       const cr = routes.find(r => r.car), bk = routes.filter(r => !r.car);
       if(cr && bk.length){ const qb = quietest && !quietest.car ? quietest : bk.reduce((a, b) => a.duration <= b.duration ? a : b);
@@ -2693,7 +2701,7 @@ async function startNav(mode, via, fromHere=true, direct=false){
     } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
-    nav = {mode, own:!!r.local, route:r, steps:flatSteps(r), i:1, at:0, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : [], altFetch: pick && r.others?.length ? Date.now() : 0};
+    nav = {mode, wantLeft:r.kind === 'left', own:!!r.local, route:r, steps:flatSteps(r), i:1, at:0, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, via: via || null, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : [], altFetch: pick && r.others?.length ? Date.now() : 0};
     stepAts(r, nav.steps); nameSteps(r);
     try{ drawNavAlts() }catch(e){}
     try{ applySat() }catch(e){}
@@ -2815,7 +2823,7 @@ async function navTick(){
   let rem = d; if(onIt && st[nav.i]._at != null) rem = Math.max(0, pr.total - nav.at); else for(let j = nav.i; j < st.length; j++) rem += st[j].distance;
   const speed = nav.mode === 'walk' ? 1.35 : BIKE_MS(), mins = Math.max(1, Math.round((nav.route.local && onIt ? remSec(nav.route) : rem/speed) / 60));
   const eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
-  $('navSum').innerHTML = `<b>${eta}</b>${(rem / 1609.34).toFixed(rem < 16093 ? 1 : 0)} mi · ${mins} min${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}`; try{ paintWay(mins) }catch(e){}
+  $('navSum').innerHTML = `<b>${eta}</b>${(rem / 1609.34).toFixed(rem < 16093 ? 1 : 0)} mi · ${mins} min${trip.active && !nav.via ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}${!nav.via && nav.route.side ? `<span class="sd${nav.route.side === 'left' ? ' sl' : ''}">${sideTxt(nav.route)}</span>` : ''}`; try{ paintWay(mins) }catch(e){}
   // off route? adapt to you: if you're riding one of the pink ways, that becomes your route; otherwise a new route
   // that starts the way you're heading (no U-turns back to the old line)
   // GPS-aware limit (15 m accuracy -> ~38 m), and higher once you've clearly been riding your own way (3+ times in 5 min)

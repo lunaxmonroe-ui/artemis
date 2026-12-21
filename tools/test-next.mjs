@@ -96,4 +96,9 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
 // What's new: only marked as read when she closes it, tried again after no signal or a reload
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('async function whatsNew'), h.indexOf('wnLater(5000)'));
   ok((f.match(/S\.set\('wnSeen'/g) || []).length === 1 && /closeModal\.on = \(\) => \$\('modal'\)\.classList\.contains\('hide'\) \? S\.set\('wnSeen'/.test(f), "What's new: only counts as read when it's closed"); ok(/catch\(e\)\{[^}]*wnLater\(\)/.test(f) && /visibilitychange/.test(f), "What's new: tries again after no signal, and when she comes back to the app") }
+// Drop-off on the left: nearly every trip has a way that ends with the door on your left, and it's labelled truthfully
+{ let s = 33, n = 0, left = 0, bad = 0; const rn = () => (s = s * 16807 % 2147483647) / 2147483647, o = {shift:true, mainSave:0, alts:3, ms:6.4}, L = []; for(const [st, X] of Object.entries(ad.streets)) if(onMap.has(A.key(st))) for(const x of X) if(/^\d+[a-z]?$/i.test(x[0]) && x[1] > 51.53 && x[1] < 51.615 && x[2] > -0.16 && x[2] < -0.06) L.push({street:st, lat:x[1], lon:x[2]});
+  for(let i = 0; i < 200 && n < 60; i++){ const f = L[rn() * L.length | 0], t = L[rn() * L.length | 0], q = R.spot(t); if(!q || q.d < 5 || q.d > 40) continue; const rs = R.routes(f, t, o); if(!rs || rs[0].distance < 500) continue; n++; const quick = Math.min(...rs.map(r => r.duration));
+    if(rs.some(r => R.arriveSide(r, t) === 'left')){ left++; continue } const l = R.leftWay(f, t, o, t, quick); if(l){ left++; if(R.arriveSide(l, t) !== 'left' || l.duration > quick + 240) bad++ } }
+  ok(left / n > 0.93, `drop-off on the left offered on ${left} of ${n} trips`); ok(!bad, 'and it really is on the left, never more than 4 minutes longer') }
 process.exit(fails ? 1 : 0);

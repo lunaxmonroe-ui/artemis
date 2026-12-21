@@ -502,6 +502,11 @@ R.routes = function(from, to, o = {}){
   if(direct && !out.includes(direct)) out.push(direct);
   return out;
 };
+/* which side of you the door is on at the end of a route already made: 'left', 'right' or '' (can't tell). side = {lat, lon}: the building */
+R.arriveSide = (r, side) => { const e = r && r.edges && r.edges[r.edges.length - 1]; return side && e >= 0 ? sideOn(e, side) : '' };
+/* the quickest way that ends with the door on the left, never by turning back on yourself; null if there isn't one within `extra` seconds of the quickest */
+R.leftWay = function(from, to, o, side, quickest, extra = 240){ const L = R.routes(from, {...to, side:{lat:side.lat, lon:side.lon, sec:extra + 60}}, {...o, alts:0}) || [];
+  const r = L.filter(x => x.side === 'left' && x.duration <= quickest + extra && !flips(x)).sort((a, b) => a.duration - b.duration)[0]; if(!r) return null; r.kind = 'left'; r.primary = false; return r };
 /* ---------- other ways that take about the same time ----------
    Makes one stretch of the route dearer and searches again, stretch by stretch, starting with the bit just ahead, so there's something to choose soon.
    One step per call, so the phone stays smooth: const f = R.finder(from, to, o, best); while(f.step()); f.found */
