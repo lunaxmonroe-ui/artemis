@@ -104,4 +104,7 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
 // Paste and scan: the route list comes up and waits for Go
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('function autoStart()'), h.indexOf('/* ---------- place card'));
   ok(/startNav\(autoMode\)/.test(f) && !/setInterval|true, true/.test(f) && !/autoBar/.test(h), 'paste or scan: shows the routes, never sets off on its own'); ok(/goTo\(next, false, !!tap && !riding\(\)\)/.test(h), 'picked up: routes shown on a tap, straight on when riding away') }
+// Add a stop: a screenshot can be scanned there too, and a late result never lands on a closed card
+{ const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('function openWay()'), h.indexOf("$('waySt').onclick"));
+  ok(/id="wyS">Scan</.test(f) && /readShot\(f, true\)/.test(f) && /if\(!here\(\)\) return/.test(f), 'add a stop: has a scan button') }
 process.exit(fails ? 1 : 0);
