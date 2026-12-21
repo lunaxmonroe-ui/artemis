@@ -449,7 +449,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <button class="ib hide" id="lkMark" style="position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 68px);z-index:2;background:#14B85A;color:#fff;border-radius:999px;font-weight:800;padding:10px 18px;box-shadow:0 3px 12px rgba(0,0,0,.35)">🚪 Mark door here</button>
   <iframe id="gsvView" class="hide" style="position:absolute;inset:0;width:100%;height:100%;border:0" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="Google Street View"></iframe>
   <div id="lkOwn" class="hide"><img alt="Your photo of the door"></div>
-  <div id="lkSet" class="hide"><p>Not the door? Line it up with these, then save. Dragging the picture isn’t saved.</p>
+  <div id="lkSet" class="hide"><p>Line up the door with these, then save: the pin and route move there too. Looking down the road, → goes forward. Dragging isn’t saved.</p>
     <div class="mv"><button data-v="ml" aria-label="Move left along the street"></button><button data-v="tl" aria-label="Turn left"></button><button data-v="z" aria-label="Zoom"></button><button data-v="tr" aria-label="Turn right"></button><button data-v="mr" aria-label="Move right along the street"></button></div>
     <div class="sv"><button id="lkKeep">This is the door</button><button id="lkPic">Use my photo</button></div></div>
   <div id="lkBot" style="position:absolute;left:10px;right:10px;bottom:calc(var(--sb) + 14px);display:flex;gap:8px;justify-content:center;z-index:2">
@@ -478,14 +478,15 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612211930"></script>
-<script src="address.js?v=202612211930"></script>
-<script src="aim.js?v=202612211930"></script>
-<script src="shift.js?v=202612211930"></script>
+<script src="router.js?v=202612212010"></script>
+<script src="address.js?v=202612212010"></script>
+<script src="aim.js?v=202612212010"></script>
+<script src="shift.js?v=202612212010"></script>
+<script src="photo.js?v=202612212010"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612211930';
+const VERSION = '202612212010';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -3058,7 +3059,7 @@ async function savePic(file, p){ const u = URL.createObjectURL(file);
   try{ const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u }), k = Math.min(1, 1100 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
     const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.75)); if(!b) throw 0; const v = viewFor(p) || viewSet(p, {}); delete picUrl[v.id]; await PIC.put(v.id, b); viewSet(p, {pic:true}); toast('Photo saved for ' + p.title, 2500); return true }
   catch(e){ toast('Couldn’t save that photo. Try again'); return false } finally{ URL.revokeObjectURL(u) } }
-$('picFile').onchange = async () => { const f = $('picFile').files[0], p = picTo; if(!f || !p) return; if(await savePic(f, p) && lookP === p && !$('look').classList.contains('hide')) lookOwn(p) };
+$('picFile').onchange = async () => { const f = $('picFile').files[0], p = picTo; if(!f || !p) return; if(!await savePic(f, p)) return; if(lookP === p && !$('look').classList.contains('hide')) lookOwn(p); picDoor(f, p) };
 const headTo = (a, b) => Math.round((Math.atan2((b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360);
 function lookSpot(p){
   const sv = viewFor(p); if(sv && sv.pose) return {at:{lat:sv.pose.lat, lon:sv.pose.lon}, t:p.door || p, heading:sv.pose.h, fov:sv.pose.f, saved:true}; // the view you set yourself
@@ -3170,12 +3171,25 @@ function poseShow(){ $('gsvView').src = 'about:blank'; $('gsvView').src = gSrc({
   $('lkOpen').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${pose.lat.toFixed(6)},${pose.lon.toFixed(6)}&heading=${pose.h}&pitch=5&fov=${pose.f}` }
 $('lkSet').onclick = e => { const b = e.target.closest('[data-v]'); if(!b || !pose) return; const w = b.dataset.v; pose.mine = true; $('lkKeep').textContent = 'This is the door';
   if(w === 'tl' || w === 'tr') pose.h = (pose.h + (w === 'tl' ? -30 : 30) + 360) % 360; else if(w === 'z') pose.f = pose.f > 60 ? 45 : pose.f > 40 ? 28 : 80;
-  else { // a step along the road, whichever way is nearer to your left or right
-    const go = pose.h + (w === 'ml' ? -90 : 90), q = AR && AR.ready() ? AR.spot({lat:pose.lat, lon:pose.lon}) : null, df = a => Math.abs(((a - go) % 360 + 540) % 360 - 180), a = q ? (df(q.brg) <= df(q.brg + 180) ? q.brg : q.brg + 180) : go, rad = a * Math.PI / 180;
+  else { // a step along the road
+    const go = pose.h + (w === 'ml' ? -90 : 90), q = AR && AR.ready() ? AR.spot({lat:pose.lat, lon:pose.lon}) : null, a = q ? window.ArtemisAim.step(pose.h, q.brg, w === 'mr') : go, rad = a * Math.PI / 180;
     const n = {lat:pose.lat + 11 * Math.cos(rad) / 110540, lon:pose.lon + 11 * Math.sin(rad) / (Math.cos(pose.lat * Math.PI / 180) * 111320)}, on = AR && AR.ready() ? AR.spot(n) : null; Object.assign(pose, on && on.d < 8 ? {lat:on.lat, lon:on.lon} : n); delete pose.pano }
   poseShow() };
 $('lkKeep').onclick = () => { if(!pose || !lookP) return; { const q = pose.pano && AR && AR.ready() ? AR.spot({lat:pose.lat, lon:pose.lon, street:lookP.street}) : null, k = {h:pose.h, f:pose.f, lat:q && q.d < 25 ? q.lat : pose.lat, lon:q && q.d < 25 ? q.lon : pose.lon}; viewSet(lookP, {pose:k}) } // kept as a spot on the road, not Google's own data
-  $('lkKeep').textContent = 'Saved'; toast('Saved. Artemis will show this view for ' + lookP.title, 2800) };
+  $('lkKeep').textContent = 'Saved'; const p = lookP; if(p.tapped || p.face != null) return toast('Saved. Artemis will show this view for ' + p.title, 2800);
+  const pt = doorFromRay({lat:pose.lat, lon:pose.lon}, pose.h, p.door || p); // the wall you're looking at is the door: the pin and the route go there too
+  if(!pt || dist(pt, pose) > 45 || dist(pt, p) > 150) return toast('Picture saved, but the pin hasn’t moved: turn to face the door and save again', 4500);
+  doorHere(p, pt) };
+/* this spot is the door: move the pin, and the route if there is one */
+function doorHere(p, pt){ const q = dest && dest.lat === p.lat && dest.lon === p.lon ? dest : p; saveDoor(q, pt.lat, pt.lon);
+  if(q === dest && (choosing || nav && !nav.arrived && !nav.via)){ $('lookX').click(); routeToDoor(dest) } else toast('Door saved. The pin and your routes go there now', 3500) }
+/* a photo of the door: use where it was taken, or where you're standing, but only when you say it's the door */
+async function picDoor(f, p){ try{ if(p.tapped || p.face != null) return; const m = findDoorMark(p); if(m && !m.auto) return; // you've already marked this one
+  const g = window.ArtemisPhoto ? ArtemisPhoto.where(await f.arrayBuffer()) : null, here = !g && gpsOk() && (me.acc || 99) <= 15 && dist(me, p) < 80 ? {lat:me.lat, lon:me.lon} : null, at = g && dist(g, p) < 150 ? g : here;
+  if(!at) return toast('Photo saved. To move the pin as well, line up the street view and tap This is the door', 5000);
+  if(!$('look').classList.contains('hide')) $('lookX').click();
+  modal(`<h3>${g ? 'Was this photo taken at the door?' : 'Are you at this door now?'}</h3><p class="sub">${esc(p.title)}. Artemis can put the pin ${g ? 'where the photo was taken' : 'where you’re standing'}, ${fmtDist(dist(at, p))} from where it is now, and route you there.</p><div class="row"><button class="btn p" id="pdY">Yes, move the pin</button><button class="btn" id="pdN">No, just the photo</button></div>`);
+  $('pdN').onclick = closeModal; $('pdY').onclick = () => { closeModal(); doorHere(p, at) } }catch(e){ console.warn('photo', e) } }
 $('lkPic').onclick = () => { if(!lookP) return; viewFor(lookP)?.pic ? lookOwn(lookP) : askPic(lookP) };
 async function lookOwn(p){ const v = viewFor(p), u = v && v.pic ? await picFor(v) : ''; if(!u || lookP !== p) return false;
   panoHide(); $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('lkSet').classList.add('hide'); $('look').classList.remove('hide'); $('lkOwn').classList.remove('hide'); $('lkOwn').querySelector('img').src = u; $('lkBot').classList.add('own');
@@ -3277,7 +3291,7 @@ async function routeToDoor(place){
   if(place !== dest){ showPlace(place, false); updateDoor(place) }
   if(nav && !nav.via && me){ // riding: swap the route for one that ends at this door
     toast('Door saved · rerouting to it', 2500); nav.rerouting = true;
-    try{ const pts = [me, dest.door || dest], r = nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.pref === 'car' ? 'car' : nav.mode);
+    try{ const pts = [me, dest.door || dest], r = nav.mode === 'bike' && nav.pref !== 'car' ? await routeFromHere(pts) : nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.pref === 'car' ? 'car' : nav.mode);
       if(nav){ nav.alts = []; clearAlts(); setNavRoute(r, {near:false}); refreshAlts(true);
         if(dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
         speak('Route updated to the door') }

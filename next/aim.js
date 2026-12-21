@@ -26,6 +26,9 @@ function make(){
       return cmp ?? last;
     }};
 }
-const Aim = {make, diff};
+/* moving the street picture along the road: which way the left or right arrow goes. Facing a house, that's to your left or right.
+   Looking down the road, right goes forward and left goes back */
+function step(h, road, right){ const d = diff(road, h), fwd = Math.abs(Math.cos(d * Math.PI / 180)) > 0.7, plus = fwd ? Math.cos(d * Math.PI / 180) > 0 : d > 0; return turn(road, plus === !!right ? 0 : 180) % 360 }
+const Aim = {make, diff, step};
 if(typeof module !== 'undefined' && module.exports) module.exports = Aim; else root.ArtemisAim = Aim;
 })(typeof window !== 'undefined' ? window : globalThis);
