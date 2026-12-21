@@ -5587,7 +5587,14 @@ function staleJob(){
     askShow({kind:'undo', gone:true, ms:15000, title:'Finished your last job', sub:[to?.title, 'delivered ' + hhmm(at)].filter(Boolean).join(' · '), btns:[{t:'OK', cls:'y'}]}) } return }
   askShow({kind:'stale', keep:true, title:'Still on this job?', sub:to ? to.title : '', until:() => !!dlJob, btns:[{t:'Still on it', cls:'y', fn:() => { flow.kept = true; flowSave() }}, {t:'Cancel it', fn:() => { dlJob = null; dlSave(); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]});
 }
-setInterval(() => { try{ staleJob() }catch(e){} }, 300000); setTimeout(() => { try{ staleJob() }catch(e){ console.warn('stale', e) } }, 2500);
+setInterval(() => { try{ staleJob() }catch(e){} }, 300000);
+/* "What's new": the overnight changes, shown once when you're not on a job */
+async function whatsNew(){
+  try{ if(flow.stage !== 'idle' || $('modal') && !$('modal').classList.contains('hide')) return setTimeout(whatsNew, 60000);
+    const j = await (await fetch('whatsnew.json?t=' + Date.now(), {cache:'no-store'})).json(); if(!j || !j.id || !Array.isArray(j.items) || !j.items.length || S.get('wnSeen', '') === j.id) return;
+    modal(`<h3>What's new</h3><p class="sub">${esc(j.date || '')}</p><ul style="margin:8px 0 14px;padding-left:20px">${j.items.slice(0, 12).map(x => `<li style="margin:6px 0">${esc(x)}</li>`).join('')}</ul><div class="row"><button class="btn p" id="wnOk">OK</button></div>`);
+    S.set('wnSeen', j.id); $('wnOk').onclick = closeModal }catch(e){} }
+setTimeout(whatsNew, 5000); setTimeout(() => { try{ staleJob() }catch(e){ console.warn('stale', e) } }, 2500);
 
 /* back a step, on a step */
 let undone = null; // the pickup you just undid: if you go forward again soon, its real time and trace come back
