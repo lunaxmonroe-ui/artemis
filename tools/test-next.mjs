@@ -75,4 +75,8 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   const home = {lat:51.5536, lon:-0.1172}, hw = X.spots(P, [{...far, name:'Archway bench'}], at(19), {me:{lat:51.5705, lon:-0.1410}, home, homeward:true});
   ok(hw.busiest.every(s => s.home < 2000) && hw.mine.length === 1, 'spots: on the way home only offers spots nearer home');
   ok(X.spots([], [], Date.now(), {}).busiest.length === 0, 'spots: no pickups yet, no crash') }
+// A blank map or a script error is never silent: errors go in the ride report and lost map graphics reload the app
+{ const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
+  ok(/addEventListener\('webglcontextlost'/.test(h) && /location\.reload\(\)/.test(h), 'blank map: lost graphics reload Artemis');
+  ok(/addEventListener\('error'/.test(h) && /addEventListener\('unhandledrejection'/.test(h), 'script errors are caught and logged') }
 process.exit(fails ? 1 : 0);
