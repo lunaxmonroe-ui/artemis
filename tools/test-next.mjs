@@ -91,6 +91,6 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   ok(/addEventListener\('error'/.test(h) && /addEventListener\('unhandledrejection'/.test(h), 'script errors are caught and logged') }
 // Google exact house: used for the pin only when it's switched on, only for a rooftop match on the same number and postcode
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
-  ok(/S\.get\('gfind', false\) \? await within\(gHouse\(a\)/.test(h) && /location_type === 'ROOFTOP' && bare\(comp\(x, 'street_number'\)\) === bare\(a\.num\)/.test(h), 'pin: Google house only when switched on, rooftop and same number');
+  ok(/gOn \? await within\(gHouse\(a\)/.test(h) && /q\.mine \|\| \(!gOn &&/.test(h) && /location_type === 'ROOFTOP' && bare\(comp\(x, 'street_number'\)\) === bare\(a\.num\)/.test(h), 'pin: Google house for every numbered address when switched on (your own doors still win), rooftop and same number only');
   ok(/if\(c && dist\(h, c\) > 400\) return null/.test(h), 'pin: a same-named street elsewhere is ignored') }
 process.exit(fails ? 1 : 0);

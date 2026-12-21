@@ -484,14 +484,14 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612211520"></script>
-<script src="address.js?v=202612211520"></script>
-<script src="aim.js?v=202612211520"></script>
-<script src="shift.js?v=202612211520"></script>
+<script src="router.js?v=202612211550"></script>
+<script src="address.js?v=202612211550"></script>
+<script src="aim.js?v=202612211550"></script>
+<script src="shift.js?v=202612211550"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612211520';
+const VERSION = '202612211550';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1238,10 +1238,11 @@ function learnDoors(){ try{ if(!AD || !AD.ready()) return; const L = dlLog.filte
 async function resolvePlace(a){
   learnDoors();
   const here = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}; let q = AD.locate(a, here);
-  const sure = q && !q.ambiguous && (q.how === 'exact' || (q.how === 'between' && q.off <= 15) || (q.how === 'block' && !osKey()));
+  const gOn = S.get('gfind', false) && !!S.get('gkey', '') && !!a.num && !!a.street; // Google's exact house is used for every numbered address, unless you've delivered there yourself
+  const sure = q && !q.ambiguous && (q.mine || (!gOn && (q.how === 'exact' || (q.how === 'between' && q.off <= 15) || (q.how === 'block' && !osKey()))));
   if(!sure && (a.num || a.block || a.flat)){
     const o = osKey() ? await within(osPlaces(a), 3500) : null; if(o) q = {lat:o.lat, lon:o.lon, how:'exact', off:3, pc:a.pc || o.pc, os:true};
-    else if(a.num && a.street && !(q && q.ambiguous)){ const g = S.get('gfind', false) ? await within(gHouse(a), 6500) : null; // Google's exact house first, when it's set up
+    else if(a.num && a.street && !(q && q.ambiguous)){ const g = gOn ? await within(gHouse(a), q && q.how === 'exact' ? 4000 : 6500) : null; // Google's exact house first, when it's set up
       if(g) q = {lat:g.lat, lon:g.lon, how:'exact', off:4, pc:a.pc || g.pc, google:true};
       else { const e = await onlineExact(a).catch(() => null); if(e) q = {lat:e.lat, lon:e.lon, how:'exact', off:8, pc:a.pc || e.pc} } } }
   if(!q) return null; if(q.ambiguous) return {ambiguous:true};
