@@ -221,8 +221,6 @@ body.following #locBtn{display:none}
 #card .more{display:none}#card.full .more{display:flex}
 #goMain{width:100%;flex:1 1 100%;min-height:56px;font-size:18px;background:#000;color:#fff}
 #cDoor{color:#000;font-weight:500}
-#autoBar{background:#f0f0f0!important;border-radius:12px!important}#autoBar b{color:#000!important}
-#autoBar:not(.hide)~.row{display:none}
 #cNums{margin-top:12px}#cNums p{margin:0 0 8px;font-size:15px}#cNums .chips{max-height:140px;overflow:auto}
 .note{background:#f5f5f5;border-left-color:#000}.note b{color:#5e5e5e}
 /* directions */
@@ -360,11 +358,6 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <div id="cDoor" class="hide"></div>
   <button id="cLook" class="hide" aria-label="See the door in Street View"><iframe id="cLookF" title="Street View of the door" tabindex="-1" loading="eager"></iframe><span></span></button>
   <div id="cNums" class="hide"></div>
-  <div id="autoBar" class="hide" style="margin-top:12px;background:#fde7f2;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-    <b id="autoTxt" style="flex:1;color:#E8137F;min-width:150px"></b>
-    <button class="ib" id="autoSwap" style="background:#fff">Walk instead</button>
-    <button class="ib" id="autoCancel" style="background:#fff">Cancel</button>
-  </div>
   <div class="note hide" id="cNote"></div>
   <div class="row">
     <button class="btn p" id="goWalk">Walk here</button>
@@ -473,7 +466,8 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 </div>
 
 <div class="sheet hide" id="routeSheet" style="z-index:8">
-  <div class="drow"><b>Choose a route</b><span class="sub" id="rsMode"></span><button class="chip" id="rsCar" aria-label="Show the main-road (car) route" style="margin-left:auto">🚗</button></div>
+  <div class="drow"><b>Choose a route</b><button class="chip" id="rsSwap" style="margin-left:auto"></button><button class="chip" id="rsCar" aria-label="Show the main-road (car) route">🚗</button></div>
+  <div class="sub" id="rsTo" style="margin:0 0 4px;color:#000;font-weight:600"></div>
   <div class="sub hide" id="rsCmp" style="margin:2px 0 6px"></div>
   <div id="rsList"></div>
   <div class="row"><button class="btn" id="rsCancel">Cancel</button><button class="btn p" id="rsGo" style="background:#FF1A8C">Go</button></div>
@@ -484,14 +478,14 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612211840"></script>
-<script src="address.js?v=202612211840"></script>
-<script src="aim.js?v=202612211840"></script>
-<script src="shift.js?v=202612211840"></script>
+<script src="router.js?v=202612211900"></script>
+<script src="address.js?v=202612211900"></script>
+<script src="aim.js?v=202612211900"></script>
+<script src="shift.js?v=202612211900"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612211840';
+const VERSION = '202612211900';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1233,8 +1227,12 @@ async function onlineExact(a){
 /* one address -> one place to ride to, and how sure we are of it */
 /* houses nobody has mapped: the doors you've really delivered to teach the address book where they are */
 let learnt = '';
-function learnDoors(){ try{ if(!AD || !AD.ready()) return; const L = dlLog.filter(x => x.drop_address && x.drop_door_lat != null), sig = L.length + '|' + L.reduce((t, x) => t + x.drop_door_lat + x.drop_door_lon, 0); if(sig === learnt) return;
+function learnDoors(){ try{ if(!AD || !AD.ready()) return; const had = new Set(dlLog.map(x => x.client_id)), L = [...dlLog, ...S.get('doorPast', []).filter(x => !had.has(x.client_id))].filter(x => x.drop_address && x.drop_door_lat != null), sig = L.length + '|' + L.reduce((t, x) => t + x.drop_door_lat + x.drop_door_lon, 0); if(sig === learnt) return;
   learnt = sig; AD.learn(L.map(x => ({adr:x.drop_address, lat:x.drop_door_lat, lon:x.drop_door_lon}))) }catch(e){} }
+/* doors from your whole drop history in the cloud, in case this phone doesn't have them all. Read only, about twice a day */
+async function pullDoors(){ if(Date.now() - S.get('doorPastT', 0) < 12 * 3600000) return; try{ const tok = await sbToken(); if(!tok) return; const r = await sbFetch('/rest/v1/jobs?select=client_id,drop_address,drop_door_lat,drop_door_lon&drop_address=not.is.null&drop_door_lat=not.is.null&order=delivered_at.desc&limit=1000', {}, tok); if(!r.ok) return;
+  const L = await r.json(); if(!Array.isArray(L)) return; S.set('doorPast', L); S.set('doorPastT', Date.now()); learnDoors() }catch(e){} }
+setTimeout(pullDoors, 9000); document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') setTimeout(pullDoors, 6000) });
 async function resolvePlace(a){
   learnDoors();
   const here = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}; let q = AD.locate(a, here);
@@ -1530,17 +1528,11 @@ function lookTile(p){
   if(!live) return; $('cLookF').src = 'about:blank'; lookSrc = '';
   lookT = setTimeout(() => { if(dest !== p) return; const v = lookSpot(p); if(v.guess) el.lastElementChild.innerHTML = LINE.door + 'Rough view: look both sides'; const u = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(S.get('gkey', ''))}&location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}&heading=${v.heading}&pitch=5&fov=75`; if(u !== lookSrc){ lookSrc = u; $('cLookF').src = u } }, 900); // once the pin has settled on the door
 }
-/* after Scan or Paste: start directions after a short countdown */
+/* after Scan or Paste: show the routes to pick from. Nothing starts until you tap Go */
 let autoT = null, autoMode = S.get('autoMode', 'bike');
-function autoStop(){ clearInterval(autoT); autoT = null; $('autoBar').classList.add('hide') }
-function autoStart(){
-  autoStop(); let n = 3;
-  const paint = () => { $('autoTxt').textContent = `Starting ${autoMode === 'walk' ? 'walking' : 'cycling'} route in ${n}…`; $('autoSwap').textContent = autoMode === 'walk' ? 'Cycle instead' : 'Walk instead' };
-  paint(); $('autoBar').classList.remove('hide'); $('cLook').classList.contains('hide') || (n = 5); paint(); // two more seconds when there's a door to look at
-  autoT = setInterval(() => { n--; if(n <= 0){ autoStop(); if(dest) startNav(autoMode, null, true, true) } else paint() }, 1000);
-}
-$('autoSwap').onclick = () => { autoMode = autoMode === 'walk' ? 'bike' : 'walk'; S.set('autoMode', autoMode); autoStart() };
-$('autoCancel').onclick = autoStop;
+function autoStop(){ clearTimeout(autoT); autoT = null }
+function autoStart(){ autoStop(); const p = dest; if(choosing) $('rsCancel').click(); // an older list still open: this address replaces it
+  autoT = setTimeout(() => { autoT = null; if(dest && p && dist(dest, p) < 60) startNav(autoMode) }, 200) } // once the job card has caught up
 
 /* ---------- place card ---------- */
 let dest = null, destMarker = null;
@@ -2634,7 +2626,8 @@ function showChoices(routes, mode){
       map.getSource('route')?.setData({type:'Feature', geometry:routes[sel].geometry, properties:{}});
       drawPick();
     };
-    $('rsMode').textContent = mode === 'walk' ? 'Walking' : 'Cycling';
+    $('rsTo').textContent = 'To ' + [dest?.title, dest?.pc].filter((x, i, L) => x && L.indexOf(x) === i).join(', '); $('rsSwap').textContent = mode === 'walk' ? 'Cycle instead' : 'Walk instead';
+    $('rsSwap').onclick = () => { autoMode = mode === 'walk' ? 'bike' : 'walk'; S.set('autoMode', autoMode); $('rsCancel').click(); startNav(autoMode) }; // the address card stays up if that way can't be found
     let mainFail = false;
     const getMain = (tries) => {
       if(mode !== 'bike' || routes.every(r => r.mainPct != null)) return;
@@ -2661,7 +2654,7 @@ function showChoices(routes, mode){
     const fit = routes.flatMap(r => r.geometry.coordinates); fitCoords(fit);
     const done = r => { choosing = null; clearAlts(); $('routeSheet').classList.add('hide'); resolve(r) };
     const prefOf = r => r.car ? 'car' : r.local ? (r.pref || 'fast') : r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast';
-    $('rsGo').onclick = () => { const r = routes[sel]; findQuiet(); r.pref = prefOf(r); r.others = pickAlts(routes, r); r.others.forEach(a => { a.pref = prefOf(a) }); speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
+    $('rsGo').onclick = () => { enableCompass(); const r = routes[sel]; findQuiet(); r.pref = prefOf(r); r.others = pickAlts(routes, r); r.others.forEach(a => { a.pref = prefOf(a) }); speak(mode === 'walk' ? 'Starting walking route' : 'Starting cycling route'); done(r) };
     $('rsCancel').onclick = () => { map.getSource('route')?.setData(EMPTY); done(null); if(dest) showPlace(dest, false) };
   });
 }
@@ -2693,10 +2686,10 @@ async function startNav(mode, via, fromHere=true, direct=false){
     const pts = via ? (fromHere ? [me, ...via] : via) : [me, dest.door || dest];
     let r, pref = 'fast';
     if(pick){
-      const tg = pts[pts.length-1], ready = pre && pre.mode === mode && Date.now() - pre.t < 120000 && dist(pre.from, me) < 50 && dist(pre.to, tg) < 3 ? await pre.p : null;
+      const d0 = dest, tg = pts[pts.length-1], ready = pre && pre.mode === mode && Date.now() - pre.t < 120000 && dist(pre.from, me) < 50 && dist(pre.to, tg) < 3 ? await pre.p : null;
       if(!ready) toast('Finding routes…', 1500);
       const rs = ready || await findChoices(pts, mode);
-      pre = null;
+      pre = null; if(!dest || dist(dest, d0) > 3 || nav) return; // you've moved on to another address since
       r = await showChoices(rs, mode); if(!r) return; pref = r.pref;
     } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
@@ -5529,11 +5522,11 @@ setInterval(() => { try{ peekTick() }catch(e){ console.warn('peek', e) } }, 500)
 $('peek').onclick = e => { if(e.target.closest('#peekX')){ if(!$('peek').classList.contains('big')) return peekTuck(true); peekShut = dest; return peekOff() } if($('peek').classList.contains('tuck')) return peekTuck(false); if(peekP){ autoStop(); lookAround(peekP) } };
 
 /* directions to one end of the job */
-function goTo(p, keep){
+function goTo(p, keep, pick){ // pick: you tapped, so show the routes. Riding off from a pickup goes straight to the drop-off: no list to read on the move
   if(!p) return; if(!keep) dropWay(); if(nav){ try{ rideSave() }catch(e){} endNav(true) }
   showPlace({...p}, false);
   if(me && dist(me, p) < 50){ $('card').classList.add('hide'); paintJob(); return } // already there
-  $('card').classList.add('hide'); startNav('bike', null, true, true).then(paintJob);
+  $('card').classList.add('hide'); startNav('bike', null, true, !pick).then(paintJob);
 }
 /* a pickup or a drop? known food places and shops are pickups, everything else is a drop */
 function isPickup(p){ return !!(p.food || p.pickup || nearPickup(p) || (!p.num && !p.flat && !p.rough && dlFoodNear(p, 15))) }
@@ -5569,7 +5562,7 @@ function leftPickup(tap){
   stage('drop', {door:null}); startJob();
   speak('Picked up' + (flow.pickup ? ' from ' + (flow.pickup.pickup || flow.pickup.title) : '') + (next ? '' : '. Paste the drop-off'));
   popUndo('Picked up' + (pk ? ' from ' + (pk.pickup || pk.title) : ''), next ? 'Now to ' + next.title : 'Paste or scan the drop-off');
-  if(next) goTo(next); else clearTrip();
+  if(next) goTo(next, false, !!tap && !riding()); else clearTrip();
 }
 function finishDrop(tap){
   if(!dlJob) startJob(); if(!dlJob) return;
@@ -5724,7 +5717,7 @@ jobEl.onclick = e => {
   if(k === 'more'){ jobOpen = !jobOpen; paintJob(); $('navBot').classList.toggle('full', jobOpen) }
   if(k === 'look'){ const p = flow.stage === 'pickup' ? flow.pickup : flow.drop; lookAround(dest && dest.lat === p.lat && dest.lon === p.lon ? dest : {...p}) }
   if(k === 'paste') $('pasteBtn').click(); if(k === 'scan') $('scanBtn').click();
-  if(k === 'go') goTo(flow.stage === 'pickup' ? flow.pickup : flow.drop);
+  if(k === 'go') goTo(flow.stage === 'pickup' ? flow.pickup : flow.drop, false, true);
   if(k === 'back') stepBack(); if(k === 'on') stepOn(); if(k === 'note') $('noteBtn').click(); if(k === 'from') dlAskName();
   if(k === 'savedoor'){ const p = flow.drop, at = gpsOk() && (me.acc || 99) < 20 ? me : flow.door; const m = saveDoor(dest && dest.lat === p.lat ? dest : p, at.lat, at.lon); delete m.auto; S.set('doors', doors); askTip(m); toast('Door saved') }
   if(k === 'cancel'){ dlJob = null; dlSave(); if(waitS) stopWait(false); flow = {stage:'idle'}; flowSave(); jobOpen = false; clearTrip(); paintJob(); toast('Job cancelled') }

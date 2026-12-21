@@ -101,4 +101,7 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   for(let i = 0; i < 200 && n < 60; i++){ const f = L[rn() * L.length | 0], t = L[rn() * L.length | 0], q = R.spot(t); if(!q || q.d < 5 || q.d > 40) continue; const rs = R.routes(f, t, o); if(!rs || rs[0].distance < 500) continue; n++; const quick = Math.min(...rs.map(r => r.duration));
     if(rs.some(r => R.arriveSide(r, t) === 'left')){ left++; continue } const l = R.leftWay(f, t, o, t, quick); if(l){ left++; if(R.arriveSide(l, t) !== 'left' || l.duration > quick + 240) bad++ } }
   ok(left / n > 0.93, `drop-off on the left offered on ${left} of ${n} trips`); ok(!bad, 'and it really is on the left, never more than 4 minutes longer') }
+// Paste and scan: the route list comes up and waits for Go
+{ const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('function autoStart()'), h.indexOf('/* ---------- place card'));
+  ok(/startNav\(autoMode\)/.test(f) && !/setInterval|true, true/.test(f) && !/autoBar/.test(h), 'paste or scan: shows the routes, never sets off on its own'); ok(/goTo\(next, false, !!tap && !riding\(\)\)/.test(h), 'picked up: routes shown on a tap, straight on when riding away') }
 process.exit(fails ? 1 : 0);
