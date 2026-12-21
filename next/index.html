@@ -484,13 +484,14 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612211150"></script>
-<script src="address.js?v=202612211150"></script>
-<script src="aim.js?v=202612211150"></script>
+<script src="router.js?v=202612211400"></script>
+<script src="address.js?v=202612211400"></script>
+<script src="aim.js?v=202612211400"></script>
+<script src="shift.js?v=202612211400"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612211150';
+const VERSION = '202612211400';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -508,7 +509,7 @@ const S = {
   set(k, v){ try{ localStorage.setItem(sKey(k), JSON.stringify(v)) }catch(e){} }
 };
 const LONDON = {minLon:-0.30, minLat:51.47, maxLon:0.05, maxLat:51.66};
-const CATS = ['Home','Work','Restaurant','Café','Toilet','Water','Bike bay','Shortcut','Shelter','Other'];
+const CATS = ['Home','Work','Restaurant','Café','Waiting spot','Toilet','Water','Bike bay','Shortcut','Shelter','Other'];
 let favs = S.get('favs', []), notes = S.get('notes', []);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 function toast(t, ms=2600){ const el=$('toast'); el.textContent=t; el.classList.remove('hide'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.add('hide'), ms) }
@@ -5708,6 +5709,68 @@ $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.sc
   { const x = document.createElement('button'); x.id = 'recBtn'; x.className = 'hide'; document.body.appendChild(x) }
   $('recBtn').onclick = () => { const R = recentList(); modal(`<h3>Recent</h3>${R.length ? R.map((r, i) => `<div class="li"><div>${esc(r.title)}<small>${esc(r.sub || r.pc || '')}</small></div><button class="ib" data-rc="${i}">Show</button></div>`).join('') : '<p class="sub">Places you go will show up here.</p>'}<div class="row"><button class="btn" id="rcC">Close</button></div>`);
     $('rcC').onclick = closeModal; $('mbox').querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { closeModal(); showPlace({...R[+b.dataset.rc]}, true) }) };
+}
+/* =====================================================================
+   SHIFT EXTRAS (shift.js): slow-kitchen warning, waiting spots, Uber Pro counter
+   ===================================================================== */
+{ const SH = window.ArtemisShift;
+  // every wait you've had at a place: the wait timer, plus pickups the drop logger timed (not counted twice)
+  const kitchenSamples = name => { const k = pkKey(name); if(!k) return []; const W = (waits[k] || []).slice(), more = [];
+    for(const x of dlLog) if(x.wait_min != null && x.restaurant && pkKey(x.restaurant) === k){ const s = x.wait_min * 60; if(!W.some(w => Math.abs(w - s) < 40)) more.push([Date.parse(x.picked_up_at) || 0, s]) }
+    return [...W, ...more.sort((a, b) => a[0] - b[0]).map(x => x[1])] };
+  const slowOf = name => { try{ return name && SH ? SH.kitchen(kitchenSamples(name)) : null }catch(e){ return null } };
+  const slowText = (name, r) => `Slow kitchen: ${name} usually takes ${Math.round(r.med / 60)} min (${r.n} pickup${r.n > 1 ? 's' : ''}). Your call.`;
+  const said = {};
+  const slowWarn = name => { const r = slowOf(name); if(!r || !r.slow) return; const k = pkKey(name); if(said[k] && Date.now() - said[k] < 20 * 60000) return; said[k] = Date.now();
+    toast(slowText(name, r), 7000); speak(`Heads up. ${name} is usually slow, about ${Math.round(r.med / 60)} minutes.`) };
+  // warn as soon as a pickup is set
+  { const st0 = stage; stage = (s, o) => { st0(s, o); try{ if(s === 'pickup' && flow.pickup) slowWarn(flow.pickup.pickup || flow.pickup.title) }catch(e){} } }
+  // ...on the place card
+  { const sp0 = showPickupLine; showPickupLine = p => { sp0(p); try{ const name = p.pickup || nearPickup(p) || (p.food ? p.title : null), r = slowOf(name), el = $('cPick'); if(!r || !r.slow || !el) return;
+      if(el.classList.contains('hide')){ el.innerHTML = ''; el.classList.remove('hide') } el.insertAdjacentHTML('afterbegin', `<b style="color:#d32f2f">⚠ ${esc(slowText(name, r))}</b><br>`) }catch(e){} } }
+  // ...and in the offer checker
+  { const of0 = openOffer; openOffer = () => { of0(); try{ const name = waitS ? waitS.name : flow.stage === 'pickup' && flow.pickup ? (flow.pickup.pickup || flow.pickup.title) : dest && (dest.food || dest.pickup) ? (dest.pickup || dest.title) : '', r = slowOf(name);
+      if(r && r.slow && $('ofRes')) $('ofRes').insertAdjacentHTML('beforebegin', `<p id="ofSlow" style="margin:10px 0 0;padding:10px 14px;border-radius:12px;background:#fff1e0;color:#8a4b00;font-weight:600">⚠ ${esc(slowText(name, r))}</p>`) }catch(e){} } 
+    $('offerBtn').onclick = $('offerTab').onclick = $('navOffer').onclick = $('shiftChip').onclick = () => openOffer() }
+
+  // where to wait: the busiest strips from your own pickups at this time of day, and your own pinned spots
+  const homeAt = () => { const h = S.get('qk2_home', null); return h && h.lat ? {lat:h.lat, lon:h.lon} : null };
+  const pastPickups = () => { const L = [];
+    for(const x of dlLog) if(x.pickup_door_lat) L.push({lat:x.pickup_door_lat, lon:x.pickup_door_lon, t:Date.parse(x.picked_up_at) || 0, name:x.restaurant || ''});
+    for(const j of allJobs()){ const g = pkGeo[pkKey(j.pickup)]; if(g) L.push({lat:g.lat, lon:g.lon, t:j.t || 0, name:g.name || j.pickup}) }
+    return L };
+  const openSpots = homeward => {
+    const pins = favs.filter(f => f.cat === 'Waiting spot'), at = me ? {lat:me.lat, lon:me.lon} : null, home = homeAt();
+    const r = SH.spots(pastPickups(), pins, Date.now(), {me:at, home, homeward:!!homeward});
+    const away = s => s.away != null ? ' · ' + fmtDist(s.away) + ' away' : '', row = (s, i, k) => `<div class="li"><span class="dot" style="background:${k === 'b' ? '#ff8a1f' : '#14B85A'}"></span><div>${esc(s.name)}<small>${s.kind === 'learned' ? `${s.pickups} of your pickups here` : 'Your spot'}${away(s)}</small></div><button class="ib" data-ws="${k}${i}">Show</button></div>`;
+    modal(`<h3>Waiting spots</h3><div class="chips" id="wsMode"><button class="chip${homeward ? '' : ' on'}" data-h="0">Busiest now</button><button class="chip${homeward ? ' on' : ''}" data-h="1">On the way home</button></div>
+      ${homeward && !home ? '<p class="sub">Set Home first: press and hold Home in the menu.</p>' : ''}
+      <h3 style="margin-top:16px">${homeward ? 'Busy strips towards home' : 'Busiest for this time of day'}</h3>${r.busiest.length ? r.busiest.map((s, i) => row(s, i, 'b')).join('') : `<p class="sub">${homeward ? 'None of your busy strips is closer to home than you are.' : 'Not enough pickups logged yet. They fill in as you log pickups.'}</p>`}
+      <h3 style="margin-top:16px">Your spots</h3>${r.mine.length ? r.mine.map((s, i) => row(s, i, 'm')).join('') : '<p class="sub">None yet. Save one below, or pick "Waiting spot" when you pin a spot.</p>'}
+      <div class="row"><button class="btn p" id="wsSave">Save where I am as a waiting spot</button></div><div class="row"><button class="btn" id="wsC">Close</button></div>`);
+    $('wsC').onclick = closeModal;
+    $('wsMode').onclick = e => { const b = e.target.closest('[data-h]'); if(b) openSpots(b.dataset.h === '1') };
+    $('wsSave').onclick = () => { if(!at) return toast('Waiting for GPS… try again in a moment'); favs.push({id:uid(), lat:at.lat, lon:at.lon, name:'Waiting spot', cat:'Waiting spot', pc:'', num:''}); S.set('favs', favs); drawMine(); toast('Waiting spot saved'); openSpots(homeward) };
+    $('mbox').querySelectorAll('[data-ws]').forEach(b => b.onclick = () => { const k = b.dataset.ws, s = (k[0] === 'b' ? r.busiest : r.mine)[+k.slice(1)]; closeModal(); showPlace({title:s.name, sub:'Waiting spot', lat:s.lat, lon:s.lon, pc:'', num:''}, true) });
+  };
+
+  // Uber Pro: type your points, see what's left for the next tier
+  const openPro = () => {
+    const mk = new Date().toISOString().slice(0, 7), saved = S.get('pro', null), cur = saved && saved.m === mk ? saved.p : '';
+    modal(`<h3>Uber Pro</h3><label for="proPts">Your points this month</label><input id="proPts" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 443">
+      <div id="proRes" style="margin:12px 0;padding:14px 16px;border-radius:12px;background:#f5f5f5"></div>
+      <p class="sub" style="font-size:13px">10 points an order (a double counts as two). Points start again on the 1st; the tier you reach lasts to the end of next month.</p>
+      <div class="row"><button class="btn" id="proC">Close</button></div>`);
+    const run = () => { const v = $('proPts').value.replace(/\D/g, '').slice(0, 5); $('proPts').value = v; const el = $('proRes');
+      if(!v){ el.innerHTML = '<small>Type the points from the Uber Pro card</small>'; return }
+      S.set('pro', {m:mk, p:+v}); const r = SH.pro(+v, Date.now());
+      el.innerHTML = r.next ? `<p style="margin:0;font-size:22px;font-weight:700">${r.perDay} order${r.perDay === 1 ? '' : 's'} a day</p><small>${r.tier} now · ${r.need} points to ${r.next} = ${r.orders} orders in ${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'}</small>`
+        : `<p style="margin:0;font-size:22px;font-weight:700">Diamond reached</p><small>Keep 1,200+ a month to stay there</small>` };
+    $('proPts').value = cur; $('proPts').oninput = run; run(); $('proC').onclick = closeModal;
+  };
+
+  for(const [id, f] of [['spotBtn', () => openSpots(false)], ['proBtn', openPro]]){ const x = document.createElement('button'); x.id = id; x.className = 'hide'; x.onclick = f; document.body.appendChild(x) }
+  TOOLS.push(['spotBtn', LINE.loc, 'Waiting spots'], ['proBtn', LINE.ok, 'Uber Pro']);
 }
 /* place card: one big Go, the rest under More */
 { const rows = [...$('card').querySelectorAll(':scope > .row')], main = document.createElement('div'); main.className = 'row';

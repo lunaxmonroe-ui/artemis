@@ -61,4 +61,18 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
 { const typed = A.parse('Camla House, 12 Hornsey Road, London N7', true); ok(typed && !typed.block && typed.name === 'Camla House' && typed.num === '12' && A.key(typed.street) === A.key('Hornsey Road'), `typed building name kept: ${typed && A.text(typed)}`);
   ok(!(A.parse('Camla House', true) || {}).block, 'a typed name alone is not swapped for another building'); const far = A.parse('Cameron House, 12 Hornsey Road, London N7'); ok(far && far.block !== 'Cameron House' && far.num === '12', `same-named block across town not used: ${far && A.text(far)}`);
   const real = A.parse('Cambridge House', true); ok(!real || real.block === 'Cambridge House', 'real names still match exactly') }
+// Shift extras: slow kitchens, waiting spots, Uber Pro counter
+{ const X = need('../next/shift.js');
+  ok(!X.kitchen([]) && X.kitchen([300, 420, 360]).slow === false, 'kitchen: 6 min usual is not slow');
+  const k = X.kitchen([200, 700, 660, 900, 30000]); ok(k.slow && k.med === 680, `kitchen: 10+ min usual is slow (${k.med} s), a forgotten 8-hour timer ignored`);
+  ok(X.kitchen([900, 900, 900, 900, 900, 900, 900, 900, 900, 900, 120, 120, 120, 120, 120, 120]).slow === false, 'kitchen: goes by the last 10 waits');
+  const p = X.pro(443, new Date(2026, 11, 21, 13).getTime()); ok(p.tier === 'Gold' && p.next === 'Platinum' && p.need === 357 && p.orders === 36 && p.daysLeft === 11 && p.perDay === 4, `pro: 443 on 21 Dec -> ${p.orders} orders, ${p.perDay} a day to Platinum`);
+  ok(X.pro(1250, Date.now()).next === null && X.pro(0, new Date(2027, 0, 31).getTime()).daysLeft === 1 && X.pro(399, Date.now()).tier === 'Green', 'pro: Diamond, last day of month, under Gold');
+  const at = h => new Date(2026, 11, 16, h, 0).getTime(), strip = {lat:51.5557, lon:-0.1189}, far = {lat:51.5655, lon:-0.1349};
+  const P = [...[18, 18, 19, 19, 18].map(h => ({...strip, t:at(h), name:'Waitrose Holloway Rd'})), ...[7, 8, 7].map(h => ({...far, t:at(h), name:"McDonald's Archway"}))];
+  const ev = X.spots(P, [], new Date(2026, 11, 16, 18, 30).getTime(), {me:far}); ok(ev.busiest[0] && /Waitrose/.test(ev.busiest[0].name), 'spots: evening picks the strip your evening pickups came from');
+  const mo = X.spots(P, [], new Date(2026, 11, 16, 7, 30).getTime(), {me:strip}); ok(mo.busiest[0] && /Archway/.test(mo.busiest[0].name), 'spots: morning picks the morning strip');
+  const home = {lat:51.5536, lon:-0.1172}, hw = X.spots(P, [{...far, name:'Archway bench'}], at(19), {me:{lat:51.5705, lon:-0.1410}, home, homeward:true});
+  ok(hw.busiest.every(s => s.home < 2000) && hw.mine.length === 1, 'spots: on the way home only offers spots nearer home');
+  ok(X.spots([], [], Date.now(), {}).busiest.length === 0, 'spots: no pickups yet, no crash') }
 process.exit(fails ? 1 : 0);
