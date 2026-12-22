@@ -57,6 +57,16 @@ B.answer = (lib, x) => { const {R, A, D, O} = lib, card = O.read(x.text), me = o
       if(pick && me){ if(M(me, pick) < 60) ride1 = 0; else { const b = one(me, pick); if(b) ride1 = b.r.duration } } } }
   const t = O.minutes({ride1, wait, ride2, uber:card.min, orders:card.orders}), v = O.decide({pay:card.pay, min:t.min, mi:card.mi, zone, climb, side}, rules);
   return {ok:v.ok, code:v.code, say:v.say, why:v.why, pay:card.pay, min:t.min == null ? null : Math.round(t.min * 10) / 10, per_hour:v.perHour == null ? null : Math.round(v.perHour * 100) / 100, timed_by:t.from, uber_min:card.min, mi:card.mi || null, orders:card.orders, zone, climb:climb == null ? null : Math.round(climb), side,
-    pickup:card.pickups[0] ? {name:card.pickups[0], ...(pick ? {lat:pick.lat, lon:pick.lon} : {}), wait:wait && Math.round(wait), all:card.pickups} : null, drop:card.drop ? {text:card.drop, hidden:card.hidden, ...(drop ? {lat:drop.lat, lon:drop.lon} : {})} : null} };
+    pickup:card.pickups[0] ? {name:card.pickups[0], ...(pick ? {lat:pick.lat, lon:pick.lon, street:pick.street || ''} : {}), wait:wait && Math.round(wait), all:card.pickups} : null, drop:card.drop ? {text:card.drop, hidden:card.hidden, ...(drop ? {lat:drop.lat, lon:drop.lon, street:drop.street || '', exact:drop.how === 'exact'} : {})} : null} };
+
+/* the two pictures for the green screen. photos: her door_photos rows. -> {pickup, drop}, each {path} (her own photo), {lat, lon, h, f} (stand here, face this way) or null */
+const norm = s => String(s || '').toLowerCase().replace(/\b(?:flat|apartment|apt|unit)\s*([a-z0-9]{1,3})\b[\s,]+(\d+)\b/g, '$2$1').replace(/\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/g, '').replace(/\b(flat|apartment|apt|unit|london|uk|united kingdom)\b/g, '').replace(/[^a-z0-9]/g, '');
+const face = (a, b) => Math.round((Math.atan2((b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360);
+B.pics = ({R, A}, a, photos, ready) => { const own = L => { const x = L.find(r => r.photo_path) || L.find(r => r.view && fin(r.view.lat) && fin(r.view.lon) && fin(r.view.h)); return !x ? null : x.photo_path ? {path:x.photo_path} : {lat:+x.view.lat, lon:+x.view.lon, h:+x.view.h, f:+x.view.f || 75} };
+  const aim = (at, street) => { const q = ready ? R.spot({...at, street}) : null; return q && q.d > 5 && q.d < 60 ? {lat:q.lat, lon:q.lon, h:face(q, at), f:75} : null }, P = photos || [], k = a.pickup, d = a.drop; let pickup = null, drop = null; // on the road itself: which way to face isn't known, so no picture
+  if(k && okAt(k)){ const names = B.nameWays(k.name).map(norm); pickup = own(P.filter(r => names.includes(norm(r.label) || r.match_address) && M(r, k) < 60)) || aim({lat:k.lat, lon:k.lon}, k.street || '') }
+  if(d && d.text && okAt(d)){ const q = A.parse(d.text), n = q && q.num ? norm(q.num + ' ' + (q.street || '')) : '', key = q && q.pc && q.num ? q.pc.replace(/\s/g, '') + '|' + String(q.num).toLowerCase().replace(/\s/g, '') : '';
+    drop = own(P.filter(r => M(r, d) < 200 && ((key && r.match_key === key) || (n && r.match_address === n)))) || (d.exact ? aim({lat:d.lat, lon:d.lon}, d.street) : null) }
+  return {pickup, drop} };
 if(typeof module !== 'undefined' && module.exports) module.exports = B; else root.ArtemisBrain = B;
 })(typeof window !== 'undefined' ? window : globalThis);

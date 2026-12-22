@@ -151,6 +151,12 @@ body:has(#navTop:not(.hide)) #dlBtn{top:calc(var(--st) + 118px)}body:has(#top.ty
 #ask b{display:block;font-size:19px;line-height:1.15}#ask small{display:block;color:#59645e;font-weight:700;font-size:12.5px;margin-top:2px}
 #ask .ar{display:flex;gap:8px;margin-top:9px}#ask .ar button{flex:1;min-height:46px;border-radius:14px;border:2.5px solid #1f2430;font-weight:800;font-size:16px;background:#fff;color:#1f2430}
 #ask .ar button.y{background:#ffd23f}#ask .ar button.g{background:#14B85A;color:#fff}#ask .ar button.k{flex:0 0 auto;padding:0 12px;font-size:13px;color:#b3261e;border-color:#e8c4c0}
+/* both doors side by side: pickup, then drop-off */
+.pair{display:flex;gap:8px;margin-top:10px}.pair:empty{display:none}.dp{position:relative;flex:1;min-width:0;height:168px;border-radius:14px;overflow:hidden;background:#d9d9d9;padding:0;border:0}.dp.at{flex:1.7}
+.dp .im{position:absolute;inset:0;display:grid;place-items:center;font-size:15px;font-weight:600;color:#444;padding:0 8px;overflow:hidden}.dp .im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.dp .im iframe{position:absolute;left:0;top:-24px;width:200%;height:calc(200% + 48px);border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
+.dp .im .sky{position:absolute;inset:0}.dp .im .sky img{position:absolute;object-fit:fill}.dp .im .sky u{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-11px;border-radius:50%;background:#ff1493;border:3px solid #fff}
+.dp>b{position:absolute;left:6px;top:6px;background:#fff;color:#000;border-radius:9px;padding:3px 9px;font-size:14px;font-weight:700}.dp>i{position:absolute;left:0;right:0;bottom:0;font-style:normal;font-weight:800;font-size:15px;padding:6px 4px;text-align:center;background:#0a6b35;color:#fff}.dp>i.r{background:#ffb000;color:#000}
+#ask .pair b{font-size:14px;color:#000}#snap{display:block;width:100%;min-height:56px;margin-top:10px;border-radius:12px;background:#f0f0f0;font-size:18px;font-weight:700}#snap.hide{display:none}body.atdoor #peek{display:none}
 #askDots{position:fixed;right:12px;top:calc(var(--st) + 12px);z-index:7;display:flex;gap:8px}
 #askDots button{width:40px;height:40px;border-radius:50%;border:2.5px solid #1f2430;background:#ffd23f;font-size:19px;box-shadow:0 3px 10px rgba(31,36,48,.25)}
 body:has(#navTop:not(.hide)) #ask,body:has(#navTop:not(.hide)) #askDots{top:calc(var(--st) + 118px)}
@@ -453,19 +459,19 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612230900"></script>
-<script src="coord.js?v=202612230900"></script>
-<script src="address.js?v=202612230900"></script>
-<script src="names.js?v=202612230900"></script>
-<script src="doors.js?v=202612230900"></script>
-<script src="aim.js?v=202612230900"></script>
-<script src="shift.js?v=202612230900"></script>
-<script src="photo.js?v=202612230900"></script>
-<script src="offer.js?v=202612230900"></script>
+<script src="router.js?v=202612231200"></script>
+<script src="coord.js?v=202612231200"></script>
+<script src="address.js?v=202612231200"></script>
+<script src="names.js?v=202612231200"></script>
+<script src="doors.js?v=202612231200"></script>
+<script src="aim.js?v=202612231200"></script>
+<script src="shift.js?v=202612231200"></script>
+<script src="photo.js?v=202612231200"></script>
+<script src="offer.js?v=202612231200"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612230900';
+const VERSION = '202612231200';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -3011,24 +3017,61 @@ function snapOnLine(coords, p){
   }
   return best;
 }
-/* ---------- what each door looks like: the Street View you lined up yourself, or your own photo. Kept on this phone only, never uploaded ---------- */
+/* ---------- what each door looks like: the Street View you lined up yourself, or your own photo. Kept on this phone, with a copy in her own private store (photoSync) ---------- */
 let views = S.get('views', []);
 const viewKey = p => normAddr([p.title || '', p.flat ? 'flat ' + p.flat : ''].join(' '));
 const viewFor = p => { const a = viewKey(p); return a.length < 3 ? null : views.find(v => v.a === a && dist(v, p) < (/\d/.test(a) ? 200 : 40)) || null };
-function viewSet(p, o){ let v = viewFor(p); if(!v){ v = {id:uid(), a:viewKey(p), lat:p.lat, lon:p.lon}; views.push(v) } Object.assign(v, o, {t:Date.now()});
+function viewSet(p, o){ let v = viewFor(p); if(!v){ v = {id:uid(), a:viewKey(p), lat:p.lat, lon:p.lon}; views.push(v) } Object.assign(v, o, {t:Date.now(), k:noteKey(p.pc, p.num), label:p.title || '', food:!!(p.food || p.pickup)}); setTimeout(() => photoSync(), 1200);
   while(views.length > 400){ const old = views.sort((x, y) => x.t - y.t).shift(); PIC.del(old.id) } S.set('views', views); peekSig = ''; peekP = null; return v }
 const PIC = {db:null, open(){ return this.db || (this.db = new Promise((ok, no) => { const q = indexedDB.open('artemis-photos', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => ok(q.result); q.onerror = () => { this.db = null; no(q.error) } })) },
   async run(mode, f){ const d = await this.open(); return new Promise((ok, no) => { const t = d.transaction('p', mode), q = f(t.objectStore('p')); t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error) }) },
   put(k, v){ return this.run('readwrite', o => o.put(v, k)) }, get(k){ return this.run('readonly', o => o.get(k)) }, del(k){ delete picUrl[k]; return this.run('readwrite', o => o.delete(k)).catch(() => {}) }};
-const picUrl = {}, picFor = async v => picUrl[v.id] || (await PIC.get(v.id).then(b => b ? (picUrl[v.id] = URL.createObjectURL(b)) : '').catch(() => ''));
+const picUrl = {}, picFor = async v => picUrl[v.id] || (await PIC.get(v.id).then(b => b || photoGet(v)).then(b => b ? (picUrl[v.id] = URL.createObjectURL(b)) : '').catch(() => ''));
 /* take one or choose one (a screenshot works too): shrunk to about 150 KB before it's kept */
-let picTo = null;
-function askPic(p){ picTo = p; $('picFile').value = ''; $('picFile').click() }
+let picTo = null, picTo2 = false; // picTo2: snapped at the door, straight from the camera
+function askPic(p, snap){ picTo = p; picTo2 = !!snap; snap ? $('picFile').setAttribute('capture', 'environment') : $('picFile').removeAttribute('capture'); $('picFile').value = ''; $('picFile').click() }
 async function savePic(file, p){ const u = URL.createObjectURL(file);
   try{ const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u }), k = Math.min(1, 1100 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-    const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.75)); if(!b) throw 0; const v = viewFor(p) || viewSet(p, {}); delete picUrl[v.id]; await PIC.put(v.id, b); viewSet(p, {pic:true}); toast('Photo saved for ' + p.title, 2500); return true }
+    const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.75)); if(!b) throw 0; const v = viewFor(p) || viewSet(p, {}); delete picUrl[v.id]; await PIC.put(v.id, b); viewSet(p, {pic:true, pt:Date.now()}); pairSig = ''; toast('Photo saved for ' + p.title, 2500); return true }
   catch(e){ toast('Couldn’t save that photo. Try again'); return false } finally{ URL.revokeObjectURL(u) } }
-$('picFile').onchange = async () => { const f = $('picFile').files[0], p = picTo; if(!f || !p) return; if(!await savePic(f, p)) return; if(lookP === p && !$('look').classList.contains('hide')) lookOwn(p); picDoor(f, p) };
+$('picFile').onchange = async () => { const f = $('picFile').files[0], p = picTo; if(!f || !p) return; if(!await savePic(f, p)) return; if(lookP === p && !$('look').classList.contains('hide')) lookOwn(p); if(picTo2) paintPair(); else picDoor(f, p) }; // a snap never moves the pin: GPS is unreliable round estates
+/* photos and lined-up views <-> her private Supabase store (bucket door-photos, table door_photos). The phone's copy is the one used; anything not sent yet waits here */
+const PB = '/storage/v1/object/', tokWho = t => { try{ return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || '' }catch(e){ return '' } };
+const photoRow = v => ({client_id:v.id, match_address:v.a, match_key:v.k || null, label:v.label || null, is_pickup:!!v.food, lat:+(+v.lat).toFixed(7), lon:+(+v.lon).toFixed(7), photo_path:v.pic && v.up || null, view:v.pose ? {lat:v.pose.lat, lon:v.pose.lon, h:v.pose.h, f:v.pose.f} : null});
+let photoBusy = false, photoPullT = 0;
+async function photoSync(){ if(photoBusy || !navigator.onLine) return; photoBusy = true;
+  try{ const tok = await sbToken(), who = tok && tokWho(tok); if(!who) return; const own = v => !v.up || v.up.startsWith(who + '/'), keep = () => S.set('views', views); // another account's pictures are never mixed in
+    for(const v of views.slice()){ if(!CO.ok(v) || !own(v)) continue; const path = v.pic ? `${who}/${v.id}-${(v.pt || 1).toString(36)}.jpg` : '', old = v.up;
+      if(path && v.up !== path){ const b = await PIC.get(v.id).catch(() => null); if(!b) continue; const r = await sbFetch(PB + 'door-photos/' + path, {method:'POST', headers:{'Content-Type':'image/jpeg'}, body:b}, tok); if(!r.ok && !/exist|duplicate/i.test(await r.text().catch(() => ''))){ rlog('error', 'photo ' + r.status); break } if(path !== `${who}/${v.id}-${(v.pt || 1).toString(36)}.jpg`) continue; v.up = path }
+      if(!v.pic) v.up = ''; const row = photoRow(v), sig = JSON.stringify(row); if(v.ss === sig || (!v.ss && !row.photo_path && !row.view)) { keep(); continue }
+      const r = await sbFetch('/rest/v1/door_photos?on_conflict=user_id,client_id', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify({...row, changed_at:new Date(v.t || Date.now()).toISOString()})}, tok);
+      if(!r.ok){ v.up = old; rlog('error', 'photo row ' + r.status); keep(); continue } v.ss = sig; keep();
+      if(old && old !== v.up) await sbFetch(PB + 'door-photos/' + old, {method:'DELETE'}, tok).catch(() => {}) } // the old photo goes once its replacement is safe
+    if(Date.now() - photoPullT > 600000){ const r = await sbFetch('/rest/v1/door_photos?select=*&order=changed_at.desc&limit=400', {}, tok); if(!r.ok) return; photoPullT = Date.now(); // a cleared or second phone gets them back
+      for(const x of await r.json()){ let v = views.find(v => v.id === x.client_id); if(!x.photo_path && !x.view && !v) continue; if(v ? v.ss !== JSON.stringify(photoRow(v)) || Date.parse(x.changed_at) <= (v.t || 0) : views.length >= 400) continue; if(!v) views.push(v = {id:x.client_id});
+        if(v.up !== (x.photo_path || '')) await PIC.del(v.id); Object.assign(v, {a:x.match_address, k:x.match_key || '', label:x.label || '', food:x.is_pickup, lat:x.lat, lon:x.lon, pic:!!x.photo_path, up:x.photo_path || '', pose:x.view || undefined, t:Date.parse(x.changed_at)}); if(v.up) v.pt = parseInt((v.up.match(/-([0-9a-z]+)\.jpg$/) || [])[1] || '1', 36); v.ss = JSON.stringify(photoRow(v)) } keep() }
+  }catch(e){} finally{ photoBusy = false } }
+const photoGet = async v => { if(!v.up || !navigator.onLine) return null; const tok = await sbToken(); if(!tok) return null; const r = await sbFetch(PB + 'authenticated/door-photos/' + v.up, {}, tok); if(!r.ok) return null; const b = await r.blob(); PIC.put(v.id, b).catch(() => {}); return b };
+window.addEventListener('online', () => photoSync()); setTimeout(() => photoSync(), 9000); setInterval(() => photoSync(), 60000);
+
+/* both doors at a glance: her own photo, else Street View facing the door, else from above */
+const gStill = (v, w = 400, h = 340) => `https://maps.googleapis.com/maps/api/streetview?size=${w}x${h}&${v.pano ? 'pano=' + encodeURIComponent(v.pano) : `location=${v.at.lat.toFixed(6)},${v.at.lon.toFixed(6)}`}&heading=${v.heading}&pitch=5&fov=${v.fov || 75}&source=outdoor&return_error_code=true&key=${encodeURIComponent(S.get('gkey', ''))}`;
+function gStillOk(){ if(!S.get('gkey', '') || !S.get('gstill', false)) return false; const m = new Date().toISOString().slice(0, 7), c = S.get('gstillN', {}); if(c.m !== m){ c.m = m; c.n = 0 } if(c.n >= 3000) return false; c.n++; S.set('gstillN', c); return true } // 10,000 a month are free
+async function doorPic(im, p){ const live = () => im.isConnected, own = viewFor(p), u = own?.pic ? await picFor(own) : ''; if(!live()) return; const img = (src, bad) => { const i = new Image(); i.alt = ''; i.onerror = () => { i.remove(); bad && live() && bad() }; i.src = src; im.appendChild(i) };
+  if(u) return img(u); if(p.rough && !p.door){ im.textContent = 'Exact door not known'; return } const v = lookAim(p), t = p.door || p, sky = () => { im.innerHTML = `<span class="sky">${skyTiles(t, im.clientWidth, im.clientHeight)}</span>` };
+  if(!navigator.onLine){ im.textContent = 'No signal'; return } if(!S.get('gkey', '')) return sky(); gFind(p); const embed = () => { im.innerHTML = '<iframe tabindex="-1" title="Street View"></iframe>'; im.firstChild.src = gSrc(v, v.fov || 75) };
+  gStillOk() ? img(gStill(v), embed) : embed() }
+/* list: [{p, name, side, at}] */
+function pairFill(el, list){ el.innerHTML = list.map((x, i) => `<button class="dp${x.at ? ' at' : ''}" data-p="${i}" aria-label="${x.name} door"><span class="im"></span><b>${x.name}</b>${x.side === 'left' || x.side === 'right' ? `<i class="${x.side[0]}">DOOR ON ${x.side.toUpperCase()}</i>` : ''}</button>`).join('');
+  el.querySelectorAll('.dp').forEach((b, i) => { const x = list[i], im = b.firstChild; if(!x.p){ im.textContent = x.none || 'Not known yet'; return } b.onclick = () => { const p = x.p; lookAround(dest && dest.lat === p.lat && dest.lon === p.lon ? dest : p) }; doorPic(im, x.p).catch(() => { im.textContent = 'No picture' }) }) }
+const samePlace = p => p && dest && dest.lat === p.lat && dest.lon === p.lon ? dest : p ? {...p} : null;
+/* at the pickup or the drop-off: both doors, the one you're at bigger, and one button to photograph it */
+let pairSig = ''; const pairEl = document.createElement('div'); pairEl.id = 'pairBox'; pairEl.innerHTML = '<div class="pair"></div><button id="snap" class="hide"></button>';
+function paintPair(){ const s = flow.stage, w = s === 'pickup' && flow.near ? 'p' : s === 'door' ? 'd' : s === 'idle' && nav && nav.arrived && !onward && dest ? 'x' : '', here = w === 'p' ? flow.pickup : w === 'd' ? flow.drop : w === 'x' ? dest : null, on = !!here;
+  document.body.classList.toggle('atdoor', on); if(!on){ if(pairSig){ pairSig = ''; pairEl.firstChild.innerHTML = ''; pairEl.remove() } return }
+  const host = jobEl.parentNode; if(host && pairEl.parentNode !== host) host.appendChild(pairEl); const side = nav && nav.arrived ? nav.side || '' : flow.ds && w === 'd' ? flow.ds : '', v = viewFor(here), sig = [w, here.title, here.lat, flow.drop && flow.drop.title, side, v && v.pic, v && v.pt].join('|'); if(sig === pairSig) return; pairSig = sig;
+  const P = samePlace(here), other = w === 'p' ? flow.drop : flow.pickup; pairFill(pairEl.firstChild, w === 'x' ? [{p:P, name:'Door', side, at:true}] : w === 'p' ? [{p:P, name:'Pickup', side, at:true}, {p:samePlace(other), name:'Drop-off', side:flow.ds || '', none:'Drop-off not known yet'}] : [...(other ? [{p:samePlace(other), name:'Pickup'}] : []), {p:P, name:'Drop-off', side, at:true}]);
+  const b = pairEl.lastChild; b.classList.toggle('hide', !!here.rough); b.textContent = v && v.pic ? 'Retake door photo' : 'Snap door photo'; b.onclick = () => askPic(P, true); if(nav && follow && !document.hidden) recenter() }
 const headTo = (a, b) => Math.round((Math.atan2((b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360);
 function lookSpot(p){
   const sv = viewFor(p); if(sv && sv.pose) return {at:{lat:sv.pose.lat, lon:sv.pose.lon}, t:p.door || p, heading:sv.pose.h, fov:sv.pose.f, saved:true}; // the view you set yourself
@@ -3165,7 +3208,7 @@ async function lookOwn(p){ const v = viewFor(p), u = v && v.pic ? await picFor(v
   $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('lkSet').classList.add('hide'); $('look').classList.remove('hide'); $('lkOwn').classList.remove('hide'); $('lkOwn').querySelector('img').src = u; $('lkBot').classList.add('own');
   $('lookTitle').textContent = 'Your photo · ' + p.title; return true }
 $('lkNew').onclick = () => lookP && askPic(lookP);
-$('lkDel').onclick = () => { const v = lookP && viewFor(lookP); if(!v) return; PIC.del(v.id); v.pic = false; S.set('views', views); peekSig = ''; peekP = null; toast('Photo deleted'); $('lkBot').classList.remove('own'); lookAround(lookP) };
+$('lkDel').onclick = () => { const v = lookP && viewFor(lookP); if(!v) return; PIC.del(v.id); v.pic = false; v.t = Date.now(); S.set('views', views); photoSync(); pairSig = ''; peekSig = ''; peekP = null; toast('Photo deleted'); $('lkBot').classList.remove('own'); lookAround(lookP) };
 /* ---------- Google's map script, for the exact house lookup ---------- */
 let gmLoad = null, gmFailed = false;
 function loadGM(key){
@@ -3253,13 +3296,18 @@ function gkeySetup(){
       <li>APIs &amp; Services › Credentials › Create credentials › <b>API key</b>. Copy it (starts with AIza).</li>
       <li>Edit the key: Websites › <b>https://lunaxmonroe-ui.github.io/*</b>, and restrict it to Maps Embed API.</li>
     </ol>
-    <label for="gkTok">API key</label><input id="gkTok" placeholder="AIza…" autocomplete="off">
+    ${S.get('gkey', '') ? `<h3 style="margin-top:18px">Both doors on the green screen</h3><p style="margin:0">Turn on <a href="https://console.cloud.google.com/apis/library/street-view-image-backend.googleapis.com" target="_blank" rel="noopener">Street View Static API</a> for the same key, wait 5 minutes, then test. It also checks your key is locked to Artemis.</p><p id="gsMsg" role="status" style="font-weight:700;margin:8px 0">${S.get('gstill', false) ? 'On' : ''}</p><div class="row"><button class="btn p" id="gsT">Test door pictures</button></div>` : ''}<label for="gkTok">API key</label><input id="gkTok" placeholder="AIza…" autocomplete="off">
     <div class="row"><button class="btn p" id="gkOk">Save</button>${S.get('gkey','') ? '<button class="btn" id="gkDel" style="color:#b3261e">Remove</button>' : ''}<button class="btn" id="gkC">Cancel</button></div>`);
   $('gkTok').value = S.get('gkey', '');
-  $('gkC').onclick = closeModal;
-  if($('gkDel')) $('gkDel').onclick = () => { S.set('gkey', ''); closeModal(); toast('Google key removed') };
-  $('gkOk').onclick = () => { const t = $('gkTok').value.trim(); if(!/^AIza[\w-]{20,}$/.test(t)) return toast('That should start with AIza'); S.set('gkey', t); closeModal(); toast('Google Street View is ready. Try Look around') };
+  $('gkC').onclick = closeModal; if($('gsT')) $('gsT').onclick = gStillTest;
+  if($('gkDel')) $('gkDel').onclick = () => { S.set('gkey', ''); S.set('gstill', false); try{ offerCheck() }catch(e){} closeModal(); toast('Google key removed') };
+  $('gkOk').onclick = () => { const t = $('gkTok').value.trim(); if(!/^AIza[\w-]{20,}$/.test(t)) return toast('That should start with AIza'); if(t !== S.get('gkey', '')) S.set('gstill', false); S.set('gkey', t); closeModal(); toast('Google Street View is ready. Try Look around') };
 }
+/* one picture as Artemis, which must load, and one with no web address, which must not: then the key only works from here and can go to the green screen */
+async function gStillTest(){ const say = t => { if($('gsMsg')) $('gsMsg').textContent = t }, load = bare => new Promise(ok => { const i = new Image(); i.referrerPolicy = bare ? 'no-referrer' : 'strict-origin-when-cross-origin'; const t = setTimeout(() => ok(null), 9000); i.onload = () => { clearTimeout(t); ok(true) }; i.onerror = () => { clearTimeout(t); ok(false) }; i.src = gStill({at:{lat:51.544229, lon:-0.103852}, heading:90, fov:75}, 120, bare ? 101 : 100) });
+  say('Asking Google…'); if(!navigator.onLine) return say('No signal. Try again in a moment'); const a = await load(false); if(!a){ S.set('gstill', false); return say(a === null ? 'No answer from Google. Try again in a moment' : 'Google said no. Check Street View Static API is on and ticked on your key, wait 5 minutes, then test again') }
+  const open = await load(true); if(open !== false){ S.set('gstill', false); try{ offerCheck() }catch(e){} return say(open === null ? 'No answer from Google. Try again in a moment' : 'The pictures work, but your key isn’t locked: anyone could use it. Under Application restrictions choose Websites, add https://lunaxmonroe-ui.github.io/*, then test again') }
+  S.set('gstill', true); pairSig = ''; say('It works, and your key is locked to Artemis'); try{ offerCheck() }catch(e){} }
 $('lookBtn').onclick = () => dest && lookAround(dest);
 $('doorFab').onclick = () => dest ? lookAround(dest) : toast('Pick an address first'); // Street View facing the door
 $('lookX').onclick = () => { $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('look').classList.add('hide'); $('lkOwn').classList.add('hide'); $('lkSet').classList.add('hide'); $('lkBot').classList.remove('own') };
@@ -4467,9 +4515,9 @@ function askShow(a){ // a = {kind, title, sub, btns:[{t, cls, fn}], until: () =>
   askWait = askWait.filter(x => x.kind !== a.kind);
   askCur = a; clearTimeout(askShow.t);
   const el = $('ask');
-  el.innerHTML = `<b>${esc(a.title)}</b>${a.sub ? `<small>${esc(a.sub)}</small>` : ''}<div class="ar">${a.btns.map((b, i) => `<button class="${b.cls || ''}" data-i="${i}">${esc(b.t)}</button>`).join('')}</div>`;
+  el.innerHTML = `<b>${esc(a.title)}</b>${a.sub ? `<small>${esc(a.sub)}</small>` : ''}${a.pair ? '<div class="pair"></div>' : ''}<div class="ar">${a.btns.map((b, i) => `<button class="${b.cls || ''}" data-i="${i}">${esc(b.t)}</button>`).join('')}</div>`;
   el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const fn = a.btns[+b.dataset.i].fn; askDone(a.kind); try{ fn && fn() }catch(e){} });
-  el.classList.add('show'); navigator.vibrate?.(40);
+  if(a.pair) pairFill(el.querySelector('.pair'), a.pair); el.classList.add('show'); navigator.vibrate?.(40);
   if(!a.keep) askShow.t = setTimeout(() => { if(askCur === a){ if(!a.gone) askPark(a); askCur = null; el.classList.remove('show'); if(a.gone) askDone('') } }, a.ms || ASK_FADE);
   askDots();
 }
@@ -5141,9 +5189,10 @@ let peekT = null, peekP = null, peekNear = false;
 function peekOff(){ clearTimeout(peekT); peekSky.last = peekShow.u = ''; peekP = null; peekNear = false; $('peek').classList.add('hide'); $('peekF').src = 'about:blank' }
 function peekTuck(on){ $('peek').classList.toggle('tuck', on) }
 /* from above, when there's no Google key on this phone: the photo tiles around the door */
-function peekSky(t, w, h){ const z = 19, n = 2 ** z, k = w > 200 ? 1 : 0.7, x = (t.lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(t.lat * Math.PI / 180)) / Math.PI) / 2 * n, px = v => Math.round(v * 256 * k); let o = '';
+const peekSky = (t, w, h) => { const o = skyTiles(t, w, h); if(peekSky.last !== o){ peekSky.last = o; $('peekS').innerHTML = o } };
+function skyTiles(t, w, h){ const z = 19, n = 2 ** z, k = w > 200 ? 1 : 0.7, x = (t.lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(t.lat * Math.PI / 180)) / Math.PI) / 2 * n, px = v => Math.round(v * 256 * k); let o = '';
   for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++){ const X = Math.floor(x) + i, Y = Math.floor(y) + j; o += `<img alt="" onerror="this.remove()" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${Y}/${X}" style="left:${px(X - x) + Math.round(w / 2)}px;top:${px(Y - y) + Math.round(h / 2)}px;width:${px(1)}px;height:${px(1)}px">` }
-  if(peekSky.last !== o){ peekSky.last = o; $('peekS').innerHTML = o + '<u></u>' } }
+  return o + '<u></u>' }
 function peekShow(p, big){ if(!p) return; if(p.rough && !p.door) return peekOff(); const own = viewFor(p), v = lookAim(p), key = S.get('gkey', ''), t = p.door || p, el = $('peek'); peekP = p;
   el.classList.toggle('sky', !key); el.classList.toggle('big', !!big); el.classList.remove('hide'); if(!big) el.style.bottom = ''; peekTuck(false); el.classList.toggle('own', !!own?.pic);
   if(own?.pic){ $('peekN').textContent = 'Your photo'; $('peekF').src = 'about:blank'; picFor(own).then(u => { if(u && peekP === p) $('peekO').src = u; else if(!u) el.classList.remove('own') }); return }
@@ -5159,7 +5208,7 @@ function peekCard(){ const box = [$('card'), $('jobIdle')].find(e => e && !e.cla
 function peekTick(){ if(!nav){ peekNear = false; return peekCard() } if(!dest){ if(peekP) peekOff(); return }
   if(peekP !== dest || $('peek').classList.contains('big')){ peekNear = false; peekSig = ''; peekShow(dest); clearTimeout(peekT); peekT = setTimeout(() => { if(!peekNear) peekTuck(true) }, 15000) }
   else if(nav.near && !peekNear){ peekNear = true; clearTimeout(peekT); peekShow(dest) } } // the pin has settled on the door by now: aim again
-setInterval(() => { try{ peekTick() }catch(e){ console.warn('peek', e) } }, 500);
+setInterval(() => { try{ paintPair() }catch(e){ console.warn('pair', e) } try{ peekTick() }catch(e){ console.warn('peek', e) } }, 500);
 $('peek').onclick = e => { if(e.target.closest('#peekX')){ if(!$('peek').classList.contains('big')) return peekTuck(true); peekShut = dest; return peekOff() } if($('peek').classList.contains('tuck')) return peekTuck(false); if(peekP){ autoStop(); lookAround(peekP) } };
 
 /* directions to one end of the job */
@@ -5348,7 +5397,7 @@ function paintJob(){
   const html = !title ? (inNav && dest ? `<div class="jm" data-j="more"><span class="jt"><b>${esc(dest.title)}</b></span></div>` : '') :
     `<div class="bars"><i class="${bars > 0 ? 'on' : ''}"></i><i class="${bars > 1 ? 'on' : ''}"></i><i class="${bars > 2 ? 'on' : ''}"></i></div><div class="jr"><button class="jm" data-j="more" aria-label="More for this job"><span class="ji">${LINE[ic]}</span><span class="jt"><small>${esc(lab)}</small><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>${(s === 'pickup' && !pk.rough) || (['drop','door'].includes(s) && dr && !dr.rough) ? '<button class="jl" data-j="look" aria-label="See the door in Street View">' + LINE.eye + 'See door</button>' : ''}</div>${btn ? `<div class="jb">${btn}</div>` : ''}`;
   const more = jobOpen && title && s !== 'done' ? '<button data-j="back">Back a step</button><button data-j="on">Next step</button>' + (dest ? '<button data-j="note">Note</button>' : '') + (s === 'pickup' && !flow.near ? '<button data-j="scan">Scan drop-off</button><button data-j="paste">Paste drop-off</button>' : '') + (['drop','door'].includes(s) ? '<button data-j="from">Change restaurant</button>' : '') + '<button data-j="cancel">Cancel job</button>' : '';
-  const sig = html + more; if(sig === jobSig) return; jobSig = sig;
+  setTimeout(paintPair, 0); const sig = html + more; if(sig === jobSig) return; jobSig = sig;
   jobEl.innerHTML = html + (more ? `<div id="jobMore">${more}</div>` : '');
   if(more && s === 'door') $('jobMore').appendChild($tagChips);
   $('navBot').classList.toggle('full', jobOpen);
@@ -5457,7 +5506,7 @@ $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.sc
   $('goMain').onclick = () => $('goBike').click(); $('moreBtn').onclick = () => $('card').classList.toggle('full') }
 
 /* ---------- the offer Shortcut: its key, what it needs to know, and the job it said to accept ---------- */
-const ofSetup = () => { const w = {}; for(const [k, L] of Object.entries(waits)){ const r = window.ArtemisShift.kitchen(L); if(r) w[k] = Math.round(r.med) } return {speed_ms:+cruiseMs().toFixed(2), waits:w} };
+const ofSetup = () => { const w = {}; for(const [k, L] of Object.entries(waits)){ const r = window.ArtemisShift.kitchen(L); if(r) w[k] = Math.round(r.med) } return {speed_ms:+cruiseMs().toFixed(2), waits:w, gkey:S.get('gstill', false) && S.get('gkey', '') || null} }; // the Google key only goes once it's been shown to be locked to this address
 offerKey = async () => {
   const tok = await sbToken(); if(!tok){ toast('Sign in first'); return dlAccount() }
   const had = await sbFetch('/rest/v1/offer_setup?select=updated_at', {}, tok).then(r => r.ok ? r.json() : null).catch(() => null); if(!had) return toast("Couldn't reach the cloud. Try again");
@@ -5476,8 +5525,8 @@ async function offerStart(o){
   const drop = await offerDrop(o); if(!['idle', 'done'].includes(flow.stage)) return;
   if(!at) return askShow({kind:'offer', gone:true, ms:25000, title:`Couldn’t find ${name || 'the pickup'} on the map`, sub:'Paste or scan its address from Uber', btns:[{t:'OK', cls:'y'}]});
   const pk = {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon}; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
-  flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null}); goTo(flow.pickup);
-  askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', until:() => flow.stage === 'pickup', btns:[{t:'OK', cls:'y'}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
+  flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || ''}); goTo(flow.pickup);
+  askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'OK', cls:'y'}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
 async function offerCheck(){
   if(ofBusy || document.visibilityState !== 'visible' || !S.get('ofKeyed', false)) return; ofBusy = true;
   try{ if(ofNext && Date.now() - ofNext.at > 60 * 60000){ ofNext = null; S.set('ofNext', null) }

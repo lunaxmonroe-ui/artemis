@@ -1,16 +1,24 @@
 <!DOCTYPE html>
 <html lang="en-GB"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex"><title>Artemis offer</title>
+<meta name="robots" content="noindex"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Artemis offer</title>
 <style>
 html,body{margin:0;height:100%;font-family:-apple-system,system-ui,Arial,sans-serif;background:#444}
 #f{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;padding:24px;box-sizing:border-box;background:#8a4b00;text-decoration:none}
-#f.go{background:#0b7a35}#f.skip{background:#c4161c}#f b{font-size:21vw;line-height:1}#f p{font-size:7vw;font-weight:700;margin:18px 0 0}
+#f.go{background:#0b7a35}#f.skip{background:#c4161c}#f>b{font-size:21vw;line-height:1}#f p{font-size:7vw;font-weight:700;margin:18px 0 0}
+#d{display:none;gap:10px;width:100%;flex:1;min-height:0;margin-top:16px}#f.pics{justify-content:flex-start;padding:calc(env(safe-area-inset-top) + 14px) 12px calc(env(safe-area-inset-bottom) + 14px)}#f.pics>b{font-size:17vw}#f.pics p{font-size:5.6vw;margin-top:8px}#f.pics #d{display:flex}
+#d div{position:relative;flex:1;border-radius:18px;overflow:hidden;background:#075c27;display:grid;place-items:center;font-size:5vw;font-weight:700;padding:0 8px}#d img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#d b{position:absolute;left:8px;top:8px;background:#fff;color:#000;border-radius:10px;padding:4px 10px;font-size:4.6vw}#d i{position:absolute;left:0;right:0;bottom:0;background:#0a6b35;color:#fff;font-style:normal;font-weight:800;font-size:5vw;padding:10px 4px}#d i.right{background:#ffb000;color:#000}
 </style></head><body>
-<a id="f" href="./"><b></b><p></p></a>
+<a id="f" href="./"><b></b><p></p><div id="d"></div></a>
 <script>
-/* The colour for the offer Shortcut: flash.html#go&m=<short line>, #skip or #check. The answer itself comes from the Supabase function. Tap to open Artemis */
-function run(){ const q = new URLSearchParams(location.hash.slice(1)), k = q.has('go') ? 'go' : q.has('skip') ? 'skip' : 'check', f = document.getElementById('f'); f.className = k;
-  f.firstChild.textContent = {go:'ACCEPT', skip:'SKIP', check:'CHECK'}[k]; f.lastChild.textContent = q.has('x') ? 'TEST ONLY · not a real answer' : q.get('m') || 'Look at it yourself' }
+/* The colour for the offer Shortcut: flash.html#go&m=<short line>, #skip or #check. A yes can add both doors: p and d = pictures, s = side the drop-off door is on, h = drop-off hidden by Uber.
+   The answer itself comes from the Supabase function. Tap to open Artemis */
+const OK = /^https:\/\/(maps\.googleapis\.com\/maps\/api\/streetview\?|sztyavvfpilmhemvbdhk\.supabase\.co\/storage\/v1\/object\/sign\/door-photos\/)/; // pictures from these two places only
+function run(){ const q = new URLSearchParams(location.hash.slice(1)), k = q.has('go') ? 'go' : q.has('skip') ? 'skip' : 'check', f = document.getElementById('f'), d = document.getElementById('d'), pic = n => OK.test(q.get(n) || '') ? q.get(n) : '', on = k === 'go' && (pic('p') || pic('d')); f.className = k + (on ? ' pics' : '');
+  f.children[0].textContent = {go:'ACCEPT', skip:'SKIP', check:'CHECK'}[k]; f.children[1].textContent = q.has('x') ? 'TEST ONLY · not a real answer' : q.get('m') || 'Look at it yourself'; d.textContent = ''; if(!on) return;
+  for(const [n, name] of [['p', 'Pickup'], ['d', 'Drop-off']]){ const t = document.createElement('div'), s = document.createElement('span'), b = document.createElement('b'); s.textContent = pic(n) ? '' : n === 'd' && q.has('h') ? 'Hidden by Uber' : 'No picture'; b.textContent = name; t.append(s);
+    if(pic(n)){ const i = new Image(); i.alt = ''; i.onerror = () => { i.remove(); s.textContent = 'No picture' }; i.src = pic(n); t.append(i) } t.append(b);
+    const side = q.get('s'); if(n === 'd' && (side === 'left' || side === 'right')){ const l = document.createElement('i'); l.className = side; l.textContent = 'DOOR ON ' + side.toUpperCase(); t.append(l) } d.append(t) } }
 window.addEventListener('hashchange', run); run();
 </script></body></html>
