@@ -157,7 +157,12 @@ A.parseAll = function(text, typed){
   // a building name that isn't on the map is still kept, so you can see it at the door
   for(const o of keep) if(!o.block) for(let q = Math.max(1, o.i - 8); q < Math.min(n, o.i); q++){ if(!BLOCKY.test(toks[q].raw.toLowerCase()) || toks[o.i].li - toks[q].li > 2) continue;
     let b = q; while(b > 0 && q - b < 3 && toks[b-1].li === toks[q].li && !toks[b-1].cut && /^[A-Z][A-Za-z'’-]+$/.test(toks[b-1].raw) && !FLAT.test(toks[b-1].raw)) b--;
-    if(b < q && !/^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(toks[q-1].raw)) o.name = toks.slice(b, q + 1).map(t => t.raw).join(' ') }
+    if(b < q && !/^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(toks[q-1].raw)){ o.name = toks.slice(b, q + 1).map(t => t.raw).join(' '); if(!o.flat){ const f = flatNear(b, q); if(f) o.flat = f.f } } }
+  // "Flat 22 Didbin House" and nothing else on screen: a building that isn't on the map, with no street or postcode. Kept, so the check card shows it and only the postcode needs adding
+  if(!keep.length) for(let q = 0; q + 2 < n; q++){ if(!FLAT.test(toks[q].raw)) continue; const t = toks[q+1].raw, v = asNum(t, true), fl = v ? v.num : /^[A-Za-z]$/.test(t) ? t.toUpperCase() : ''; if(!fl) continue;
+    const w = []; for(let e = q + 2; e < n && w.length < 4 && toks[e].li - toks[q+1].li <= 1; e++){ const r = toks[e].raw; if(!/^[A-Za-z][A-Za-z'’-]+$/.test(r) || SKIP.has(r.toLowerCase())) break; w.push(r); if(BLOCKY.test(r.toLowerCase()) || toks[e].cut) break }
+    if(w.length < 2 || !BLOCKY.test(w[w.length-1].toLowerCase()) || !/^[A-Z]/.test(w[0]) || /^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(w[0])) continue;
+    keep.push({num:'', flat:fl, street:'', block:'', name:w.map(x => x[0].toUpperCase() + x.slice(1)).join(' '), pc:'', score:2, line:toks[q].li, i:q, j:q + 1 + w.length, e:0}); break }
   return keep;
 };
 A.text = a => [a.flat && 'Flat ' + a.flat, a.block || a.name, a.num && a.street ? a.num + ' ' + a.street : a.block ? '' : a.street, a.pc].filter(Boolean).join(', ');

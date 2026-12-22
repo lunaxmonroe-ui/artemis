@@ -478,15 +478,15 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612212200"></script>
-<script src="address.js?v=202612212200"></script>
-<script src="aim.js?v=202612212200"></script>
-<script src="shift.js?v=202612212200"></script>
-<script src="photo.js?v=202612212200"></script>
+<script src="router.js?v=202612220240"></script>
+<script src="address.js?v=202612220240"></script>
+<script src="aim.js?v=202612220240"></script>
+<script src="shift.js?v=202612220240"></script>
+<script src="photo.js?v=202612220240"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612212200';
+const VERSION = '202612220240';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1204,8 +1204,8 @@ async function osPlaces(a){
   const r = await fetch(`https://api.os.uk/search/places/v1/find?query=${encodeURIComponent(q)}&dataset=DPA,LPI&maxresults=10&output_srs=WGS84&key=${encodeURIComponent(k)}`);
   if(r.status === 401 || r.status === 403){ toast('Your Ordnance Survey key needs checking (menu › Exact addresses)', 4000); return null } if(!r.ok) return null;
   const L = ((await r.json()).results || []).map(x => x.DPA || x.LPI).filter(x => x && x.LAT && x.LNG).map(x => ({lat:+x.LAT, lon:+x.LNG, pc:x.POSTCODE || x.POSTCODE_LOCATOR || '', adr:String(x.ADDRESS || '').toUpperCase(), m:+x.MATCH || 0}));
-  const n = a.num.toUpperCase(), bk = AD.key(a.block), fl = a.flat;
-  const ok = L.filter(x => (!a.pc || x.pc === a.pc) && (!n || new RegExp('\\b' + n + '\\b').test(x.adr)) && (!bk || AD.key(x.adr).includes(bk)));
+  const loose = !a.pc && !a.street, n = String(a.num || '').toUpperCase(), bk = AD.key(a.block || (loose ? a.name : '') || ''), fl = a.flat, here = me || {lat:map.getCenter().lat, lon:map.getCenter().lng}; // a name alone counts only when there's no street or postcode to go by
+  const ok = L.filter(x => (!a.pc || x.pc === a.pc) && (!n || new RegExp('\\b' + n + '\\b').test(x.adr)) && (!bk || AD.key(x.adr).includes(bk)) && (!loose || (bk && dist(x, here) < 12000)));
   return (fl && ok.find(x => new RegExp('\\b(FLAT|APARTMENT|UNIT|STUDIO|ROOM)\\s+' + fl + '\\b').test(x.adr))) || ok[0] || null;
 }
 function osSetup(){
@@ -1243,10 +1243,11 @@ async function resolvePlace(a){
     const o = osKey() ? await within(osPlaces(a), 3500) : null; if(o) q = {lat:o.lat, lon:o.lon, how:'exact', off:3, pc:a.pc || o.pc, os:true};
     else if(a.num && a.street && !(q && q.ambiguous)){ const g = gOn ? await within(gHouse(a), q && q.how === 'exact' ? 4000 : 6500) : null; // Google's exact house first, when it's set up
       if(g) q = {lat:g.lat, lon:g.lon, how:'exact', off:4, pc:a.pc || g.pc, google:true};
-      else { const e = await onlineExact(a).catch(() => null); if(e) q = {lat:e.lat, lon:e.lon, how:'exact', off:8, pc:a.pc || e.pc} } } }
+      else { const e = await onlineExact(a).catch(() => null); if(e) q = {lat:e.lat, lon:e.lon, how:'exact', off:8, pc:a.pc || e.pc, web:true} } } }
   if(!q) return null; if(q.ambiguous) return {ambiguous:true};
-  const rough = q.how === 'postcode', title = a.block ? a.block : a.num && a.street ? a.num + ' ' + a.street : a.street || a.pc;
+  const rough = q.how === 'postcode', title = a.block ? a.block : a.num && a.street ? a.num + ' ' + a.street : a.street || a.pc || a.name || '';
   const p = {title, sub:[a.flat && 'Flat ' + a.flat, a.name, a.block && a.num && a.num + ' ' + a.street, a.pc || q.pc].filter(x => x && x !== title).join(' · '), lat:q.lat, lon:q.lon, pc:a.pc || q.pc || '', num:a.num, street:a.street, flat:a.flat, how:q.how, off:q.off};
+  p.src = q.mine ? 'yours' : q.google ? 'google' : q.os ? 'os' : q.web ? 'online' : 'map'; // where the pin came from, for the ride report
   if(q.mine) p.been = true; if(a.block) p.block = true; if(rough) p.rough = true; if(q.est) p.est = q.est; if(!rough && q.off > 20) p.near = true; return p;
 }
 const SURE = p => p.rough ? 'Postcode area only' : p.near ? `House not on the map yet: pin is within about ${Math.ceil(p.off / 10) * 10} m${p.est && p.est !== 'nearest part of the street' ? ', ' + p.est : ''}` : p.been ? 'You’ve delivered here before' : p.how === 'between' ? 'Pinned between its neighbours' : '';
@@ -1277,7 +1278,7 @@ async function smartSearch(raw, given){
   if(mine){ showPlace({title:mine.name, sub:'Your saved spot · ' + mine.cat, lat:mine.lat, lon:mine.lon, pc:mine.pc || postcodeOf(text) || '', num:mine.num || '', street:''}, true); return true }
   toast('Finding address…', 1500);
   const A = await within(addrPack(), 9000); if(!A) return oldSearch(raw);
-  const a = given || A.parse(raw); if(!a || !(a.num || a.block || a.pc)) return oldSearch(raw);
+  const a = given || A.parse(raw); if(!a || !(a.num || a.block || a.pc || (a.name && a.flat))) return oldSearch(raw);
   const p = await resolvePlace(a); if(!p) return oldSearch(raw);
   if(p.ambiguous){ toast(`There's more than one ${a.street} in London. Add the postcode`, 5000); $('q').value = text; suggest(text); return false }
   showPlace(p, true); if(p.rough || p.near){ try{ rlog('miss', {kind:p.rough ? 'postcode centre only' : p.est || 'nearest part of the street', off:p.off, area:areaOf(p.pc)}) }catch(e){} }
@@ -1400,7 +1401,7 @@ function confirmScan(list, txt){
   learnDoors();
   return new Promise(done => {
     const L = list.slice(0, 2), role = L.map((a, i) => scanGuess(txt, a, i, L.length));
-    const CANT = 'Not on the map yet: add the street or postcode', how = a => { const q = AD.locate(a, me); if(!q) return 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
+    const CANT = 'Not on the map yet: add the street or postcode', how = a => { const q = AD.locate(a, me); if(!q) return a.name && !a.street && !a.pc ? `${a.name} isn’t on the map: add the postcode (or street) and Artemis will find it` : 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
       if(a.name && q.how !== 'exact') return `${a.name} isn’t on the map yet: pin goes near the ${q.how === 'postcode' ? 'postcode' : 'street number'}`;
       return q.mine ? 'You’ve delivered here before: pin goes to that door' : q.how === 'exact' || q.how === 'block' ? 'Found on the map' : q.how === 'between' ? 'Number not mapped: pinned between its neighbours' : q.how === 'postcode' ? 'Postcode area only' : `Number ${a.num || ''} isn’t on the map yet: pin goes ${q.est && q.est !== 'nearest part of the street' ? q.est : 'near the postcode'}` };
     modal(`<h3>${L.length > 1 ? 'Is this what it says?' : 'Is this the address?'}</h3>${L.map((a, i) => { const raw = scanLine(txt, a);
@@ -2772,7 +2773,7 @@ async function navTick(){
       rlog('trip', {mode:nav.mode, pref:nav.pref, plan:nav.plan, actual:act, dist:nav.dist0, mainPct:nav.route.mainPct ?? null, own:own0, shortcuts:nav.route.shortcuts || 0});
       if(nav.mode === 'bike') learnSpeed(nav.plan, act, nav.dist0, own0);
       rideSave(); setTimeout(() => { try{ dlReportUp() }catch(e){} }, 1500);
-      const door = dest.door; rlog('arrival', {door: door ? door.kind : null, walk: door ? Math.round(dist(me, door)) : null, side: nav.side || null});
+      const door = dest.door; rlog('arrival', {door: door ? door.kind : null, walk: door ? Math.round(dist(me, door)) : null, pin: Math.round(dist(me, dest)), how: dest.how || null, src: dest.src || null, side: nav.side || null});
       if(flow.stage === 'idle' && !onward && !nav.via && !findDoorMark(dest)){ const p0 = dest; askShow({kind:'door', title:'Is this the right spot?', sub:'Tap when you’re at the door and Artemis will bring you here next time', until:() => me && dist(me, p0) < 200, btns:[{t:'Save this spot', cls:'y', fn:() => { if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); const m = saveDoor(p0, me.lat, me.lon); askTip(m) }}, {t:'No'}]}) }
       if(door && dist(me, door) > 10) arriveWatch = {t:Date.now(), door, day: rday().arrivals.length - 1};
       const pk = dest.pickup || nearPickup(dest) || (dest.food ? dest.title : null); if(pk && !waitS && !onward) startWait(pk);
@@ -4293,7 +4294,7 @@ async function scoreMain(routes){
    RIDE REPORT: what happened on the ride, for improving Artemis
    ===================================================================== */
 let RL = S.get('rlog', {days:{}});
-function rday(){ const k = new Date().toLocaleDateString('en-CA'); if(!RL.days[k]) RL.days[k] = {fixes:0, acc:[0,0,0,0], rejected:0, gaps:0, movSec:0, movM:0, reroutes:[], misses:[], arrivals:[], trips:[], errors:{}, scans:[]}; const ks = Object.keys(RL.days).sort(); while(ks.length > 14) delete RL.days[ks.shift()]; return RL.days[k] }
+function rday(){ const k = new Date().toLocaleDateString('en-CA'); if(!RL.days[k]) RL.days[k] = {fixes:0, acc:[0,0,0,0], rejected:0, gaps:0, movSec:0, movM:0, reroutes:[], misses:[], arrivals:[], trips:[], errors:{}, scans:[], pins:[]}; const ks = Object.keys(RL.days).sort(); while(ks.length > 14) delete RL.days[ks.shift()]; return RL.days[k] }
 let rlT; function rsave(){ clearTimeout(rlT); rlT = setTimeout(() => S.set('rlog', RL), 3000) }
 function rlog(kind, data){
   try{ const d = rday();
@@ -4301,6 +4302,7 @@ function rlog(kind, data){
     else if(kind === 'miss') d.misses.push({t:Date.now(), ...data});
     else if(kind === 'scan'){ (d.scans = d.scans || []).push({t:Date.now(), ...data}); if(d.scans.length > 80) d.scans.shift() }
     else if(kind === 'arrival') d.arrivals.push({t:Date.now(), ...data});
+    else if(kind === 'pin'){ (d.pins = d.pins || []).push({t:Date.now(), ...data}); if(d.pins.length > 80) d.pins.shift() }
     else if(kind === 'trip') d.trips.push({t:Date.now(), ...data});
     else if(kind === 'error'){ d.errors[data] = (d.errors[data] || 0) + 1 }
     else if(kind === 'fix'){ d.fixes++; d.acc[data.acc < 10 ? 0 : data.acc < 20 ? 1 : data.acc < 40 ? 2 : 3]++; if(data.gap) d.gaps++; if(data.movSec){ d.movSec += data.movSec; d.movM += data.movM } }
@@ -4340,7 +4342,7 @@ function ridePaths(){ const t0 = new Date(Date.now() - 864e5).setHours(0, 0, 0, 
 function rideReport(only){
   const ks = only || Object.keys(RL.days).sort().slice(-7), L = ['ARTEMIS RIDE REPORT (version ' + VERSION + ')'];
   for(const k of ks){
-    const d = RL.days[k] || rday(); if(!d.fixes && !d.trips.length && !d.misses.length && !dropsOn(k).length) continue;
+    const d = RL.days[k] || rday(); if(!d.fixes && !d.trips.length && !d.misses.length && !d.pins?.length && !dropsOn(k).length) continue;
     const pct = i => d.fixes ? Math.round(d.acc[i] / d.fixes * 100) : 0;
     L.push('', '== ' + k + ' ==');
     L.push(`GPS: ${d.fixes} fixes · accuracy <10m ${pct(0)}% · 10-20m ${pct(1)}% · 20-40m ${pct(2)}% · 40m+ ${pct(3)}% · bad readings filtered ${d.rejected} · gaps over 10s ${d.gaps}`);
@@ -4349,7 +4351,8 @@ function rideReport(only){
     if(k === ks[ks.length-1]){ const st = AR && AR.stats ? AR.stats() : null, nr = S.get(RIDES_KEY, []).length;
       L.push(`Own routes: ${st ? 'map ' + (st.built || '').slice(0, 10) + ' · ' + st.shortcuts + ' learned shortcuts · ' + st.ridden + ' ridden stretches · ' + (st.timed || 0) + ' timed · ' + (st.avoided || 0) + ' avoided · ' + S.get(TL_KEY, []).length + ' timeline trips · ' + S.get(DROPTR_KEY, []).length + ' drop traces' : 'map not loaded'} · ${nr} recorded rides · your speed ${(cruiseMs() * 3.6).toFixed(1)} km/h`) }
     if(d.reroutes.length){ L.push(`Reroutes (${d.reroutes.length}):`); d.reroutes.forEach(r => L.push(`  ${new Date(r.t).toTimeString().slice(0,5)} near ${r.lat},${r.lon} · ${r.off} m off · ${r.mode}${r.own ? ' · following your way' : ''}`)) }
-    if(d.arrivals.length){ L.push(`Arrivals (${d.arrivals.length}):`); d.arrivals.forEach(a => L.push(`  ${new Date(a.t).toTimeString().slice(0,5)} door: ${a.door || 'none'} · ${a.walk != null ? a.walk + ' m from door on arrival' : ''}${a.toDoor != null ? ' · reached door in ' + a.toDoor + 's' : ''}${a.side ? ' · side ' + a.side : ''}`)) }
+    if(d.arrivals.length){ L.push(`Arrivals (${d.arrivals.length}):`); d.arrivals.forEach(a => L.push(`  ${new Date(a.t).toTimeString().slice(0,5)} door: ${a.door || 'none'} · ${a.walk != null ? a.walk + ' m from door on arrival' : ''}${a.pin != null ? ' · stopped ' + a.pin + ' m from the pin' : ''}${a.toDoor != null ? ' · reached door in ' + a.toDoor + 's' : ''}${a.side ? ' · side ' + a.side : ''}`)) }
+    if(d.pins?.length){ L.push(`Pins against the real door (${d.pins.length}):`); d.pins.forEach(x => L.push(`  ${new Date(x.t).toTimeString().slice(0,5)} ${x.adr || '?'} · ${x.src || '?'}/${x.how || '?'}${x.off != null ? ' · said ±' + x.off + ' m' : ''}${x.marked ? ' · your saved door' : ''} · delivered ${x.err} m from the pin (GPS ±${x.acc} m)`)) }
     if(d.scans?.length){ L.push(`Scans (${d.scans.length}):`); d.scans.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} read ${m.read.join(' | ') || 'nothing'}${m.cancelled ? ' · cancelled' : ` → ${m.final.join(' | ')} · ${m.how.join(', ')}${m.edited ? ' · FIXED BY HAND' : ''}`}`)) }
     if(d.misses.length){ L.push(`Search problems (${d.misses.length}):`); d.misses.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} ${m.kind} · area ${m.area}`)) }
     const er = Object.entries(d.errors); if(er.length) L.push('Server errors: ' + er.map(([h, n]) => `${h} ×${n}`).join(', '));
@@ -4974,6 +4977,8 @@ function dlDeliver(o = {}){ // o = {t, pos, to}: logged as of when you stood at 
     miles: Math.round(miles * 100) / 100, avg_mph: rideH > 0.01 && miles > 0.05 ? r1(miles / rideH) : null,
     trace: j.trace.filter(p => p[2] * 1000 + j.pickedUp <= now + 2000)
   };
+  // the pin against the real door: where Artemis put the pin, how it found it, the error it stated, and how far she really delivered from it
+  try{ if(to && Number.isFinite(to.lat) && at.acc !== 99){ const mk = findDoorMark(to), r5 = x => Math.round(x * 1e5) / 1e5; rlog('pin', {adr:to.title || null, how:to.how || (to.rough ? 'postcode' : null), src:to.src || null, off:to.off ?? null, est:to.est || null, marked:!!(mk && !mk.auto), pin:[r5(to.lat), r5(to.lon)], door:[r5(at.lat), r5(at.lon)], acc:Math.round(at.acc || 0), err:Math.round(dist(at, to)), tap:!!o.tap}) } }catch(e){}
   try{ const mk = to && findDoorMark(to); if(to && !to.rough && (!mk || (mk.auto && o.tap)) && dist(at, to) < (o.tap ? 120 : 35) && (at.acc || 99) <= (o.tap ? 20 : 10)){ saveDoor(to, at.lat, at.lon).auto = true; S.set('doors', doors) } }catch(e){}
   dlLog.unshift({...row, synced:false}); if(dlLog.length > 1000) dlLog.length = 1000;
   dlQueue.push(row); dlJob = null; dlSave(); lastDrop = {row, t:now, to};
@@ -5455,7 +5460,7 @@ let flow = Object.assign({stage:'idle'}, S.get('flow', {}));
 if(flow.stage === 'pickup' && Date.now() - (flow.t || 0) > 3 * 3600000) flow = {stage:'idle'};
 if(dlJob && !['drop','door'].includes(flow.stage)) flow = {stage:'drop', t:Date.now(), pickup: dlJob.restaurant ? {title:dlJob.restaurant, lat:dlJob.pkDoor.lat, lon:dlJob.pkDoor.lon, pickup:dlJob.restaurant} : null, drop:null};
 let soft = null; // a takeaway you've been standing at with nothing pasted yet: only used once a drop is pasted
-const placeOf = p => p ? Object.fromEntries(['title','sub','lat','lon','pc','num','street','flat','food','pickup','rough','est','block','near','off','how'].filter(k => p[k] != null && p[k] !== '').map(k => [k, p[k]])) : null;
+const placeOf = p => p ? Object.fromEntries(['title','sub','lat','lon','pc','num','street','flat','food','pickup','rough','est','block','near','off','how','src'].filter(k => p[k] != null && p[k] !== '').map(k => [k, p[k]])) : null;
 const flowSave = () => S.set('flow', flow);
 function stage(s, o){ Object.assign(flow, o || {}, {stage:s, t:Date.now()}); flowSave(); navigator.vibrate?.(30); paintJob(); try{ popJob() }catch(e){ console.warn('flow', e) } }
 const gpsOk = (ms = 6000) => me && Date.now() - me.t < ms;

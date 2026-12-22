@@ -116,4 +116,17 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   ok([true, false].every(le => { const g = Photo.where(jpg(le)); return g && M(g, {lat:51.55267, lon:-0.12283}) < 2 }), 'photo: its location is read from the file'); ok(Photo.where(new ArrayBuffer(50)) === null && Photo.where(jpg(true).slice(0, 60)) === null, 'photo: none, or a broken file, is just no location') }
 // "This is the door" always moves the pin, even with no building shapes loaded
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'); ok(/if\(!pt \|\| dist\(pt, pose\) > 45\) pt = doorAhead\(pose, p\)/.test(h), 'this is the door: works without building shapes') }
+// A flat in a building that isn't on the map, with no street or postcode on screen (her scan of 21 Dec, 18:18, read nothing)
+{ const shot = 'Drop-off - 1 order\nAhmet A.\nAddress\nFlat 22 Didbin house\nLondon\nView details\nO,\nSTOP NEW REQUESTS\nDrop-off -1 order\nAhmet A.\nAddress\nFlat 22 Didbin house\nLondon\nView details', L = A.parseAll(shot);
+  ok(L.length === 1 && L[0].flat === '22' && L[0].name === 'Didbin House' && !L[0].street && !L[0].pc && A.text(L[0]) === 'Flat 22, Didbin House', `scan with only a flat and building: kept as "${L[0] && A.text(L[0])}"`);
+  const pc = A.parse('Flat 22, Didbin House, N7 9LY', true); ok(pc && pc.flat === '22' && pc.name === 'Didbin House' && pc.pc === 'N7 9LY', `postcode added on the check card keeps the flat: ${pc && A.text(pc)}`);
+  ok(!A.parseAll('Pick up at Public House').length && !A.parseAll('Flat white £3.20\nCoffee House').length, 'no flat number, no made-up building');
+  const k = A.parse('Flat 3 Kestrel House, 12 Hornsey Road N7'); ok(k && k.num === '12' && A.key(k.street) === A.key('Hornsey Road'), 'a real street still wins');
+  const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
+  ok(/a\.num \|\| a\.block \|\| a\.pc \|\| \(a\.name && a\.flat\)\)\) return oldSearch/.test(h) && /a\.street \|\| a\.pc \|\| a\.name \|\| ''/.test(h) && /loose \|\| \(bk && dist\(x, here\) < 12000\)/.test(h), 'flat in an unmapped building: looked up by its name, near her, never just any match') }
+// Every drop logs the pin against where she really delivered, so door accuracy can be measured
+{ const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('function dlDeliver('), h.indexOf('function dlCancel('));
+  ok(/rlog\('pin', \{adr:/.test(f) && /err:Math\.round\(dist\(at, to\)\)/.test(f) && /at\.acc !== 99/.test(f), 'pin logged with each drop: where it was, how it was found, and how far the real door was');
+  ok(/else if\(kind === 'pin'\)/.test(h) && /pins:\[\]\}/.test(h) && /'how','src'\]/.test(h) && /p\.src = q\.mine/.test(h), 'pins kept in the ride report, with where each pin came from');
+  ok(/pin: Math\.round\(dist\(me, dest\)\)/.test(h), 'arrivals say how far from the pin she stopped') }
 process.exit(fails ? 1 : 0);
