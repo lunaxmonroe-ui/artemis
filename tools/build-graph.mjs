@@ -2,6 +2,7 @@
 // saved as pack/graph.json so Artemis can work out routes on the phone instead of asking busy public servers.
 // Run by .github/workflows/graph.yml every week (and whenever this file changes).
 import {writeFileSync, mkdirSync, existsSync} from 'node:fs';
+import {BIKE, whyNot, oneWay, barrierShut, turnRule} from './cycle-rules.mjs';
 
 const CELL = 0.04;
 const AREA = {w:-0.170, s:51.515, e:-0.035, n:51.618}; // same area as the zone pack
@@ -127,11 +128,14 @@ try{
 const shutAt = (lon, lat) => parks.some(q => { if(lon < q.x0 || lon > q.x1 || lat < q.y0 || lat > q.y1) return false; let inR = false; for(let i = 0, j = q.c.length - 1; i < q.c.length; j = i++){ const [xi, yi] = q.c[i], [xj, yj] = q.c[j]; if((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inR = !inR } return inR });
 
 // banned turns (no left, no right, no U-turn, only straight on) that apply to bikes
-const bans = [];
+const bans = [], bans2 = []; let turnsOk = false;
 try{
   const bb = [AREA.s, AREA.w, AREA.n, AREA.e].map(v => v.toFixed(4)).join(',');
   const d = await ask(`[out:json][timeout:180];rel["type"="restriction"](${bb});out body;`);
-  for(const el of d.elements || []){ const t = el.tags || {}, k = t.restriction || ''; if(!/^(no|only)_/.test(k) || /bicycle/.test(t.except || '')) continue;
+  turnsOk = true;
+  for(const el of d.elements || []){ const t = el.tags || {}, k = t.restriction || '';
+    { const k2 = turnRule(t), f = el.members.find(m => m.role === 'from' && m.type === 'way'), v = el.members.find(m => m.role === 'via' && m.type === 'node'), o = el.members.find(m => m.role === 'to' && m.type === 'way'); if(k2 && f && v && o) bans2.push([k2, f.ref, v.ref, o.ref]) }
+    if(!/^(no|only)_/.test(k) || /bicycle/.test(t.except || '')) continue;
     const f = el.members.find(m => m.role === 'from' && m.type === 'way'), v = el.members.find(m => m.role === 'via' && m.type === 'node'), o = el.members.find(m => m.role === 'to' && m.type === 'way');
     if(f && v && o) bans.push([k, f.ref, v.ref, o.ref]) }
   console.log(`${bans.length} banned turns`);
@@ -178,3 +182,52 @@ mkdirSync('pack', {recursive:true});
 const out = {v:1, built:new Date().toISOString(), area:AREA, scale:1e6, lat0:51, nodes:N, ways:W, names, sig, bar, blk, res};
 writeFileSync('pack/graph.json', JSON.stringify(out));
 console.log(`done: ${W.length} ways, ${N.length / 2} nodes, ${names.length} names, ${sig.length} signals, ${bar.length} walk barriers, ${blk.length} locked gates, ${res.length} banned turns, ${W.filter(w => w[1] & 256).length} ways shut at night, ${skipped} ways skipped`);
+
+
+/* ---------- the test app's own file: pack/graph-next.json ----------
+   Same streets, stricter rules (tools/cycle-rules.mjs). pack/graph.json above is what the main app reads and isn't changed by any of this.
+   Flags as above, plus 512 = canal towpath or park (daylight only), 1024 = not checked for cycling (only ever used to get out of a place you're already in), 2048 = private.
+   If any part of it can't be fetched, last week's file is kept: a missing rule must never open a way up. */
+try{
+  if(!turnsOk || !parks.length) throw new Error('turns or locked parks missing');
+  const bb = [AREA.s, AREA.w, AREA.n, AREA.e].map(v => v.toFixed(4)).join(',');
+  const green = (await ask(`[out:json][timeout:180];(nwr["leisure"~"^(park|nature_reserve|common|recreation_ground)$"](${bb});nwr["leisure"="garden"]["name"](${bb});nwr["landuse"~"^(recreation_ground|cemetery)$"](${bb});nwr["natural"="heath"](${bb}););out geom;`)).elements || [];
+  const water = (await ask(`[out:json][timeout:180];way["waterway"~"^(canal|river)$"](${bb});out geom;`)).elements || [];
+  if(green.length < 100 || !water.length) throw new Error('parks or canals missing');
+  const areas = [];
+  for(const el of green){
+    // big parks are drawn in several pieces: join them up into closed shapes
+    const open = (el.geometry ? [el.geometry] : (el.members || []).filter(m => m.role !== 'inner' && m.geometry).map(m => m.geometry)).map(g => g.map(q => [q.lon, q.lat])), same = (a, b) => a[0] === b[0] && a[1] === b[1];
+    while(open.length){ let c = open.pop(); while(!same(c[0], c[c.length-1])){ const e = c[c.length-1], i = open.findIndex(g => same(g[0], e) || same(g[g.length-1], e)); if(i < 0) break; const g = open.splice(i, 1)[0]; c = c.concat(same(g[0], e) ? g.slice(1) : g.reverse().slice(1)) }
+      if(c.length > 3) areas.push({c, x0:Math.min(...c.map(q => q[0])), x1:Math.max(...c.map(q => q[0])), y0:Math.min(...c.map(q => q[1])), y1:Math.max(...c.map(q => q[1]))}) } }
+  const inGreen = ([x, y]) => areas.some(q => { if(x < q.x0 || x > q.x1 || y < q.y0 || y > q.y1) return false; let inR = false; for(let i = 0, j = q.c.length - 1; i < q.c.length; j = i++){ const [xi, yi] = q.c[i], [xj, yj] = q.c[j]; if((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inR = !inR } return inR });
+  const segs = water.flatMap(w => (w.geometry || []).slice(1).map((b, i) => [w.geometry[i].lon, w.geometry[i].lat, b.lon, b.lat]));
+  const byWater = ([x, y]) => segs.some(s => { if(Math.min(s[1], s[3]) > y + .0003 || Math.max(s[1], s[3]) < y - .0003 || Math.min(s[0], s[2]) > x + .0004 || Math.max(s[0], s[2]) < x - .0004) return false;
+    const ax = (s[0] - x) * 69200, ay = (s[1] - y) * 111000, ex = (s[2] - s[0]) * 69200, ey = (s[3] - s[1]) * 111000, L = ex*ex + ey*ey, k = L ? Math.max(0, Math.min(1, -(ax*ex + ay*ey) / L)) : 0; return Math.hypot(ax + k*ex, ay + k*ey) < 18 });
+  const offRoad = (t, pts) => { if(/^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|road|busway)/.test(t.highway)) return false;
+    if(t.towpath === 'yes' || /towpath|canal (walk|path)/i.test(t.name || '')) return true;
+    const at = [.25, .5, .75].map(k => { const i = Math.min(pts.length - 2, Math.floor(k * (pts.length - 1))), f = k * (pts.length - 1) - i, a = pts[i], b = pts[i+1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f] });
+    return at.filter(q => inGreen(q) || (t.highway !== 'service' && byWater(q))).length >= 2 };
+  const ix = new Map(), N2 = [], W2 = [], nm2 = names.slice(), nmIx = new Map(names.map((x, i) => [x, i])), why = {}, km = {};
+  const id2 = id => { let i = ix.get(id); if(i == null){ const c = nodes.get(id); if(!c) return -1; i = N2.length / 2; ix.set(id, i); N2.push(Math.round(c[0] * 1e6), Math.round((c[1] - 51) * 1e6)) } return i };
+  for(const w of ways.values()){
+    const t = w.tags || {}; if(t.highway === 'steps' || !usable({...t, access:'', foot:''})) continue;
+    const cls = classOf(t), pts = (w.nodes || []).map(id => nodes.get(id)).filter(Boolean); if(pts.length < 2) continue;
+    const no = whyNot(t), mid = pts[Math.floor(pts.length / 2)], off = offRoad(t, pts), foot = no && (cls >= 5 || /^(no|dismount)$/.test(t.bicycle || ''));
+    const shut = cls >= 2 && !/24\/7/.test(t.opening_hours || '') && (shutAt(mid[0], mid[1]) || /\d/.test(t.opening_hours || ''));
+    const fl = (flagsOf(t, cls) & (8 | 32 | 64)) | oneWay(t) | (foot ? 16 : 0) | (cycWays.has(w.id) ? 128 : 0) | (shut ? 256 : 0) | (off ? 512 : 0) | (no ? 1024 : 0) | (no === 'private' ? 2048 : 0);
+    const len = pts.slice(1).reduce((s, q, i) => s + Math.hypot((q[0] - pts[i][0]) * 69200, (q[1] - pts[i][1]) * 111000), 0), k = t.highway + (no ? ': ' + no : off ? ': ok, daylight only' : ': ok'); why[k] = (why[k] || 0) + 1; km[k] = (km[k] || 0) + len / 1000;
+    const s = t.name || t.ref || ''; let n = -1; if(s){ n = nmIx.get(s) ?? -1; if(n < 0){ n = nm2.length; nm2.push(s); nmIx.set(s, n) } }
+    let run = []; const flush = () => { if(run.length > 1) W2.push([cls, fl, n, ...run]); run = [] };
+    for(const i of (w.nodes || []).map(id2)){ if(i < 0) flush(); else run.push(i) } flush();
+  }
+  const has = i => i != null, blk2 = [...barriers].filter(([, t]) => barrierShut(t)).map(([id]) => ix.get(id)).filter(has);
+  const bar2 = [...barriers].filter(([, t]) => t.barrier === 'swing_gate' && !BIKE.test(t.bicycle || '') && !barrierShut(t)).map(([id]) => ix.get(id)).filter(has), res2 = [];
+  for(const [k, f, v, o] of bans2){ const fw = ways.get(f)?.nodes, tw = ways.get(o)?.nodes, V = ix.get(v); if(!fw || !tw || V == null) continue;
+    const adj = ns => ns.flatMap((id, i) => id === v ? [ns[i-1], ns[i+1]] : []).filter(has).map(id => ix.get(id)).filter(has);
+    for(const a of adj(fw)) for(const b of adj(tw)) if(a !== b || /u_turn/.test(k)) res2.push([/^only/.test(k) ? 1 : 0, a, V, b]) }
+  writeFileSync('pack/graph-next.json', JSON.stringify({v:2, built:out.built, area:AREA, scale:1e6, lat0:51, nodes:N2, ways:W2, names:nm2, sig:[...signals].map(id => ix.get(id)).filter(has), bar:bar2, blk:blk2, res:res2}));
+  console.log(`\ntest app: ${W2.length} ways, ${N2.length / 2} nodes, ${blk2.length} barriers shut to bikes, ${res2.length} banned turns, ${areas.length} parks, ${water.length} canal pieces`);
+  for(const k of Object.keys(why).sort()) console.log(`  ${k}: ${why[k]} (${km[k].toFixed(1)} km)`);
+  const bc = {}; for(const [, t] of barriers){ const k = t.barrier + (barrierShut(t) ? ' shut' : ' open'); bc[k] = (bc[k] || 0) + 1 } console.log('  barriers', JSON.stringify(bc));
+}catch(e){ console.log('test app: ' + e.message + ', keeping last week\'s graph-next.json') }
