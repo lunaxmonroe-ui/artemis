@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
     const t1 = performance.now(), num = (v: unknown) => v == null || v === "" ? null : Number(String(v).replace(",", ".")), lat = num(b.lat), lon = num(b.lon);
     const ask = (go: boolean) => B.answer(lib, { text, me: lat && lon ? { lat, lon } : null, doors, jobs, waits: me.waits, ms: me.speed_ms, rules: me.rules, now: new Date(), ready: go });
     let a: any; try { if (ready && areas.has(out0)) B.setArea(lib, out0, areas.get(out0)); a = ask(ready) } catch (e) { console.error("answer", (e as Error).message); a = ask(false) }
-    const t2 = performance.now(), word = a.ok ? "go" : a.ok === false ? "skip" : "check", line = [a.per_hour ? "£" + a.per_hour.toFixed(2) + "/hour" : "", a.min ? Math.round(a.min) + " min" : "", a.ok ? "" : a.why].filter(Boolean).join(" · ");
+    const t2 = performance.now(), word = a.ok ? "go" : a.ok === false ? "skip" : "check", line = [a.pay ? "£" + a.pay.toFixed(2) : "", a.min ? Math.round(a.min) + " min" : "", a.mi ? a.mi + " mi" : "", a.per_hour ? "£" + a.per_hour.toFixed(2) + "/hour" : "", a.ok ? "" : a.why].filter(Boolean).join(" · ");
     const save = db("offers", { method: "POST", body: JSON.stringify({ user_id: me.user_id, ok: a.ok, answer: a, card: text.slice(0, 1000), took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("offers?created_at=lt." + new Date(Date.now() - 864e5).toISOString() + "&" + who, { method: "DELETE" })).catch(() => {});
     (globalThis as any).EdgeRuntime?.waitUntil ? (globalThis as any).EdgeRuntime.waitUntil(save) : await save;
     return reply(word, line, a.say, { ms: { cold, ready, load: Math.round(t1 - t0), think: Math.round(t2 - t1) } });

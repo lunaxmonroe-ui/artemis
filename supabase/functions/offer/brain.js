@@ -34,7 +34,7 @@ B.pickups = ({N}, name, me, doors, jobs) => { const ways = B.nameWays(name), key
 /* usual wait in seconds. waits: {pkKey: seconds} from her phone's timer; jobs: the drop log */
 B.wait = (name, waits, jobs) => { const keys = B.nameWays(name).map(pkKey), J = jobs.filter(j => j.wait_min > 0 && j.wait_min < 180).map(j => ({k:pkKey(j.restaurant), s:j.wait_min * 60}));
   for(const k of keys) if(waits && waits[k] > 0) return +waits[k]; const own = J.filter(j => keys.includes(j.k)).map(j => j.s); if(own.length) return med(own);
-  const all = [...Object.values(waits || {}).map(Number).filter(v => v > 0), ...J.map(j => j.s)]; return all.length >= 3 ? med(all) : WAIT };
+  const all = [...Object.values(waits || {}).map(Number).filter(v => v > 0), ...J.map(j => j.s)]; return all.length >= 20 ? med(all) : WAIT };
 
 /* same routing choices as the app on a job */
 B.opts = (R, now, ms) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London', hour:'2-digit', minute:'2-digit', month:'numeric', hourCycle:'h23'}).formatToParts(now).map(x => [x.type, +x.value])), h = p.hour + p.minute / 60, up = t => { const s = R.sun(new Date(t)); return t > s.rise && t < s.set }, t = +now;
@@ -55,8 +55,8 @@ B.answer = (lib, x) => { const {R, A, D, O} = lib, card = O.read(x.text), me = o
           if(mark){ r.side = r.side || R.arriveSide(r, mark); if(r.side === 'right'){ const L = D.leftOnes([...b.L.map(v => { v.side = v.side || R.arriveSide(v, mark); return v }), ...(R.routes(pick, {...to, side:{lat:mark.lat, lon:mark.lon, sec:D.LOOP_S}}, o) || [])], r); if(L.length) r = R.pick(L, o) } side = r.side || '' }
           ride2 = r.duration; climb = O.climb(r.geometry.coordinates, R.heightAt) } }
       if(pick && me){ if(M(me, pick) < 60) ride1 = 0; else { const b = one(me, pick); if(b) ride1 = b.r.duration } } } }
-  const t = O.minutes({ride1, wait, ride2, uber:card.min, orders:card.orders}), v = O.decide({pay:card.pay, min:t.min, zone, climb, side}, rules);
-  return {ok:v.ok, code:v.code, say:v.say, why:v.why, pay:card.pay, min:t.min == null ? null : Math.round(t.min * 10) / 10, per_hour:v.perHour == null ? null : Math.round(v.perHour * 100) / 100, timed_by:t.from, uber_min:card.min, orders:card.orders, zone, climb:climb == null ? null : Math.round(climb), side,
+  const t = O.minutes({ride1, wait, ride2, uber:card.min, orders:card.orders}), v = O.decide({pay:card.pay, min:t.min, mi:card.mi, zone, climb, side}, rules);
+  return {ok:v.ok, code:v.code, say:v.say, why:v.why, pay:card.pay, min:t.min == null ? null : Math.round(t.min * 10) / 10, per_hour:v.perHour == null ? null : Math.round(v.perHour * 100) / 100, timed_by:t.from, uber_min:card.min, mi:card.mi || null, orders:card.orders, zone, climb:climb == null ? null : Math.round(climb), side,
     pickup:card.pickups[0] ? {name:card.pickups[0], ...(pick ? {lat:pick.lat, lon:pick.lon} : {}), wait:wait && Math.round(wait), all:card.pickups} : null, drop:card.drop ? {text:card.drop, hidden:card.hidden, ...(drop ? {lat:drop.lat, lon:drop.lon} : {})} : null} };
 if(typeof module !== 'undefined' && module.exports) module.exports = B; else root.ArtemisBrain = B;
 })(typeof window !== 'undefined' ? window : globalThis);
