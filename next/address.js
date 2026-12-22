@@ -187,7 +187,7 @@ A.locate = function(a, here){
       const q = rows.filter(r => A.covers(r.num, a.num)); if(q.length > 1 && q.some(r => M(r, q[0]) > 1500)) return {ambiguous:true}; if(q.length) rows = rows.filter(r => M(r, q[0]) < 1500); else return {ambiguous:true} }
     const rank = (x, y) => (y.pc === a.pc) - (x.pc === a.pc) || x.d - y.d, n = bare(a.num);
     const ex = rows.filter(r => r.num.toLowerCase() === a.num.toLowerCase()).sort(rank)[0]; if(ex) return {lat:ex.lat, lon:ex.lon, how:'exact', off:ex.mine ? 12 : 6, mine:!!ex.mine, pc:a.pc || ex.pc};
-    const same = rows.filter(r => single(r.num) && bare(r.num) === n).sort(rank)[0]; if(same) return {lat:same.lat, lon:same.lon, how:'exact', off:same.mine ? 12 : 8, mine:!!same.mine, pc:a.pc || same.pc};
+    const same = rows.filter(r => single(r.num) && bare(r.num) === n).sort(rank)[0]; if(same) return {lat:same.lat, lon:same.lon, how:'building', off:15, like:same.num.toUpperCase(), pc:a.pc || same.pc}; // 31 or 31A for 31C: close, but not the same door, and it says so
     const between = () => { // neighbours either side, on the same side of the street
       const side = rows.filter(r => single(r.num) && bare(r.num) % 2 === n % 2).map(r => ({...r, h:bare(r.num)})).sort((x, y) => x.h - y.h); let best = null;
       for(const lo of side) if(lo.h < n) for(const hi of side) if(hi.h > n && hi.h - lo.h <= 24 && M(lo, hi) < 40 + (hi.h - lo.h) * 9 && (!best || hi.h - lo.h < best.w)) best = {lo, hi, w:hi.h - lo.h};

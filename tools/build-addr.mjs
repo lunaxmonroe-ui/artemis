@@ -76,7 +76,7 @@ try{
   for(const f of readdirSync('/tmp/cpo/Data/CSV')) if(/^(n|e|nw|ec|wc|w|en)\.csv$/i.test(f)) for(const line of readFileSync('/tmp/cpo/Data/CSV/' + f, 'utf8').split(/\r?\n/)){
     const c = line.replace(/"/g, '').split(','); if(c.length < 4 || !+c[2]) continue; const [la, lo] = toLatLon(+c[2], +c[3]);
     if(lo < AREA.w - 0.02 || lo > AREA.e + 0.02 || la < AREA.s - 0.015 || la > AREA.n + 0.02) continue;
-    const q = c[0].replace(/\s/g, ''); pcc[q.slice(0, -3) + ' ' + q.slice(-3)] = [Math.round(la * 1e5) / 1e5, Math.round(lo * 1e5) / 1e5] }
+    const q = c[0].replace(/\s/g, ''); pcc[q.slice(0, -3) + ' ' + q.slice(-3)] = [r6(la), r6(lo)] }
   console.log(`${Object.keys(pcc).length} postcodes, e.g. N7 9LY`, pcc['N7 9LY']);
 }catch(e){ console.log('postcodes: failed', e.message); try{ Object.assign(pcc, JSON.parse(readFileSync('pack/addr.json')).pcc || {}) }catch(x){} }
 let old = 0; try{ old = Object.values(JSON.parse(readFileSync('pack/addr.json')).streets).reduce((a, s) => a + s.length, 0) }catch(e){}
