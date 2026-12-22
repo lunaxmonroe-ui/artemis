@@ -453,18 +453,18 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612222300"></script>
-<script src="coord.js?v=202612222300"></script>
-<script src="address.js?v=202612222300"></script>
-<script src="names.js?v=202612222300"></script>
-<script src="doors.js?v=202612222300"></script>
-<script src="aim.js?v=202612222300"></script>
-<script src="shift.js?v=202612222300"></script>
-<script src="photo.js?v=202612222300"></script>
+<script src="router.js?v=202612222330"></script>
+<script src="coord.js?v=202612222330"></script>
+<script src="address.js?v=202612222330"></script>
+<script src="names.js?v=202612222330"></script>
+<script src="doors.js?v=202612222330"></script>
+<script src="aim.js?v=202612222330"></script>
+<script src="shift.js?v=202612222330"></script>
+<script src="photo.js?v=202612222330"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612222300';
+const VERSION = '202612222330';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -502,16 +502,22 @@ let ovpGood = 0;
 const ovpRest = {}; // server -> time it can be asked again (a busy server is left alone for a bit instead of being asked again straight away)
 /* answers from the map-detail servers are kept on the phone for 10 days, so an area loads once */
 const OVC = {db:null, open(){ if(this.db) return this.db; this.db = new Promise((ok, no) => { try{ const r = indexedDB.open('artemis-ovp', 1); r.onupgradeneeded = () => r.result.createObjectStore('q'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) }catch(e){ no(e) } }).catch(() => null); return this.db },
-  async get(k){ const db = await this.open(); if(!db) return null; return new Promise(ok => { try{ const r = db.transaction('q').objectStore('q').get(k); r.onsuccess = () => { const v = r.result; ok(v && Date.now() - v.t < 864e6 ? v.d : null) }; r.onerror = () => ok(null) }catch(e){ ok(null) } }) },
-  async put(k, d){ const db = await this.open(); if(!db) return; try{ db.transaction('q', 'readwrite').objectStore('q').put({t:Date.now(), d}, k) }catch(e){} }};
-async function overpass(q, waitMs = 25000, why = ''){
-  const hit = await OVC.get(q).catch(() => null); if(hit) return hit;
-  const d = await overpassNet(q, waitMs, why); if(d && Array.isArray(d.elements) && !d.remark) OVC.put(q, d); return d;
+  async get(k, any){ const db = await this.open(); if(!db) return null; return new Promise(ok => { try{ const r = db.transaction('q').objectStore('q').get(k); r.onsuccess = () => { const v = r.result; ok(v && (any || Date.now() - v.t < 864e6) ? v.d : null) }; r.onerror = () => ok(null) }catch(e){ ok(null) } }) },
+  async put(k, d){ const db = await this.open(); if(!db) return; return new Promise(ok => { try{ const t = db.transaction('q', 'readwrite'); t.oncomplete = t.onerror = t.onabort = () => ok(); t.objectStore('q').put({t:Date.now(), d}, k) }catch(e){ ok() } }) }};
+/* the weekly lists (addresses, places). A new week's list is fetched, and until it's here the last one is used: no signal never means no addresses */
+async function packKeep(name, k, url, prev){
+  const last = S.get('packLast', {})[name] || prev, d = await OVC.get(k).catch(() => null), mark = () => { const m = S.get('packLast', {}); if(m[name] !== k){ m[name] = k; S.set('packLast', m) } }; if(d){ mark(); return d }
+  const net = (async () => { const r = await fetch(url); if(!r.ok) throw new Error(name + ' ' + r.status); const j = await r.json(); await OVC.put(k, j); if(await OVC.get(k).catch(() => null)) mark(); return j })();
+  const old = last ? await OVC.get(last, true).catch(() => null) : null; if(old){ net.catch(() => {}); return old } return net;
 }
-async function overpassNet(q, waitMs, why = ''){
+async function overpass(q, waitMs = 25000, why = '', most = 9){
+  const hit = await OVC.get(q).catch(() => null); if(hit) return hit;
+  const d = await overpassNet(q, waitMs, why, most); if(d && Array.isArray(d.elements) && !d.remark) OVC.put(q, d); return d;
+}
+async function overpassNet(q, waitMs, why = '', most = 9){
   let lastErr; const now = Date.now();
   const order = OVERPASS.map((_, n) => (ovpGood + n) % OVERPASS.length), awake = order.filter(i => !(ovpRest[i] > now));
-  for(const i of (awake.length ? awake : order.slice(0, 1))){
+  for(const i of (awake.length ? awake : order.slice(0, 1)).slice(0, most)){
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), waitMs);
     try{
       const r = await fetch(OVERPASS[i], {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
@@ -940,11 +946,17 @@ function photonLabel(p){
   const extra = [p.name && p.housenumber && p.name !== p.street ? p.name : '', p.street && !p.housenumber && p.name ? p.street : '', p.district || p.locality || '', p.postcode || ''].filter(Boolean);
   return {title: line1, sub: extra.join(', ')};
 }
-async function photon(q){
+let nmRest = 0, phRest = 0; // it didn't answer: leave it alone for 2 minutes instead of trying on every letter
+async function photon(q, typing){
+  const k = 'ph:' + q.trim().toLowerCase(), hit = await OVC.get(k).catch(() => null); if(hit) return hit;
+  const L = await photonNet(q, typing); if(L.length) OVC.put(k, L); return L;
+}
+async function photonNet(q, typing){
   const u = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=${HUB.lat}&lon=${HUB.lon}&bbox=${LONDON.minLon},${LONDON.minLat},${LONDON.maxLon},${LONDON.maxLat}`;
-  try{ const d = await getJSON(u); return d.features || [] }
-  catch(e){ // Photon unreachable (37 times on 13 Dec): ask OpenStreetMap's own search instead, one request
-    const n = await getJSON(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&addressdetails=1&limit=6&countrycodes=gb&viewbox=${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon},${LONDON.minLat}&bounded=1`);
+  try{ if(phRest > Date.now()) throw 0; const d = await getJSON(u); return d.features || [] }
+  catch(e){ if(e !== 0) phRest = Date.now() + 120000; if(typing) return []; // their search isn't for half-typed words
+    // Photon unreachable (37 times on 13 Dec): ask OpenStreetMap's own search instead, one request
+    if(nmRest > Date.now()) throw e; const n = await getJSON(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&addressdetails=1&limit=6&countrycodes=gb&viewbox=${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon},${LONDON.minLat}&bounded=1`).catch(x => { nmRest = Date.now() + 60000; throw x });
     return (n || []).map(r => { const a = r.address || {};
       return {geometry:{type:'Point', coordinates:[+r.lon, +r.lat]}, properties:{name:r.name || a.road || '', housenumber:a.house_number || '', street:a.road || '', postcode:a.postcode || '', city:a.city || a.town || 'London', district:a.suburb || a.neighbourhood || '', osm_key:r.category, osm_value:r.type, type:r.addresstype === 'road' ? 'street' : (a.house_number ? 'house' : r.addresstype)}} });
   }
@@ -989,11 +1001,11 @@ async function suggest(v){
     const A = await within(addrPack(), 6000); if(seq !== sugSeq) return;
     if(A && !PC_ONLY.test(v)){ learnDoors(); op = A.options(v, me || HUB).map(optPlace); if(op.length) render() }
     const isAddr = !!op.length || addrLike(v);
-    if(!PC_ONLY.test(v) && nameKey(v).length >= 3 && (!isAddr || namedFirst(v))){ const r = await within(nameSearch(v, isAddr), 7000); nm = r && r.length ? r : dlLearnedPickups(v); render() }
+    if(!PC_ONLY.test(v) && nameKey(v).length >= 3 && (!isAddr || namedFirst(v))){ const r = await within(nameSearch(v, true), 7000); nm = r && r.length ? r : dlLearnedPickups(v); render() }
     if(op.length || nm.length || seq !== sugSeq) return;
-    await Promise.all([flatMatch(v).then(r => { if(r){ fx = r; render() } }).catch(() => {}), mapbox(v).then(r => { if(r && r.length){ mb = r; render() } }).catch(() => {})]);
+    await Promise.all([live(), flatMatch(v, true).then(r => { if(r){ fx = r; render() } }).catch(() => {}), mapbox(v).then(r => { if(r && r.length){ mb = r; render() } }).catch(() => {})]);
   })().catch(e => console.warn('suggest', e)));
-  jobs.push(photon(v).then(fs => { ph = fs.map(f => { const L = photonLabel(f.properties); return {...L, ico:photonIco(f.properties), lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }).filter(x => !PC_ONLY.test(x.title)); render() }).catch(() => {}));
+  const live = () => photon(v, true).then(fs => { ph = fs.map(f => { const L = photonLabel(f.properties); return {...L, ico:photonIco(f.properties), lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode||'', num:f.properties.housenumber||'', street:f.properties.street||''} }).filter(x => !PC_ONLY.test(x.title)); render() }).catch(() => {});
   if(mine.length || fx) render();
   else { const box = $('sug'); box.innerHTML = '<div class="sugMsg">Searching…</div>'; box.classList.remove('hide') }
   await Promise.all(jobs);
@@ -1082,20 +1094,22 @@ async function interpAddr(num, street, near){
   const ref = lo || hi;
   return {lat:at.lat, lon:at.lon, street:ref.street, pc:(lo && hi && lo.pc && lo.pc === hi.pc) ? lo.pc : '', est:how};
 }
-async function flatMatch(v){
+/* our own list already holds every number the open map has inside its area: the public servers are only worth asking outside it */
+const offList = (at, street) => !AD || !AD.ready() || (at ? !AD.inBox(at) : !AD.has(street));
+async function flatMatch(v, typing){
   const m = String(v).trim().match(/^(?:flat\s*)?(\d+)\s*([a-z])?\b\s*,?\s+(.{3,})$/i); if(!m) return null;
   const [, num, letterRaw, rest] = m, letter = letterRaw || '', streetQ = rest.replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i, '').replace(/,?\s*london\b/i, '').trim().toLowerCase();
-  const fs = await photon(`${num} ${rest}`);
+  const fs = await photon(`${num} ${rest}`, typing);
   const onStreet = f => (f.properties.street || f.properties.name || '').toLowerCase().includes(streetQ.split(',')[0].trim());
   const hit = fs.find(f => baseNum(f.properties.housenumber) === num && onStreet(f));
   const full = num + letter.toUpperCase(), flatTxt = letter ? `, flat ${letter.toUpperCase()}` : '';
   if(hit && !letter) return null; // the normal results already show it
   if(hit){ const p = hit.properties;
     return {title:`${full} ${p.street || rest}`, sub:`No. ${num}, flat ${letter.toUpperCase()}${p.postcode ? ' · ' + p.postcode : ''}`, lat:hit.geometry.coordinates[1], lon:hit.geometry.coordinates[0], pc:p.postcode || '', num:full, street:p.street || ''} }
-  try{ const o = await osmAddr(num, streetQ.split(',')[0].trim());
+  const st = fs.find(f => onStreet(f) && !f.properties.housenumber), out = !typing && !!st && offList({lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0]});
+  if(out) try{ const o = await osmAddr(num, streetQ.split(',')[0].trim());
     if(o) return {title:`${full} ${o.street}`, sub:`No. ${o.hn}${flatTxt}${o.pc ? ' · ' + o.pc : ''}`, lat:o.lat, lon:o.lon, pc:o.pc, num:full, street:o.street} }catch(e){}
-  const st = fs.find(f => onStreet(f) && !f.properties.housenumber);
-  try{ const e = await within(interpAddr(num, st ? (st.properties.name || st.properties.street) : streetQ.split(',')[0].trim(), st ? {lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0]} : null), 9000);
+  if(out) try{ const e = await within(interpAddr(num, st ? (st.properties.name || st.properties.street) : streetQ.split(',')[0].trim(), st ? {lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0]} : null), 9000);
     if(e) return {title:`${full} ${e.street}`, sub:`Estimated: ${e.est}${flatTxt}${e.pc ? ' · ' + e.pc : ''}`, lat:e.lat, lon:e.lon, pc:e.pc, num:full, street:e.street, est:e.est} }catch(e){}
   if(st){ const p = st.properties;
     return {title:`${full} ${p.name || p.street || rest}`, sub:`Number ${num} isn't mapped yet, showing the street${p.postcode ? ' · ' + p.postcode : ''}`, lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0], pc:p.postcode || '', num:full, street:p.name || p.street || '', rough:true} } // somewhere along the street isn't a door: the card asks for it
@@ -1123,8 +1137,7 @@ const AD = window.ArtemisAddress || null; let addrP = null;
 function addrPack(){
   if(!AD) return Promise.reject(new Error('address.js missing')); if(AD.ready()) return Promise.resolve(AD); if(addrP) return addrP;
   addrP = (async () => {
-    const wk = Math.floor(Date.now() / 6048e5), k = 'pack:addr4:' + wk; let d = await OVC.get(k).catch(() => null);
-    if(!d){ const r = await fetch('../pack/addr.json?w=4.' + wk); if(!r.ok) throw new Error('addr ' + r.status); d = await r.json(); OVC.put(k, d) }
+    const wk = Math.floor(Date.now() / 6048e5), k = 'pack:addr4:' + wk; const d = await packKeep('addr', k, '../pack/addr.json?w=4.' + wk, 'pack:addr4:' + (wk - 1));
     await loadGraph(); const has = AR && AR.ready(); AD.load(d, has ? AR.names() : [], has ? AR.lines : null);
     Promise.resolve(packNameList()).then(() => { const had = new Set(NAMES_L.map(n => n.k + n.x[2].toFixed(3) + n.x[3].toFixed(3))); for(const [name, lat, lon, num, street, pc, kind] of d.places || []) if(!had.has(nameKey(name) + lat.toFixed(3) + lon.toFixed(3))) NAMES_L.push({x:[name, '', lat, lon, num, street, pc, kind, ''], k:nameKey(name), kb:''}) }).catch(() => {}); return AD;
   })();
@@ -1153,11 +1166,12 @@ function osSetup(){
 /* online check for a house the pack doesn't have: only an exact number on the right street, in the right postcode, counts */
 async function onlineExact(a){
   const c = a.pc ? AD.centre(a.pc) : null, want = {num:a.num, street:a.street, pc:a.pc}, here = me || HUB;
-  const good = L => { const q = L.filter(x => String(x.num || '').toLowerCase() === a.num.toLowerCase() && streetOk(x.street, a.street) && addrOk(x, want, c)); if(!a.pc && q.some(x => dist(x, q[0]) > 1500)) return null; return q.sort((x, y) => dist(x, c || here) - dist(y, c || here))[0] };
-  const jobs = [photon(`${a.num} ${a.street} ${a.pc}`).then(fs => good(fs.map(f => { const p = f.properties; return {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:p.postcode || '', num:p.housenumber || '', street:p.street || ''} }))).then(x => { if(x) geoPut(a, 'online', x); return x })];
+  const good = L => { const q = L.filter(x => String(x.num || '').toLowerCase() === a.num.toLowerCase() && streetOk(x.street, a.street) && addrOk(x, want, c) && (!a.area || AD.inArea(x, a.area))); if(!a.pc && q.some(x => dist(x, q[0]) > 1500)) return null; return q.sort((x, y) => dist(x, c || here) - dist(y, c || here))[0] };
+  const nk = CO.key(a), no = S.get('geoNo', {}), jobs = nk && CO.noLive(no[nk], Date.now()) ? [] : [photon(`${a.num} ${a.street} ${a.pc || a.area || ''}`.trim()).then(fs => good(fs.map(f => { const p = f.properties; return {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:p.postcode || '', num:p.housenumber || '', street:p.street || ''} }))).then(x => { if(x) geoPut(a, 'online', x); else if(nk) geoMiss(nk); return x })];
   if(mbxKey()) jobs.unshift(mapbox(`${a.num} ${a.street} ${a.pc}`, 5).then(good));
-  const out = await Promise.all(jobs.map(j => within(j, 3500))); return out.find(Boolean) || null;
+  const out = await Promise.all(jobs.map(j => within(j, 2500))); return out.find(Boolean) || null;
 }
+function geoMiss(k){ const now = Date.now(), m = S.get('geoNo', {}); m[k] = now; S.set('geoNo', Object.fromEntries(Object.entries(m).filter(([, t]) => CO.noLive(t, now)).sort((x, y) => y[1] - x[1]).slice(0, 500))) }
 /* one address -> one place to ride to, and how sure we are of it */
 /* houses nobody has mapped: the doors you've really delivered to teach the address book where they are */
 let learnt = '';
@@ -1245,7 +1259,7 @@ async function smartSearch(raw, given, at){
   toast('Finding address…', 1500);
   const last = () => { const d = !given && doorTyped(text, true); if(d){ showPlace(d, true); return true } return oldSearch(raw) };
   const A = await within(addrPack(), 9000); if(!A) return last();
-  const a = given || A.parse(raw);
+  const a = given || A.parse(raw); if(!given && a && !a.pc) a.area = A.area(text);
   if(!given && a && a.pc && !a.num && !a.block && !a.flat && !PC_ONLY.test(text)){ const s = await shopAt(text, a); if(s){ showPlace(s, true); return true } } // "Zambrero, N7 6AG": the shop, not a question about house numbers
   if(!a || !(a.num || a.block || a.pc || (a.name && a.flat))){ if(!given && A.options(text, me || HUB).length){ toast('Pick the right one', 3000); $('q').value = text; suggest(text); return false } return last() }
   const p = await resolvePlace(a, at); if(!p) return last(); if(p.rough && a.num){ const d = !given && doorTyped(text, true); if(d){ showPlace(d, true); return true } }
@@ -1308,11 +1322,12 @@ async function oldSearch(raw){
     }catch(e){}
   }
   if(ambiguous){ toast(`There's more than one ${streetM ? streetM[2].trim() : 'match'} in London. Pick the right one, or add the postcode`, 5000); $('q').value = text; suggest(text); return false }
-  if(streetM && num){
+  const far = streetM && num && offList(await centreP, streetM[2].trim());
+  if(far){
     try{ const [o, centre] = await Promise.all([osmAddr(baseNum(num), streetM[2].trim()), centreP]);
       if(o && addrOk({lat:o.lat, lon:o.lon, pc:o.pc, num:o.hn, street:o.street}, want, centre)){ showPlace({title:`${num.toUpperCase()} ${o.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], o.pc || pc].filter(Boolean).join(' · '), lat:o.lat, lon:o.lon, pc:o.pc || pc, num, street:o.street}, true); return true } }catch(e){}
   }
-  if(streetM && num){
+  if(far){
     try{ const centre = await centreP, e = await within(interpAddr(num, streetM[2].trim(), centre), 9000);
       if(e && addrOk({lat:e.lat, lon:e.lon, pc:e.pc, num, street:e.street}, want, centre)){
         showPlace({title:`${num.toUpperCase()} ${e.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], `Estimated ${e.est}`, pc].filter(Boolean).join(' · '), lat:e.lat, lon:e.lon, pc: pc || e.pc, num, street:e.street, est:e.est}, true);
@@ -2060,8 +2075,8 @@ function doorTick(toDest){
   nav.pre = true; if(live) nav.preSide = live; const sd = nav.preSide || (nav.near ? nav.side : '') || sureSide(), n = findNote(dest), tip = dest.door?.tip || (m && m.tip) || '';
   const say = sd === 'left' ? '◀ ON YOUR LEFT' : sd === 'right' ? 'ON YOUR RIGHT ▶' : sd === 'ahead' ? '▲ DOOR AHEAD' : 'SIDE NOT KNOWN', info = [nav.arrived ? '' : fmtDist(toDest), m && m.gate, tip, n && n.text !== tip ? n.text : ''].filter(Boolean).join(' · ');
   el.className = sd === 'left' ? 'l' : sd === 'right' ? 'r' : ''; const [b, i] = el.children; if(b.textContent !== say) b.textContent = say; if(i.textContent !== info) i.textContent = info;
-  if(!nav.doorSay && !nav.arrived && toDest <= 50){ const line = DR.say({side:sd, what:onward ? 'Stop' : dest.pickup || dest.food || flow.stage === 'pickup' ? 'Pickup' : 'Drop-off', lock:m && m.lock, gate:m && m.gate, tip, note:n && n.text}); // once, at 50 m, after whatever is being said
-    if(line){ const said = nav.doorSay = {done:false, cut:false}, u = speak(line, true); if(u) u.onend = () => { if(!said.cut) said.done = true } } }
+  if(!nav.doorSay && !nav.arrived && toDest <= 70 && (toDest <= 50 || nav.i >= nav.steps.length - 1 || nav.spoke[nav.i + 'n'])){ const line = DR.say({side:sd, what:onward ? 'Stop' : dest.pickup || dest.food || flow.stage === 'pickup' ? 'Pickup' : 'Drop-off', lock:m && m.lock, gate:m && m.gate, tip, note:n && n.text}); // once, at 70 m, after whatever is being said. A last turn still to be called goes first, so it can't cut this off
+    if(line){ const said = nav.doorSay = {done:false, cut:false}, u = speak(line, 'door'); if(u) u.onend = () => { if(!said.cut) said.done = true } } }
   const t = $('navTop'), last = nav.arrived || nav.i >= nav.steps.length - 1; document.body.classList.toggle('doorlast', last); // no turns left: the badge takes the top banner's place
   el.style.top = t.offsetTop + (last ? 0 : t.offsetHeight + 8) + 'px'; document.body.style.setProperty('--dn', el.offsetTop + el.offsetHeight + 14 + 'px');
   if(!was && follow) recenter();
@@ -2100,10 +2115,13 @@ $('compBtn').onclick = async () => {
 let voiceOn = S.get('voice', true), voice = null;
 function pickVoice(){ const v = speechSynthesis.getVoices(); voice = v.find(x => x.lang === 'en-GB' && /Daniel|Serena|Kate|Arthur|Martha/.test(x.name)) || v.find(x => x.lang === 'en-GB') || null }
 if('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice }
+/* an iPhone's voice falls asleep between announcements and then takes 2 or 3 seconds to start: a silent word a few seconds before one is due wakes it */
+let voiceAt = 0, warming = false;
+function warmVoice(){ if(!nav || !voiceOn || !('speechSynthesis' in window) || Date.now() - voiceAt < 10000) return; try{ if(speechSynthesis.speaking || speechSynthesis.pending) return; voiceAt = Date.now(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; warming = true; u.onend = u.onerror = () => { warming = false }; setTimeout(() => { warming = false }, 3000); speechSynthesis.speak(u) }catch(e){ warming = false } }
 function speak(t, after){ // after = say it once the current sentence is finished, instead of cutting it off
-  if(!voiceOn || !('speechSynthesis' in window)) return; if(!after){ if(nav && nav.doorSay && !nav.doorSay.done) nav.doorSay.cut = true; speechSynthesis.cancel() } try{ speechSynthesis.resume() }catch(e){} // iPhones leave the voice paused after a call or a locked screen
+  if(!voiceOn || !('speechSynthesis' in window)) return; const busy = speechSynthesis.speaking || speechSynthesis.pending, quiet = !busy || warming; if(t) voiceAt = Date.now(); if(!after){ if(nav && nav.doorSay && !nav.doorSay.done) nav.doorSay.cut = true; if(!quiet) speechSynthesis.cancel() } // stopping a voice that isn't talking makes an iPhone start slower try{ speechSynthesis.resume() }catch(e){} // iPhones leave the voice paused after a call or a locked screen
   const u = new SpeechSynthesisUtterance(t), t0 = Date.now(); u.lang = 'en-GB'; if(voice) u.voice = voice; u.rate = 1.05;
-  if(t && !after) u.onstart = () => { const s = (Date.now() - t0) / 1000; if(s > 1.5) try{ rlog('error', 'voice started ' + s.toFixed(1) + ' s late') }catch(e){} };
+  if(t && (!after || quiet)) u.onstart = () => { const s = (Date.now() - t0) / 1000; if(s > 1.5) try{ rlog('error', (after === 'door' ? 'door voice started ' : 'voice started ') + s.toFixed(1) + ' s late') }catch(e){} };
   speechSynthesis.speak(u); return u }
 /* an iPhone stays silent until the voice has been used during a tap: do that on the very first tap, and again after coming back from another app */
 let voicePrimed = false;
@@ -2758,6 +2776,7 @@ async function navTick(){
     if(!doorNow()) recenter(17.8); // zoom in so the door path is in view
     speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : '') + (dest.door?.gate ? `. There's a ${dest.door.gate.t.toLowerCase()} close by, the way in may be through it` : ''));
   }
+  for(const m of [110, 70]) if(!nav.spoke['wd' + m] && toDest > m && toDest <= m + Math.max(4, me.speed || 0) * 5){ nav.spoke['wd' + m] = 1; warmVoice() }
   try{ doorTick(toDest) }catch(e){ console.warn('door', e) }
   try{ if(!nav.arrived) parkTick(toDest) }catch(e){ console.warn('park', e) }
   // "arrived" means at the door: within 12 m, or stopped close by, or starting to ride past it. It used to be said 22 m short every time
@@ -2777,7 +2796,7 @@ async function navTick(){
     const extra = trip.active ? tripArrived() : '';
     const walk = nav.mode === 'bike' && dest.door && dist(me, dest.door) > 10 ? `. Follow the dotted line, about ${fmtDist(dist(me, dest.door)).replace(' m', ' metres')} to the door` : '';
     const sd = nav.side || sureSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
-    const sv = findDoorMark(dest), ds = nav.doorSay, heard = !!ds && !ds.cut, more = heard ? '' : sv ? DR.say({lock:sv.lock, gate:sv.gate, tip:dest.door?.tip || sv.tip, note:n && n.text}) : n ? 'Note: ' + n.text : ''; // the details were said at 50 m: only again if a turn cut them off, or there was no chance
+    const sv = findDoorMark(dest), ds = nav.doorSay, heard = !!ds && !ds.cut, more = heard ? '' : sv ? DR.say({lock:sv.lock, gate:sv.gate, tip:dest.door?.tip || sv.tip, note:n && n.text}) : n ? 'Note: ' + n.text : ''; // the details were said at 70 m: only again if a turn cut them off, or there was no chance
     const wait = heard && !ds.done; // still being read out: arrive after it, not over it
     if(onward){ speak('You’re at your stop' + sideTxt + (sv && more ? '. ' + more : '') + '. Ride off when you’re ready', wait); popWay() } else speak('You have arrived' + sideTxt + walk + (dest.food ? '. Pickup at ' + dest.title : '') + (more ? '. ' + more : '') + extra, wait);
     $('navDist').textContent = sd === 'left' ? 'Arrived · ◀ left' : sd === 'right' ? 'Arrived · right ▶' : 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
@@ -2797,6 +2816,7 @@ async function navTick(){
   $('navDist').textContent = fmtDist(d); $('navText').textContent = txt;
   $('navArrow').innerHTML = `<path d="${arrowFor(s)}"/>`;
   const say = sayDist(), ds = Math.max(0, d - say.lag);
+  { const v = Math.max(4, me.speed || 0) * 5, k = nav.i + (ds > say.far ? 'wf' : 'wn'), to = ds > say.far ? say.far : say.now; if(s.maneuver.type !== 'arrive' && ds > to && ds <= to + v && !nav.spoke[k]){ nav.spoke[k] = 1; warmVoice() } }
   if(s.maneuver.type === 'arrive') nav.spoke[nav.i+'f'] = nav.spoke[nav.i+'n'] = 1; // arriving has its own words, said when you're really there
   if(/^Continue/.test(txt)) nav.spoke[nav.i+'f'] = 1; // straight on: once is enough
   if(ds <= say.far && ds > say.now * 1.4 && !nav.spoke[nav.i+'f']){ nav.spoke[nav.i+'f'] = 1; speak(`In ${spokenDist(ds)}, ${txt}`) }
@@ -2965,12 +2985,12 @@ $('nextBtn').onclick = () => {
 };
 
 /* online search for Add a stop. Only real doors: never the middle of a street or a postcode */
-async function findPlaces(v){
+async function findPlaces(v, typing){
   v = String(v || '').replace(/\s+/g, ' ').trim(); if(v.length < 3) return [];
   const out = [], key = x => (x.title + (x.pc || '')).toLowerCase().replace(/\W/g, ''), seen = new Set(), add = x => { if(x && !seen.has(key(x)) && !x.rough && !PC_ONLY.test(x.title)){ seen.add(key(x)); out.push(x) } };
   doorHits(v).slice(0, 3).forEach(h => add(doorPlace(h.d))); const mine = mySpot(v); if(mine) add({title:mine.name, sub:'Your saved spot', lat:mine.lat, lon:mine.lon, pc:mine.pc || '', num:mine.num || ''});
   const clean = v.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i, '').trim();
-  const [mb, fx, ph] = await Promise.all([mapbox(clean, 4).catch(() => []), flatMatch(v).catch(() => null), photon(clean).catch(() => [])]);
+  const [mb, fx, ph] = await Promise.all([mapbox(clean, 4).catch(() => []), flatMatch(v, typing).catch(() => null), photon(clean, typing).catch(() => [])]);
   mb.filter(x => x.num || !x.street).forEach(add); add(fx);
   ph.filter(f => f.properties.housenumber || !(f.properties.osm_key === 'highway' || /^(street|locality|district|city|county|state|country)$/.test(f.properties.type || ''))).slice(0, 5).forEach(f => { const L = photonLabel(f.properties); add({...L, lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:f.properties.postcode || '', num:f.properties.housenumber || '', street:f.properties.street || ''}) });
   return out;
@@ -4050,10 +4070,11 @@ const fmtWait = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStar
 /* pickup pins, coloured by score (positions looked up once, then remembered) */
 let pkGeo = S.get('pkGeo', {});
 async function geocodePickups(){
+  if(Date.now() - S.get('pkTry', 0) < 864e5 || !navigator.onLine) return; S.set('pkTry', Date.now()); // the ones it can't find are tried once a day, not on every open: your own searches need those servers
   for(const [name, q] of PICKUPS){
     const k = pkKey(name); if(pkGeo[k]) continue;
     try{
-      const fs = await photon(q);
+      if(phRest > Date.now()) return; const fs = await photon(q, true);
       const want = pkKey(name).split(' ')[0];
       const f = fs.find(x => pkKey(x.properties.name || '').includes(want)) || fs[0];
       if(f) pkGeo[k] = {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], name};
@@ -4945,10 +4966,8 @@ let NAMES = null, NAMES_L = [];
 const FOODISH = /^(restaurant|fast_food|cafe|ice_cream|supermarket|convenience|bakery|pastry|alcohol|greengrocer|deli|butcher)$/;
 async function packNameList(){
   if(NAMES) return NAMES;
-  const idx = await packIndex(); if(!idx) return null;
-  const k = 'pack:names:' + idx.built;
-  NAMES = (async () => { let d = await OVC.get(k).catch(() => null);
-    if(!d){ const r = await fetch('../pack/names.json?v=' + encodeURIComponent(idx.built)); if(!r.ok) throw new Error(r.status); d = await r.json(); OVC.put(k, d) }
+  const idx = await packIndex(), last = S.get('packLast', {}).names; if(!idx && !last) return null;
+  NAMES = (async () => { const d = idx ? await packKeep('names', 'pack:names:' + idx.built, '../pack/names.json?v=' + encodeURIComponent(idx.built)) : await OVC.get(last, true); if(!d) throw new Error('names');
     return NAMES_L = d.map(x => ({x, k:nameKey(x[0]), kb:nameKey(x[1])})) })();
   NAMES.catch(() => { NAMES = null });
   return NAMES;
@@ -4957,7 +4976,7 @@ async function packNameList(){
 let FOOD = null, FOOD_L = [];
 function foodList(){
   if(FOOD) return FOOD; const wk = Math.floor(Date.now() / 6048e5), k = 'pack:food1:' + wk;
-  FOOD = (async () => { let d = await OVC.get(k).catch(() => null); if(!d){ const r = await fetch('../pack/food.json?w=1.' + wk); if(!r.ok) throw new Error('food ' + r.status); d = await r.json(); OVC.put(k, d) }
+  FOOD = (async () => { const d = await packKeep('food', k, '../pack/food.json?w=1.' + wk, 'pack:food1:' + (wk - 1));
     return FOOD_L = d.places.map(x => ({x, k:nameKey(x[0]), kb:''})) })();
   FOOD.catch(() => { setTimeout(() => { FOOD = null }, 15000) }); return FOOD;
 }
@@ -5019,7 +5038,10 @@ async function areaSplit(q){
   }
   return null;
 }
-/* local: only what's on the phone. The list has .far set when nothing was at the place you named and these are just the closest */
+/* places the online search has found before (open map data, so they can be kept): there next time, signal or not */
+function namesFound(q){ const k = nameKey(q); return S.get('nameOn', []).filter(r => r.q === k || (k.length >= 4 && nameKey(r.x[0]).includes(k))).map(r => r.x) }
+function namesKeep(q, X){ const k = nameKey(q), id = x => nameKey(x[0]) + (+x[1]).toFixed(4) + (+x[2]).toFixed(4), had = new Set(X.map(id)); S.set('nameOn', [...X.map(x => ({q:k, t:Date.now(), x})), ...S.get('nameOn', []).filter(r => !had.has(id(r.x)))].slice(0, 300)) }
+/* local: only what's on the phone, for while you're typing. The list has .far set when nothing was at the place you named and these are just the closest */
 async function nameSearch(v, local){
   let q = String(v || '').trim(); const key = nameKey(q); if(key.length < 3 || !window.ArtemisNames) return [];
   let c = me || HUB, near = null; const ck = [key, !!local, c.lat.toFixed(2), c.lon.toFixed(2)].join('|');
@@ -5030,13 +5052,14 @@ async function nameSearch(v, local){
   const A = AD && AD.ready() ? AD : null, F = ArtemisNames.find(q, [...NAMES_L, ...FOOD_L], {from:c, lines:A && AR && AR.ready() ? AR.lines : null, centre:A && A.centre});
   const own = doorHits(v).filter(h => h.d.name).slice(0, 3).map(h => { const x = doorPlace(h.d); return {...x, d:dist(c, x)} }); // a door you saved needs no signal
   let L = F.map(({n}) => row(n.x[0], n.x[2], n.x[3], n.x[4], n.x[5], n.x[6], n.x[7], n.x[8]));
-  if(!L.length && !own.length && !local){ // not on the phone: ask the live servers across London, round the place you named if there is one
+  if(!L.length || F.far){ const had = namesFound(v).map(x => row(...x)).sort((a, b) => a.d - b.d); if(had.length){ L = [...had, ...L]; F.far = false } }
+  if(!L.length && !own.length && !local){ // not on the phone: ask the live servers, within about 8 km, round the place you named if there is one
     const sp = await within(areaSplit(q), 3000); if(sp){ q = sp.name; c = near = sp.at }
     const rx = q.replace(/[’‘`']/g, '').replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\$&').split('').join("['’]?");
-    const bb = `${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon}`;
-    try{ const d = await overpass(`[out:json][timeout:15];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["leisure"](${bb});nwr["brand"~"${rx}",i]["leisure"](${bb}););out center tags 15;`, 12000, 'name search');
-      L = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
-        return row(t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '', t.amenity || t.shop || t.leisure, (t.cuisine || '').split(';')[0]) }).filter(Boolean) }catch(e){}
+    const bb = [c.lat - 0.072, c.lon - 0.116, c.lat + 0.072, c.lon + 0.116].map(x => x.toFixed(2)).join(','); // all of London was too much to ask: it timed out
+    try{ const d = await overpass(`[out:json][timeout:10];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["leisure"](${bb});nwr["brand"~"${rx}",i]["leisure"](${bb}););out center tags 15;`, 8000, 'name search', 2);
+      const X = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
+        return [t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '', t.amenity || t.shop || t.leisure, (t.cuisine || '').split(';')[0]] }).filter(Boolean); if(X.length) namesKeep(v, X); L = X.map(x => row(...x)) }catch(e){}
     L.sort((a, b) => a.d - b.d); if(near) L = L.filter(x => x.d < 3000); // you named a place: only show ones there
   }
   // neither list has every new place: if nothing turned up close by, ask Mapbox's places list too
@@ -5111,13 +5134,13 @@ function openWay(){
   const show = async L => { const me2 = ++seq; if(!L.length) return note('Nothing found. Try the full address with its postcode'); box.innerHTML = L.map((x, i) => `<button class="wy" data-i="${i}"><span><b>${esc(x.title)}</b><small>${esc(x.sub || x.pc || '')}</small></span><i></i></button>`).join('');
     box.querySelectorAll('.wy').forEach(b => b.onclick = () => goVia(L[+b.dataset.i]));
     for(let i = 0; i < L.length; i++){ await new Promise(r => setTimeout(r, 20)); if(me2 !== seq || !$('wyL')) return; const m = wayExtra(L[i]), el = box.querySelector(`[data-i="${i}"] i`); if(el) el.textContent = m == null ? '' : m === 0 ? 'No extra time' : '+' + m + ' min' } };
-  const find = async v => { const me2 = ++seq; v = v.trim(); if(v.length < 3) return; note('Searching…'); const sv = doorTyped(v); if(sv) return show([sv]); const out = []; let ask = '';
-    const P = await within(addrPack(), 5000), a = P && P.parse(v); if(a && (a.num || a.block || a.pc)){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous && !p.rough) out.push(p); else if(p) ask = p.ambiguous ? 'There’s more than one ' + a.street + '. Add the postcode' : a.num ? a.num + ' ' + (a.street || a.pc) + ' isn’t on the map. Check the number and postcode' : 'Add the house number and street, so it goes to the door' }
+  const find = async (v, typing) => { const me2 = ++seq; v = v.trim(); if(v.length < 3) return; note('Searching…'); const sv = doorTyped(v); if(sv) return show([sv]); const out = []; let ask = '';
+    const P = await within(addrPack(), 5000), a = P && P.parse(v); if(a && !a.pc) a.area = P.area(v); if(a && (a.num || a.block || a.pc)){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous && !p.rough) out.push(p); else if(p) ask = p.ambiguous ? 'There’s more than one ' + a.street + '. Add the postcode' : a.num ? a.num + ' ' + (a.street || a.pc) + ' isn’t on the map. Check the number and postcode' : 'Add the house number and street, so it goes to the door' }
     if(a && a.pc && !a.num && !a.block && !PC_ONLY.test(v)){ const s = await shopAt(v, a).catch(() => null); if(s) out.push(s) }
     if(!out.length){ const d = doorTyped(v, true); if(d){ out.push(d); ask = '' } }
     const op = P && !out.length && !PC_ONLY.test(v) ? P.options(v, me) : []; out.push(...op.filter(o => o.q.how !== 'street').map(optPlace));
-    if(!out.length && !ask && (!(op.length || addrLike(v)) || namedFirst(v))) out.push(...(await within(nameSearch(v), 5000) || []).slice(0, 6)); if(!out.length && !PC_ONLY.test(v)) out.push(...(await within(findPlaces(v), 6000) || []).slice(0, 6)); if(me2 !== seq) return; !out.length && ask ? note(esc(ask)) : show(out) };
-  $('wyQ').oninput = () => { clearTimeout(t); t = setTimeout(() => find($('wyQ').value), 400) }; $('wyQ').onkeydown = e => { if(e.key === 'Enter'){ clearTimeout(t); $('wyQ').blur(); find($('wyQ').value) } };
+    if(!out.length && !ask && (!(op.length || addrLike(v)) || namedFirst(v))) out.push(...(await within(nameSearch(v, typing), 5000) || []).slice(0, 6)); if(!out.length && !PC_ONLY.test(v)) out.push(...(await within(findPlaces(v, typing), 6000) || []).slice(0, 6)); if(me2 !== seq) return; !out.length && ask ? note(esc(ask)) : !out.length && typing ? note('Nothing yet. Press Search to look online') : show(out) };
+  $('wyQ').oninput = () => { clearTimeout(t); t = setTimeout(() => find($('wyQ').value, true), 400) }; $('wyQ').onkeydown = e => { if(e.key === 'Enter'){ clearTimeout(t); $('wyQ').blur(); find($('wyQ').value) } };
   $('wyS').onclick = () => { $('wyF').value = ''; $('wyF').click() };
   $('wyF').onchange = async () => { const f = $('wyF').files[0]; if(!f) return; clearTimeout(t); const my = ++seq, here = () => my === seq && box.isConnected && !$('modal').classList.contains('hide'); note(ocrWorker ? 'Reading the address…' : 'Getting the text reader ready (first time only)…');
     try{ const {list, txt} = await readShot(f, true), out = []; if(!here()) return;

@@ -60,6 +60,13 @@ A.streetNear = function(p){ if(!D) return '';
   for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++) for(const y of nearG.get((a + i) + ',' + (b + j)) || []){ const d = Math.hypot((y[0] - p.lat) * 110540, (y[1] - p.lon) * 69200); if(d < bd){ bd = d; best = y[2] } }
   return best };
 A.ready = () => !!D;
+/* where our own list has every number the open map has, so asking the public map servers again can't find more (tools/build-addr.mjs) */
+A.inBox = p => !!p && p.lat >= 51.515 && p.lat <= 51.618 && p.lon >= -0.170 && p.lon <= -0.035;
+A.has = street => !!(D && street && D.street.has(key(street)));
+/* "2 Station Road, N11": half a postcode still says which one. '' if there's none, or a whole postcode */
+A.area = function(text){ const t = String(text || '').trim(); if(!D || /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(t)) return ''; const m = t.replace(/[\s,]+(london|uk|united kingdom)\b/gi, '').match(/[\s,]([A-Z]{1,2}\d[A-Z\d]?)[\s,.]*$/i), o = m && m[1].toUpperCase(); return o && OUT.test(o) && areaPts(o).length ? o : '' };
+const areaPts = o => { if(!D.areas){ D.areas = new Map(); for(const p in D.pcc){ const k = p.split(' ')[0]; if(!D.areas.has(k)) D.areas.set(k, []); D.areas.get(k).push({lat:D.pcc[p][0], lon:D.pcc[p][1]}) } } return D.areas.get(o) || [] };
+A.inArea = (p, o) => p.pc ? p.pc.split(' ')[0] === o : areaPts(o).some(c => M(c, p) < 200);
 A.key = key;
 A.flats = () => D ? D.flats : [];
 A.inPostcode = p => D && D.pc.get(p) || [];
@@ -185,8 +192,12 @@ A.locate = function(a, here){
   if(a.block){ const L = (D.bkey.get(key(a.block)) || []).filter(b => !c || b.pc === a.pc || M(b, c) < 450); if(L.length && (c || L.every(b => M(b, L[0]) < 300))){ const b = L.sort((x, y) => (y.pc === a.pc) - (x.pc === a.pc) || (c ? M(x, c) - M(y, c) : 0))[0]; return {lat:b.lat, lon:b.lon, how:'block', off:15, pc:a.pc || b.pc} } }
   const s = a.street && D.street.get(key(a.street));
   if(s && a.num){
-    if(!c && s.mine && twice(s)) return {ambiguous:true}; // one drop on a Station Road doesn't mean every Station Road is that one
-    let rows = s.rows.map(r => ({...r, d:c ? M(r, c) : 0})).filter(r => !c || r.pc === a.pc || r.d < (r.pc ? 260 : 500));
+    const inA = !c && a.area ? s.rows.filter(r => A.inArea(r, a.area)) : null;
+    if(inA && !inA.length){ // no number known there: the stretch of the street that's in that area, if it's short enough to be any use
+      const P = D.lines(s.name).flat().map(q => ({lon:q[0], lat:q[1]})).filter(p => A.inArea(p, a.area)); if(!P.length) return null; const m = P.reduce((b, p) => { const w = Math.max(...P.map(q => M(p, q))); return !b || w < b.w ? {p, w} : b }, null); if(m.w > 250) return null;
+      const e = onStreet(s, 0, m.p, []); return e && {...e, off:Math.max(e.off, Math.round(m.w)), pc:''} }
+    if(!c && !inA && s.mine && twice(s)) return {ambiguous:true}; // one drop on a Station Road doesn't mean every Station Road is that one
+    let rows = (inA || s.rows).map(r => ({...r, d:c ? M(r, c) : 0})).filter(r => !c || r.pc === a.pc || r.d < (r.pc ? 260 : 500));
     if(!c && rows.length && rows.some(r => M(r, rows[0]) > 1500)){ if(!here) return {ambiguous:true}; // same street name in two boroughs and no postcode
       const q = rows.filter(r => A.covers(r.num, a.num)); if(q.length > 1 && q.some(r => M(r, q[0]) > 1500)) return {ambiguous:true}; if(q.length) rows = rows.filter(r => M(r, q[0]) < 1500); else return {ambiguous:true} }
     const rank = (x, y) => (y.pc === a.pc) - (x.pc === a.pc) || x.d - y.d, n = bare(a.num);
@@ -208,11 +219,11 @@ A.locate = function(a, here){
    and a street name found in several places gives one of each instead of asking */
 A.options = function(text, here, max = 5){
   if(!D) return []; const out = [], add = (a, q) => { if(!q || q.ambiguous || q.how === 'postcode' || out.some(o => M(o.q, q) < 40)) return; out.push({a, q}) };
-  const a = A.parse(text), full = a && ((a.num && a.street) || a.block), q = full && A.locate(a); if(q && !q.ambiguous){ add(a, q); return out }
+  const a = A.parse(text), ar = A.area(text); if(a && !a.pc) a.area = ar; const full = a && ((a.num && a.street) || a.block), q = full && A.locate(a); if(q && !q.ambiguous){ add(a, q); return out }
   const m = String(text).trim().match(/^(?:(?:flat|apt|apartment|unit)\s*(\w{1,4})[\s,]+)?(\d{1,4}[a-z]?)[\s,]+([a-z].{2,})$/i); if(!m) return out;
   const num = m[2].toUpperCase(), k = full && a.street ? key(a.street) : key(m[3].split(',')[0]); if(k.length < 4) return out;
   for(const s of D.street.values()){ if(full ? s.k !== k : !s.k.startsWith(k)) continue;
-    const L = s.rows.filter(r => A.covers(r.num, num)).sort((x, y) => (y.num.toUpperCase() === num) - (x.num.toUpperCase() === num) || !!y.mine - !!x.mine), got = [];
+    const L = s.rows.filter(r => A.covers(r.num, num) && (!ar || A.inArea(r, ar))).sort((x, y) => (y.num.toUpperCase() === num) - (x.num.toUpperCase() === num) || !!y.mine - !!x.mine), got = [];
     for(const r of L){ if(got.some(g => M(g, r) < 300)) continue; got.push(r); const ex = r.num.toUpperCase() === num; add({num, flat:m[1] || '', street:s.name, block:'', name:'', pc:r.pc}, {lat:r.lat, lon:r.lon, how:ex ? 'exact' : 'building', off:ex ? r.mine ? 12 : 6 : 15, mine:!!r.mine, pc:r.pc}) } 
     if(full && !got.length){ const g = []; for(const r of s.rows.slice().sort((x, y) => Math.abs(bare(x.num) - bare(num)) - Math.abs(bare(y.num) - bare(num)))){ if(g.some(x => M(x, r) < 1500)) continue; g.push(r); // that number isn't mapped on any of them: one of each street, so the right one can be picked
       const e = onStreet(s, bare(num), null, s.rows.filter(x => M(x, r) < 1500).sort((x, y) => Math.abs(bare(x.num) - bare(num)) - Math.abs(bare(y.num) - bare(num)))); if(e) add({num, flat:m[1] || '', street:s.name, block:'', name:'', pc:''}, {...e, by:r.pc}) } } }

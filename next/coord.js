@@ -28,6 +28,10 @@ C.key = a => a && a.num && a.street && a.pc ? [sq(a.num), sq(a.street), sq(a.pc)
 C.entry = (a, src, p, now) => { const k = C.key(a); return k && C.DAYS[src] && C.ok(p) ? {key:k, source:src, lat:C.r6(+p.lat), lon:C.r6(+p.lon), postcode:p.pc || a.pc, like:p.like || null, fetched_at:new Date(now).toISOString(), expires_at:new Date(now + C.DAYS[src] * 864e5).toISOString()} : null };
 C.live = (r, now) => !!r && !!C.DAYS[r.source] && C.ok(r) && Date.parse(r.expires_at) > now && Date.parse(r.fetched_at) + C.DAYS[r.source] * 864e5 > now;
 
+/* "asked, and it isn't there": remembered for a week, so a house nobody has mapped isn't asked for every time. Only after a real answer, never after an error */
+C.NO_DAYS = 7;
+C.noLive = (t, now) => Number.isFinite(t) && t <= now && now - t < C.NO_DAYS * 864e5;
+
 /* Google's answers -> the house, or null. Rooftop only, on the right street, in the right postcode. A different letter (31 for 31C) is kept
    but says so in `like` */
 C.google = function(res, a, streetOk){
