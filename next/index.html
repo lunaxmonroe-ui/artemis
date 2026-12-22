@@ -480,16 +480,16 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612221000"></script>
-<script src="coord.js?v=202612221000"></script>
-<script src="address.js?v=202612221000"></script>
-<script src="aim.js?v=202612221000"></script>
-<script src="shift.js?v=202612221000"></script>
-<script src="photo.js?v=202612221000"></script>
+<script src="router.js?v=202612221100"></script>
+<script src="coord.js?v=202612221100"></script>
+<script src="address.js?v=202612221100"></script>
+<script src="aim.js?v=202612221100"></script>
+<script src="shift.js?v=202612221100"></script>
+<script src="photo.js?v=202612221100"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612221000';
+const VERSION = '202612221100';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -5156,6 +5156,7 @@ function limeSection(){
     <div id="limeTop">${limeTopHTML()}</div></div>`;
 }
 window.addEventListener('online', limeSync);
+setTimeout(limeSync, 8000); // and on a fresh open: coming back to the app or a new sighting used to be the only times
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') limeSync() });
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible'){ dlSync(); if(Date.now() - (dlReportUp.t || 0) > 600000){ dlReportUp.t = Date.now(); setTimeout(dlReportUp, 4000) } } });
 setInterval(dlSync, 60000);

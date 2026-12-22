@@ -144,4 +144,6 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   const q = A.locate(r); ok(q && q.how === 'building' && q.like === r.have.toUpperCase() && !q.mine, `${r.num} ${r.street}: only ${r.have} is mapped, so it's called approximate, not exact`);
   ok(/const bad = CO\.why\(p\); if\(bad\)\{ toast/.test(h) && /CO\.why\(\{lat, lon\}\)/.test(h) && !/anchor:'bottom', offset/.test(h) && !/markingDoor/.test(h), 'pins and saved doors are checked, and no marker is nudged off its spot')
   ok(/body\.aiming :is\([^)]*#peek/.test(h) && /touched \? aimAt\(\) : from/.test(h), 'moving the entrance: nothing covers the map under the cross') }
+// Lime sightings waiting on the phone are sent on a fresh open too, not only on coming back to the app
+{ const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'); ok(/setTimeout\(limeSync, \d+\)/.test(h.slice(h.indexOf("addEventListener('online', limeSync)"))), 'Lime sightings: sent on a fresh open') }
 process.exit(fails ? 1 : 0);
