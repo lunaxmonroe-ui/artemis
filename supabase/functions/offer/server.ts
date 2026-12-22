@@ -29,11 +29,12 @@ const out = (o: unknown, status = 200) => new Response(JSON.stringify(o), { stat
 const reply = (word: string, line: string, say: string, more = {}, pics = "") => out({ say, url: SITE + "next/flash.html?v=" + Date.now().toString(36) + "#" + word + pics + "&m=" + encodeURIComponent(line), ...more });
 
 // GET ?i=<offer id>, from the green page: both doors of a yes from the last 10 minutes. Her own photos by a link that runs out in 10 minutes, else Street View. The id can't be guessed, and is the only way in
+const SHOWN = "or=(ok.is.true,answer->>code.eq.call)"; // a yes, or a close one that's hers to decide
 const YES_DAY = 100; // Street View for this many green offers in 24 hours, so 200 pictures at most: with the app's own 3,000 a month that stays under the 10,000 Google gives free. Her own photos always show
 const pictures = async (id: string) => { const send = (o: unknown, status = 200) => { const r = out(o, status); r.headers.set("Access-Control-Allow-Origin", new URL(SITE).origin); return r };
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return send({}, 404);
-  try { const o = (await rows("offers?select=user_id,answer&ok=is.true&id=eq." + id + "&created_at=gte." + new Date(Date.now() - 6e5).toISOString()))[0], P = o?.answer?.pics; if (!P) return send({}, 404);
-    const [set, day] = await Promise.all([rows("offer_setup?select=gkey&user_id=eq." + o.user_id), rows("offers?select=id&ok=is.true&user_id=eq." + o.user_id + "&created_at=gte." + new Date(Date.now() - 864e5).toISOString() + "&limit=" + (YES_DAY + 1))]);
+  try { const o = (await rows("offers?select=user_id,answer&" + SHOWN + "&id=eq." + id + "&created_at=gte." + new Date(Date.now() - 6e5).toISOString()))[0], P = o?.answer?.pics; if (!P) return send({}, 404);
+    const [set, day] = await Promise.all([rows("offer_setup?select=gkey&user_id=eq." + o.user_id), rows("offers?select=id&" + SHOWN + "&user_id=eq." + o.user_id + "&created_at=gte." + new Date(Date.now() - 864e5).toISOString() + "&limit=" + (YES_DAY + 1))]);
     const g = day.length > YES_DAY ? null : set[0]?.gkey, one = async (v: any) => !v ? "" : v.path ? await sign(v.path).catch(() => "") : g ? "https://maps.googleapis.com/maps/api/streetview?size=400x500&location=" + v.lat.toFixed(6) + "," + v.lon.toFixed(6) + "&heading=" + v.h + "&pitch=5&fov=" + v.f + "&source=outdoor&return_error_code=true&key=" + g : "";
     const hidden = o.answer.drop?.hidden ? 1 : 0, [p, d] = await Promise.all([one(P.pickup), hidden ? "" : one(P.drop)]); return send({ p, d, s: hidden ? "" : o.answer.side || "", h: hidden })
   } catch (e) { console.error("pictures", (e as Error).message); return send({}, 500) } };
@@ -52,9 +53,9 @@ Deno.serve(async (req: Request) => {
     const t1 = performance.now(), num = (v: unknown) => v == null || v === "" ? null : Number(String(v).replace(",", ".")), lat = num(b.lat), lon = num(b.lon);
     const ask = (go: boolean) => B.answer(lib, { text, me: lat && lon ? { lat, lon } : null, doors, jobs, waits: me.waits, ms: me.speed_ms, rules: me.rules, busy: me.busy, now: new Date(), ready: go });
     let a: any; try { if (ready && areas.has(out0)) B.setArea(lib, out0, areas.get(out0)); a = ask(ready) } catch (e) { console.error("answer", (e as Error).message); a = ask(false) }
-    const t2 = performance.now(), word = a.ok ? "go" : a.ok === false ? "skip" : "check", line = [a.pay ? "£" + a.pay.toFixed(2) : "", a.min ? Math.round(a.min) + " min" : "", a.mi ? a.mi + " mi" : "", a.per_hour ? "£" + a.per_hour.toFixed(2) + "/hour" : "", a.ok ? "" : a.why].filter(Boolean).join(" · ");
-    // a yes can show both doors: the green page asks for them with this offer's id (pictures below)
-    const id = crypto.randomUUID(); let pics = ""; if (a.ok) try { const P = B.pics(lib, a, photos, ready); if (P.pickup || (P.drop && !a.drop?.hidden)) { a.pics = P; pics = "&i=" + id } } catch (e) { console.error("pics", (e as Error).message) }
+    const t2 = performance.now(), yes = a.ok || a.code === "call", word = a.ok ? "go" : yes ? "call" : a.ok === false ? "skip" : "check", line = [a.pay ? "£" + a.pay.toFixed(2) : "", a.min ? Math.round(a.min) + " min" : "", a.mi ? a.mi + " mi" : "", a.per_hour ? "£" + a.per_hour.toFixed(2) + "/hour" : "", a.ok ? "" : a.why].filter(Boolean).join(" · ");
+    // a yes or a close one can show both doors: the green page asks for them with this offer's id (pictures below)
+    const id = crypto.randomUUID(); let pics = ""; if (yes) try { const P = B.pics(lib, a, photos, ready); if (P.pickup || (P.drop && !a.drop?.hidden)) { a.pics = P; pics = "&i=" + id } } catch (e) { console.error("pics", (e as Error).message) }
     const save = db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: a.ok, answer: a, card: text.slice(0, 1000), took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("offers?created_at=lt." + new Date(Date.now() - 864e5).toISOString() + "&" + who, { method: "DELETE" })).catch(() => {});
     (globalThis as any).EdgeRuntime?.waitUntil ? (globalThis as any).EdgeRuntime.waitUntil(save) : await save;
     return reply(word, line, a.say, { ms: { cold, ready, load: Math.round(t1 - t0), think: Math.round(t2 - t1) } }, pics);

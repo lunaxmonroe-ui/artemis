@@ -57,9 +57,11 @@ O.climb = (c, h, span = 1000) => { const S = []; let d = 0, best = 0;
   for(let i = 0; i < S.length; i++) for(let j = i - 1; j >= 0 && S[i][0] - S[j][0] <= span; j--) best = Math.max(best, S[i][1] - S[j][1]);
   return best };
 
-/* {pay, min, zone:true|false|null, climb:metres|null, side:'left'|'right'|''} -> {ok:true|false|null, perHour, code, why (to read), say (to hear)}
+/* {pay, min, zone:true|false|null, climb:metres|null, side:'left'|'right'|''} -> {ok:true|false|null, perHour, code, why (to read), say (to hear)}. code 'call' = close, her decision
    Said: "Accept. 6 pounds 60, 22 minutes, 2.4 miles, in zone, door on left" / "Skip. 6 pounds, 38 minutes, 4.1 miles, outside zone". The hourly rate is only said when it's the reason to skip */
 const quid = v => '£' + (Number.isInteger(v) ? v : v.toFixed(2)), one = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, pence = v => { const p = Math.round(v * 100); return one(Math.floor(p / 100), 'pound') + (p % 100 > 9 ? ' ' + p % 100 : p % 100 ? ` and ${p % 100} pence` : '') };
+/* close ones are hers to decide: a bit under her rate in the zone (£10.50 to £12), or well over it outside (£15+). Shares of her rate, so they move with it. Never under her minimum or up a steep hill */
+O.CLOSE = 0.875; O.WORTH = 1.25;
 O.decide = ({pay, min, mi = null, zone = null, climb = null, side = '', after = false}, rules) => { // after: timed from the end of the job she's on
   const R = {...O.RULES, ...rules}, perHour = pay > 0 && min > 0 ? pay / min * 60 : null, heard = [pay > 0 ? pence(pay) : '', min > 0 ? one(Math.round(min), 'minute') : '', mi > 0 ? one(mi, 'mile') : '', after ? 'after this drop' : ''].filter(Boolean);
   const no = (code, why, ...say) => ({ok:false, perHour, code, why, say:'Skip. ' + say.join(', ')}), ask = (code, why, say) => ({ok:null, perHour, code, why, say:'Check it yourself. ' + say});
@@ -67,6 +69,8 @@ O.decide = ({pay, min, mi = null, zone = null, climb = null, side = '', after = 
   if(pay < R.minPay) return no('min', `Under your ${quid(R.minPay)} minimum`, ...heard, 'under your minimum');
   if(!(min > 0)) return ask('time', "Couldn't read the time", "I couldn't read the time");
   const low = perHour < R.perHour - 1e-9, far = zone === false, steep = climb != null && climb > R.climb;
+  if(!steep && (far ? perHour >= R.perHour * O.WORTH - 1e-9 : low && perHour >= R.perHour * O.CLOSE - 1e-9)) return {ok:null, perHour, code:'call', why:far ? 'Good pay, outside your zone' + (climb == null ? '. Hills not checked' : '') : `Just under your ${quid(R.perHour)}/hour` + (zone == null ? '. Only if it’s in your zone' : ''),
+    say:'Your call. ' + [...heard, one(Math.floor(perHour + 1e-9), 'pound') + ' an hour', far ? 'outside zone' : zone == null ? "I couldn't place the drop-off" : '', !far && side ? 'door on ' + side : ''].filter(Boolean).join(', ')};
   if(low || far || steep) return no(far ? 'zone' : steep ? 'hill' : 'rate', far ? 'The drop-off is outside your zone' : steep ? `Steep: ${Math.round(climb)} m up in 1 km` : `Needs £${(min * R.perHour / 60).toFixed(2)}+ for ${Math.round(min)} min`,
     ...heard, ...(far ? ['outside zone'] : []), ...(steep ? ['steep hill'] : []), ...(low && !far && !steep ? [`only ${one(Math.floor(perHour + 1e-9), 'pound')} an hour`] : [])); // rounded down, so £11.90 is never called £12
   if(zone == null) return ask('zone', "Only if the drop-off is in your zone", [...heard, "I couldn't place the drop-off"].join(', '));
