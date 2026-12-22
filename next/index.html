@@ -459,19 +459,19 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612231200"></script>
-<script src="coord.js?v=202612231200"></script>
-<script src="address.js?v=202612231200"></script>
-<script src="names.js?v=202612231200"></script>
-<script src="doors.js?v=202612231200"></script>
-<script src="aim.js?v=202612231200"></script>
-<script src="shift.js?v=202612231200"></script>
-<script src="photo.js?v=202612231200"></script>
-<script src="offer.js?v=202612231200"></script>
+<script src="router.js?v=202612231300"></script>
+<script src="coord.js?v=202612231300"></script>
+<script src="address.js?v=202612231300"></script>
+<script src="names.js?v=202612231300"></script>
+<script src="doors.js?v=202612231300"></script>
+<script src="aim.js?v=202612231300"></script>
+<script src="shift.js?v=202612231300"></script>
+<script src="photo.js?v=202612231300"></script>
+<script src="offer.js?v=202612231300"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612231200';
+const VERSION = '202612231300';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -5191,7 +5191,7 @@ function peekTuck(on){ $('peek').classList.toggle('tuck', on) }
 /* from above, when there's no Google key on this phone: the photo tiles around the door */
 const peekSky = (t, w, h) => { const o = skyTiles(t, w, h); if(peekSky.last !== o){ peekSky.last = o; $('peekS').innerHTML = o } };
 function skyTiles(t, w, h){ const z = 19, n = 2 ** z, k = w > 200 ? 1 : 0.7, x = (t.lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(t.lat * Math.PI / 180)) / Math.PI) / 2 * n, px = v => Math.round(v * 256 * k); let o = '';
-  for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++){ const X = Math.floor(x) + i, Y = Math.floor(y) + j; o += `<img alt="" onerror="this.remove()" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${Y}/${X}" style="left:${px(X - x) + Math.round(w / 2)}px;top:${px(Y - y) + Math.round(h / 2)}px;width:${px(1)}px;height:${px(1)}px">` }
+  for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++){ const X = Math.floor(x) + i, Y = Math.floor(y) + j; o += `<img alt="" onerror="this.remove()" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${Y}/${X}" style="left:${px(X - x) + Math.round(w / 2)}px;top:${px(Y - y) + Math.round(h / 2)}px;width:${px(1) + 1}px;height:${px(1) + 1}px">` }
   return o + '<u></u>' }
 function peekShow(p, big){ if(!p) return; if(p.rough && !p.door) return peekOff(); const own = viewFor(p), v = lookAim(p), key = S.get('gkey', ''), t = p.door || p, el = $('peek'); peekP = p;
   el.classList.toggle('sky', !key); el.classList.toggle('big', !!big); el.classList.remove('hide'); if(!big) el.style.bottom = ''; peekTuck(false); el.classList.toggle('own', !!own?.pic);
@@ -5506,7 +5506,8 @@ $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.sc
   $('goMain').onclick = () => $('goBike').click(); $('moreBtn').onclick = () => $('card').classList.toggle('full') }
 
 /* ---------- the offer Shortcut: its key, what it needs to know, and the job it said to accept ---------- */
-const ofSetup = () => { const w = {}; for(const [k, L] of Object.entries(waits)){ const r = window.ArtemisShift.kitchen(L); if(r) w[k] = Math.round(r.med) } return {speed_ms:+cruiseMs().toFixed(2), waits:w, gkey:S.get('gstill', false) && S.get('gkey', '') || null} }; // the Google key only goes once it's been shown to be locked to this address
+const ofSetup = () => { const w = {}; for(const [k, L] of Object.entries(waits)){ const r = window.ArtemisShift.kitchen(L); if(r) w[k] = Math.round(r.med) } const g = S.get('gstill', false) && S.get('gkey', '') || null; if(g) S.set('gSent', true); // Safari and the Home Screen icon keep separate memories: one that knows nothing never wipes what the other sent
+  return {...(Object.keys(w).length ? {speed_ms:+cruiseMs().toFixed(2), waits:w} : {}), ...(g || S.get('gSent', false) ? {gkey:g} : {})} }; // the Google key only goes once it's been shown to be locked to this address
 offerKey = async () => {
   const tok = await sbToken(); if(!tok){ toast('Sign in first'); return dlAccount() }
   const had = await sbFetch('/rest/v1/offer_setup?select=updated_at', {}, tok).then(r => r.ok ? r.json() : null).catch(() => null); if(!had) return toast("Couldn't reach the cloud. Try again");
@@ -5515,7 +5516,7 @@ offerKey = async () => {
   $('okMake').onclick = async () => { const b = $('okMake'); b.disabled = true; const hex = a => [...new Uint8Array(a)].map(x => x.toString(16).padStart(2, '0')).join(''), key = 'art_' + hex(crypto.getRandomValues(new Uint8Array(24)));
     let r = null; try{ r = await sbFetch('/rest/v1/offer_setup?on_conflict=user_id', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify({...ofSetup(), key_hash:hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))), updated_at:new Date().toISOString()})}, tok) }catch(e){}
     if(!$('okOut')) return; if(!r || !r.ok){ b.disabled = false; return toast("Couldn't save the key. Try again") }
-    S.set('ofKeyed', true); $('okOut').innerHTML = `<input id="okV" readonly value="${key}"><p class="sub">Shown once. Paste it into your Shortcut and don’t share it.</p>`; b.disabled = false; b.textContent = 'Copy key';
+    $('okOut').innerHTML = `<input id="okV" readonly value="${key}"><p class="sub">Shown once. Paste it into your Shortcut and don’t share it.</p>`; b.disabled = false; b.textContent = 'Copy key';
     b.onclick = async () => { try{ await navigator.clipboard.writeText(key); b.textContent = 'Copied' }catch(e){ $('okV').select() } } } };
 /* a green answer from the last 15 minutes becomes your job when you come back to Artemis. It can't see you tap Confirm in Uber, so "Not mine" puts things back */
 const OF_FRESH = 15 * 60000; let ofBusy = false, ofSent = '', ofNext = S.get('ofNext', null);
@@ -5528,16 +5529,17 @@ async function offerStart(o){
   flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || ''}); goTo(flow.pickup);
   askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'OK', cls:'y'}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
 async function offerCheck(){
-  if(ofBusy || document.visibilityState !== 'visible' || !S.get('ofKeyed', false)) return; ofBusy = true;
+  if(ofBusy || document.visibilityState !== 'visible') return; ofBusy = true;
   try{ if(ofNext && Date.now() - ofNext.at > 60 * 60000){ ofNext = null; S.set('ofNext', null) }
     if(ofNext && ['idle', 'done'].includes(flow.stage)){ const o = ofNext; ofNext = null; S.set('ofNext', null); return await offerStart(o.o) }
-    if(!navigator.onLine) return; const tok = await sbToken(); if(!tok) return;
+    if(!navigator.onLine) return; const tok = await sbToken();
+    if(!tok){ if(!dlSess && !nav && flow.stage === 'idle' && !askCur && $('modal').classList.contains('hide') && Date.now() - S.get('ofAskIn', 0) > 864e5){ S.set('ofAskIn', Date.now()); askShow({kind:'signin', gone:true, ms:20000, title:'Sign in to load your offers', sub:'This Artemis is signed out, so green offers can’t open here', btns:[{t:'Sign in', cls:'y', fn:() => dlAccount()}, {t:'Not now'}]}) } return }
     const r = await sbFetch('/rest/v1/offers?select=id,ok,answer,created_at,used_at&order=created_at.desc&limit=1', {}, tok); if(!r.ok) return; const o = (await r.json())[0];
     if(o && o.ok && !o.used_at && Date.now() - Date.parse(o.created_at) < OF_FRESH && S.get('ofLast', '') !== o.id){ S.set('ofLast', o.id);
       sbFetch('/rest/v1/offers?id=eq.' + o.id, {method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({used_at:new Date().toISOString()})}, tok).catch(() => {});
       if(['idle', 'done'].includes(flow.stage)) await offerStart(o);
       else askShow({kind:'offer', gone:true, ms:25000, title:'Did you take the next job?', sub:o.answer.pickup?.name || '', btns:[{t:'Yes, do it next', cls:'y', fn:() => { ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext) }}, {t:'No'}]}) }
-    const now = ofSetup(), sig = JSON.stringify(now); if(sig !== ofSent){ const u = await sbFetch('/rest/v1/offer_setup?user_id=not.is.null', {method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({...now, updated_at:new Date().toISOString()})}, tok); if(u.ok) ofSent = sig }
+    const now = ofSetup(), sig = JSON.stringify(now); if(sig !== '{}' && sig !== ofSent){ const u = await sbFetch('/rest/v1/offer_setup?user_id=not.is.null', {method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({...now, updated_at:new Date().toISOString()})}, tok); if(u.ok) ofSent = sig }
   }catch(e){ try{ rlog('error', 'offer: ' + (e.message || e)) }catch(x){} } finally{ ofBusy = false } }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') offerCheck() }); setTimeout(offerCheck, 1500); setInterval(() => { if(ofNext) offerCheck() }, 4000); setInterval(offerCheck, 20000);
 paintJob(); setPH(); map.once('idle', () => { try{ applyLayers() }catch(e){} });
