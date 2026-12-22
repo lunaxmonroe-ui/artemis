@@ -263,7 +263,7 @@ body:has(#ask.show) #peek:not(.big){top:calc(env(safe-area-inset-top) + 290px)}b
 #ask{padding:14px 16px}#ask b{font-size:21px;font-weight:800;color:#000}#ask small{font-size:15px;font-weight:500;color:#444}#ask .ar button{min-height:56px;font-size:18px;font-weight:700}#ask .ar button.y{flex:1.6}
 body:has(#navTop:not(.hide)) #ask{top:calc(var(--st) + 112px)}
 #doorNow{position:fixed;left:10px;right:10px;top:calc(var(--st) + 112px);z-index:6;border-radius:16px;background:#000;color:#fff;padding:12px 16px;box-shadow:0 4px 16px rgba(0,0,0,.28);border:3px solid #fff}#doorNow.hide{display:none}
-#doorNow b{display:block;font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.3px;text-align:center}#doorNow.l{background:#0a6b35}#doorNow.l b{text-align:left}#doorNow.r{background:#1450c4}#doorNow.r b{text-align:right}
+#doorNow b{display:block;font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.3px;text-align:center}#doorNow.l{background:#0a6b35}#doorNow.l b{text-align:left}#doorNow.r{background:#ffb000;color:#000;border-color:#000}#doorNow.r b{text-align:right}
 #doorNow span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:20px;line-height:1.25;font-weight:700;margin-top:6px}#doorNow span:empty{display:none}
 body:has(#doorNow:not(.hide)) #ask{top:auto;bottom:calc(var(--sb) + 8px)}body.doorlast #navTop{visibility:hidden}
 body:has(#doorNow.r:not(.hide)) #peek:not(.big){right:auto;left:10px}body:has(#doorNow.r:not(.hide)) #peek.tuck:not(.big){transform:translateX(-145px)}body:has(#doorNow.r:not(.hide)) #peek:not(.big) .tab{left:auto;right:-46px;border-radius:0 14px 14px 0}
@@ -453,18 +453,18 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612222100"></script>
-<script src="coord.js?v=202612222100"></script>
-<script src="address.js?v=202612222100"></script>
-<script src="names.js?v=202612222100"></script>
-<script src="doors.js?v=202612222100"></script>
-<script src="aim.js?v=202612222100"></script>
-<script src="shift.js?v=202612222100"></script>
-<script src="photo.js?v=202612222100"></script>
+<script src="router.js?v=202612222300"></script>
+<script src="coord.js?v=202612222300"></script>
+<script src="address.js?v=202612222300"></script>
+<script src="names.js?v=202612222300"></script>
+<script src="doors.js?v=202612222300"></script>
+<script src="aim.js?v=202612222300"></script>
+<script src="shift.js?v=202612222300"></script>
+<script src="photo.js?v=202612222300"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612222100';
+const VERSION = '202612222300';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1932,7 +1932,7 @@ $('menuBtn').onclick = () => {
   $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', false); S.set('zoneOn', on); try{ for(const l of ['zone-line', 'zone-shade']) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none') }catch(e){} $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
   $('rrBtn').onclick = async () => { const t = rideReport() + ridePaths().replace(/^(?=.)/, '\n'); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
   $('offBtn').onclick = () => { const v = {auto:'on', on:'off', off:'auto'}[S.get('offroad', 'auto')] || 'auto'; S.set('offroad', v); $('offBtn').textContent = offTxt(); toast({auto:'Canal and parks in daylight only', on:'Canal and parks day and night. Locked parks are still avoided', off:'No canal or parks'}[v] + (nav ? ', from your next route' : ''), 3000) };
-  $('leftBtn').onclick = () => { const on = !S.get('leftIn', true); S.set('leftIn', on); $('leftBtn').textContent = 'Door on your left: ' + (on ? 'On' : 'Off'); $('leftBtn').classList.toggle('p', on); toast(on ? 'Routes bring you in with the door on your left, up to 3 min longer' : 'Routes go straight there, either side', 3000) };
+  $('leftBtn').onclick = () => { const on = !S.get('leftIn', true); S.set('leftIn', on); $('leftBtn').textContent = 'Door on your left: ' + (on ? 'On' : 'Off'); $('leftBtn').classList.toggle('p', on); toast(on ? 'Routes bring you in with the door on your left, up to 90 seconds longer' : 'Routes go straight there, either side', 3000) };
   $('gkBtn').onclick = () => gkeySetup(); $('gfBtn').onclick = () => gfindSetup();
   $('awakeBtn').onclick = async () => {
     keepAwake = !keepAwake; S.set('awake', keepAwake);
@@ -2057,10 +2057,10 @@ function doorTick(toDest){
   const el = $('doorNow'), left = nav.route.distance - (nav.at || 0), m = findDoorMark(dest), live = DR.live(m, me); // 100 m as the crow flies can still be a long way round: then it waits until you're nearly there
   const on = nav.pre ? toDest < 140 : toDest <= 100 && (left < 180 || !!live || nav.arrived), was = !!nav.pre;
   if(!on){ if(was){ nav.pre = false; nav.preSide = ''; el.classList.add('hide'); document.body.classList.remove('doorlast'); if(follow) recenter() } return }
-  nav.pre = true; if(live) nav.preSide = live; const sd = nav.preSide || (nav.near ? nav.side : '') || destSide(), n = findNote(dest), tip = dest.door?.tip || (m && m.tip) || '';
-  const say = sd === 'left' ? '◀ DOOR ON LEFT' : sd === 'right' ? 'DOOR ON RIGHT ▶' : sd === 'ahead' ? '▲ DOOR AHEAD' : 'DOOR CLOSE BY', info = [nav.arrived ? '' : fmtDist(toDest), m && m.gate, tip, n && n.text !== tip ? n.text : ''].filter(Boolean).join(' · ');
+  nav.pre = true; if(live) nav.preSide = live; const sd = nav.preSide || (nav.near ? nav.side : '') || sureSide(), n = findNote(dest), tip = dest.door?.tip || (m && m.tip) || '';
+  const say = sd === 'left' ? '◀ ON YOUR LEFT' : sd === 'right' ? 'ON YOUR RIGHT ▶' : sd === 'ahead' ? '▲ DOOR AHEAD' : 'SIDE NOT KNOWN', info = [nav.arrived ? '' : fmtDist(toDest), m && m.gate, tip, n && n.text !== tip ? n.text : ''].filter(Boolean).join(' · ');
   el.className = sd === 'left' ? 'l' : sd === 'right' ? 'r' : ''; const [b, i] = el.children; if(b.textContent !== say) b.textContent = say; if(i.textContent !== info) i.textContent = info;
-  if(m && !nav.doorSay && !nav.arrived && toDest <= 50){ const line = DR.say({side:sd, lock:m.lock, gate:m.gate, tip, note:n && n.text}); // once, at 50 m, after whatever is being said
+  if(!nav.doorSay && !nav.arrived && toDest <= 50){ const line = DR.say({side:sd, what:onward ? 'Stop' : dest.pickup || dest.food || flow.stage === 'pickup' ? 'Pickup' : 'Drop-off', lock:m && m.lock, gate:m && m.gate, tip, note:n && n.text}); // once, at 50 m, after whatever is being said
     if(line){ const said = nav.doorSay = {done:false, cut:false}, u = speak(line, true); if(u) u.onend = () => { if(!said.cut) said.done = true } } }
   const t = $('navTop'), last = nav.arrived || nav.i >= nav.steps.length - 1; document.body.classList.toggle('doorlast', last); // no turns left: the badge takes the top banner's place
   el.style.top = t.offsetTop + (last ? 0 : t.offsetHeight + 8) + 'px'; document.body.style.setProperty('--dn', el.offsetTop + el.offsetHeight + 14 + 'px');
@@ -2185,8 +2185,8 @@ const routeOpts = more => ({shift:true, ms:cruiseMs(), sig:quietHours() ? 4 : 10
 /* hills: ground heights for the zone, kept on the phone (the land doesn't change) */
 let heightsT = null;
 function loadHeights(){ return heightsT || (heightsT = (async () => { const k = 'pack:height1'; try{ let d = await OVC.get(k).catch(() => null); if(!d){ const r = await fetch('../pack/height.json?v=1'); if(!r.ok) throw 0; d = await r.json(); OVC.put(k, d) } AR.heights(d); return true }catch(e){ heightsT = null; return false } })()) }
-/* pull in on the left: up to 3 minutes longer so the door is on her side of the road. Only when the side is really known, and less the closer she already is */
-function leftSide(p, from){ const mine = !!nav?.wantLeft; if((!mine && !S.get('leftIn', true)) || nav?.anySide || !p) return null; let sec = Math.min(180, dist(from, p.door || p) * 0.3); if(mine) sec = Math.max(60, sec); if(sec < 36) return null; const q = doorAt(p); return q && {...q, sec} }
+/* pull in on the left, pickup or drop-off: how many seconds longer that may take. Only when the side is really known, and not in the last 110 m: too late to be sent round */
+function leftSide(p, from){ const mine = !!nav?.wantLeft; if((!mine && !S.get('leftIn', true)) || nav?.anySide || !p || dist(from, p.door || p) < 110) return null; const q = doorAt(p); return q && {...q, sec: mine ? 180 : DR.LOOP_S} }
 /* the building, when it's really known which side of the road it's on */
 function doorAt(p){ if(!p || p.face != null) return null; try{ const m = p.door && ['mine','hist'].includes(p.door.kind) && findDoorMark(p), s = m && m.kf === DR.spot(m) && dist(DR.at(m), p.door) < 1 && DR.sidePoint(m); if(s) return s; if(p.rough) return null; const v = lookSpot({...p, title:'', flat:''}); return v.known ? {lat:v.t.lat, lon:v.t.lon} : null }catch(e){ return null } }
 async function localChoices(pts, brg = null){
@@ -2197,11 +2197,13 @@ async function localChoices(pts, brg = null){
   try{
     const job = !!shift || routePref() === 'fast' || ['pickup','drop','door'].includes(flow.stage), to = {...pts[1]}; // the quickest way wins, main road or not; on a job always
     const dp = dest && dist(pts[1], dest.door || dest) < 3 ? dest : null; if(dp && !to.street){ to.street = dp.street || ''; to.block = !!dp.block || ['mine','mapped'].includes(dp.door?.kind) }
-    if(dp) to.side = leftSide(dp, pts[0]); // your marked doors are trusted even round the corner
-    const o = routeOpts({shift:job, brg, alts:3}), rs = AR.routes(pts[0], to, o);
+    const o = routeOpts({shift:job, brg, alts:3}); let rs = AR.routes(pts[0], to, o);
     if(!rs || !rs.length) return null;
-    if(job){ const cost = r => r.duration + (to.side && r.side === 'right' ? to.side.sec : 0); const best = AR.pick(rs, o, to.side ? to.side.sec : 0); rs.sort((a, b) => (b === best) - (a === best) || cost(a) - cost(b)); rs.forEach((r, i) => { r.primary = i === 0 }) } // fewest main-road lights within 2 minutes of the quickest, then the rest by time
+    if(job){ const best = AR.pick(rs, o); rs.sort((a, b) => (b === best) - (a === best) || a.duration - b.duration); rs.forEach((r, i) => { r.primary = i === 0 }) } // fewest main-road lights within 2 minutes of the quickest, then the rest by time
     const bd = dp && doorAt(dp); if(bd){ rs.forEach(r => { r.side = r.side || AR.arriveSide(r, bd) }); // every way says which side the door is on, and one always brings you in on the left if there's one within 4 minutes
+      const ls = leftSide(dp, pts[0]), best = rs.find(r => r.primary) || rs[0]; // it would end with the door on the right: ride round to the left if that's 90 seconds or less
+      if(ls && best.side === 'right'){ const L = DR.leftOnes([...rs, ...(AR.routes(pts[0], {...to, side:{lat:bd.lat, lon:bd.lon, sec:300}}, {...o, alts:0}) || [])], best, ls.sec), l = job ? AR.pick(L, o) : L.sort((a, b) => a.mainPct - b.mainPct)[0];
+        if(l){ rs = [l, ...rs.filter(r => r !== l)]; rs.forEach((r, i) => { r.primary = i === 0 }) } }
       if(!rs.some(r => r.side === 'left')){ const l = AR.leftWay(pts[0], to, o, bd, Math.min(...rs.map(r => r.duration))); if(l) rs.push(l) } }
     rs.forEach(r => { r.pref = r.kind === 'quiet' || r.kind === 'yours' ? 'quiet' : 'fast'; if(r.kind === 'quiet') r.quiet = true });
     return rs;
@@ -2750,7 +2752,7 @@ async function navTick(){
   // arrival
   const toDest = dist(me, dest.door || dest);
   if(!nav.near && toDest < 110){
-    nav.near = true; try{ plainMap() }catch(e){} if(dest.door?.kind !== 'mine') try{ updateDoor(dest) }catch(e){} nav.side = destSide(); // close enough for the buildings to be loaded: look again
+    nav.near = true; try{ plainMap() }catch(e){} if(dest.door?.kind !== 'mine') try{ updateDoor(dest) }catch(e){} nav.side = sureSide(); // close enough for the buildings to be loaded: look again
     const sideTxt = nav.side === 'left' ? 'on your left' : nav.side === 'right' ? 'on your right' : 'ahead';
     if(dest.door){ const c = nav.route.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
     if(!doorNow()) recenter(17.8); // zoom in so the door path is in view
@@ -2774,7 +2776,7 @@ async function navTick(){
     }catch(e){}
     const extra = trip.active ? tripArrived() : '';
     const walk = nav.mode === 'bike' && dest.door && dist(me, dest.door) > 10 ? `. Follow the dotted line, about ${fmtDist(dist(me, dest.door)).replace(' m', ' metres')} to the door` : '';
-    const sd = nav.side || destSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
+    const sd = nav.side || sureSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
     const sv = findDoorMark(dest), ds = nav.doorSay, heard = !!ds && !ds.cut, more = heard ? '' : sv ? DR.say({lock:sv.lock, gate:sv.gate, tip:dest.door?.tip || sv.tip, note:n && n.text}) : n ? 'Note: ' + n.text : ''; // the details were said at 50 m: only again if a turn cut them off, or there was no chance
     const wait = heard && !ds.done; // still being read out: arrive after it, not over it
     if(onward){ speak('You’re at your stop' + sideTxt + (sv && more ? '. ' + more : '') + '. Ride off when you’re ready', wait); popWay() } else speak('You have arrived' + sideTxt + walk + (dest.food ? '. Pickup at ' + dest.title : '') + (more ? '. ' + more : '') + extra, wait);
@@ -2845,6 +2847,8 @@ async function navTick(){
     }
   } else { nav.off = 0; nav.lastOff = 0 }
 }
+/* the same, but only when it's really known: never from a guessed door */
+const sureSide = () => { if(!nav || !dest) return null; if(nav.route.side || ['mine', 'hist', 'mapped'].includes(dest.door?.kind)) return destSide(); const q = AR && doorAt(dest); return q ? AR.arriveSide(nav.route, q) || null : null };
 /* which side of you the destination is, from your direction of travel at the end of the route */
 function destSide(){
   if(!nav || !dest) return null; if(nav.route.side) return nav.route.side; if(AR){ const q = doorAt(dest), s = q && AR.arriveSide(nav.route, q); if(s) return s }

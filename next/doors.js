@@ -74,10 +74,16 @@ D.sayCode = g => { g = String(g || '').trim(); if(!g) return ''; const named = /
   const t = g.replace(/\b(buzzer|flat|bell|button|block)(\s*)(\d{1,3})(?!\d)/gi, (x, w, s, n) => w + ' \u0001' + n + '\u0002').replace(/\u0001(\d+)\u0002|\d+/g, (x, n) => n || x.split('').join(', ')).replace(/#/g, ' hash ').replace(/\*/g, ' star ').replace(/\s+/g, ' ').replace(/ ,/g, ',').trim();
   return named ? t : 'Gate code ' + t };
 /* one line for the last 50 m: side, bike, code, notes. Anything not set is left out */
-D.say = ({side, lock, gate, tip, note}) => { const same = nk(tip) && nk(tip) === nk(note);
-  return [side === 'left' ? 'Door on your left' : side === 'right' ? 'Door on your right' : side === 'ahead' ? 'Door ahead' : '', lock === 'high_risk' ? 'High risk, lock your bike' : lock === 'lock' ? 'Lock your bike' : '', D.sayCode(gate), tip, same ? '' : note].map(x => String(x || '').replace(/\s+/g, ' ').trim().replace(/[.\s]+$/, '')).filter(Boolean).join('. ') };
+D.say = ({side, what = 'Door', lock, gate, tip, note}) => { const same = nk(tip) && nk(tip) === nk(note);
+  return [side === 'left' ? what + ' on your left' : side === 'right' ? what + ' on your right, watch to cross' : side === 'ahead' ? 'Door ahead' : '', lock === 'high_risk' ? 'High risk, lock your bike' : lock === 'lock' ? 'Lock your bike' : '', D.sayCode(gate), tip, same ? '' : note].map(x => String(x || '').replace(/\s+/g, ' ').trim().replace(/[.\s]+$/, '')).filter(Boolean).join('. ') };
 
 /* ---------- which side ---------- */
+/* does the end of a route turn back on itself, even over two quick corners? c = [[lon, lat], ...] */
+D.turnsBack = c => { const S = []; let left = 0; for(let i = c.length - 1; i > 0 && left < 800; i--){ const x = (c[i][0] - c[i-1][0]) * kx(c[i][1]), y = (c[i][1] - c[i-1][1]) * KY, len = Math.hypot(x, y); if(len < 1) continue; left += len; S.push({b:Math.atan2(x, y) * 180 / Math.PI, len}) }
+  return S.some((s, i) => { let m = 0; for(let j = i + 1; j < S.length && m < 45; j++){ if(Math.abs(turn(s.b, S[j].b)) > 155) return true; m += S[j].len } return false }) };
+/* the ways that bring you in with the door on your left for at most `max` seconds more than the one you'd ride anyway */
+D.LOOP_S = 90;
+D.leftOnes = (L, best, max = D.LOOP_S) => L.filter(r => r.side === 'left' && !r.shortcuts && r.duration <= best.duration + max && !D.turnsBack(r.geometry.coordinates));
 /* a spot well inside the door's side of the road, so a GPS fix a few metres out can't flip it */
 D.sidePoint = m => { if(!has(m.brg) || !m.side) return null; const a = (m.brg + (m.side === 'left' ? 270 : 90)) * Math.PI / 180; return {lat:+m.eLat + 12 * Math.cos(a) / KY, lon:+m.eLon + 12 * Math.sin(a) / kx(+m.eLat)} };
 /* the side it's on for the way you're really riding: only when you're on its own road, going along it. '' = can't tell */
