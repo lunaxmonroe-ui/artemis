@@ -1,6 +1,6 @@
 // Checks Artemis's own route-maker against the real street graph: node tools/test-router.mjs (exit code 0 = all good)
 import {createRequire} from 'node:module'; import {readFileSync} from 'node:fs';
-const R = createRequire(import.meta.url)('../router.js');
+const R = createRequire(import.meta.url)('../next/router.js');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if(!c) fails++ };
 let t = Date.now(); R.load(JSON.parse(readFileSync(new URL('../pack/graph.json', import.meta.url)))); ok(Date.now() - t < 3000, `graph loads (${Date.now() - t} ms)`);
 const trips = [

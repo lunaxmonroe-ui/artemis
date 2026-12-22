@@ -73,6 +73,7 @@ function edits(a, b, max){
       cur[j] = Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (same ? 0 : near ? 0.5 : 1)); if(cur[j] < lo) lo = cur[j] } if(lo > max) return 99; prev = cur }
   return prev[b.length];
 }
+A.edits = edits;
 const fuzzCache = new Map();
 function fuzzy(k, idx, id){ // closest real names to a misread one
   if(k.length < 6) return []; const ck = id + k; if(fuzzCache.has(ck)) return fuzzCache.get(ck);
@@ -202,6 +203,20 @@ A.locate = function(a, here){
   }
   if(s && !a.num && c){ const e = onStreet(s, 0, c, []); if(e) return {...e, pc:a.pc} }
   return c ? {lat:c.lat, lon:c.lon, how:'postcode', off:60, pc:a.pc} : null;
+};
+/* what a half-typed address could be, for the list under the search box: {a, q} each, nearest first. "31 beac" finds 31 Beacon Hill,
+   and a street name found in several places gives one of each instead of asking */
+A.options = function(text, here, max = 5){
+  if(!D) return []; const out = [], add = (a, q) => { if(!q || q.ambiguous || q.how === 'postcode' || out.some(o => M(o.q, q) < 40)) return; out.push({a, q}) };
+  const a = A.parse(text), full = a && ((a.num && a.street) || a.block), q = full && A.locate(a); if(q && !q.ambiguous){ add(a, q); return out }
+  const m = String(text).trim().match(/^(?:(?:flat|apt|apartment|unit)\s*(\w{1,4})[\s,]+)?(\d{1,4}[a-z]?)[\s,]+([a-z].{2,})$/i); if(!m) return out;
+  const num = m[2].toUpperCase(), k = full && a.street ? key(a.street) : key(m[3].split(',')[0]); if(k.length < 4) return out;
+  for(const s of D.street.values()){ if(full ? s.k !== k : !s.k.startsWith(k)) continue;
+    const L = s.rows.filter(r => A.covers(r.num, num)).sort((x, y) => (y.num.toUpperCase() === num) - (x.num.toUpperCase() === num) || !!y.mine - !!x.mine), got = [];
+    for(const r of L){ if(got.some(g => M(g, r) < 300)) continue; got.push(r); const ex = r.num.toUpperCase() === num; add({num, flat:m[1] || '', street:s.name, block:'', name:'', pc:r.pc}, {lat:r.lat, lon:r.lon, how:ex ? 'exact' : 'building', off:ex ? r.mine ? 12 : 6 : 15, mine:!!r.mine, pc:r.pc}) } 
+    if(full && !got.length){ const g = []; for(const r of s.rows.slice().sort((x, y) => Math.abs(bare(x.num) - bare(num)) - Math.abs(bare(y.num) - bare(num)))){ if(g.some(x => M(x, r) < 1500)) continue; g.push(r); // that number isn't mapped on any of them: one of each street, so the right one can be picked
+      const e = onStreet(s, bare(num), null, s.rows.filter(x => M(x, r) < 1500).sort((x, y) => Math.abs(bare(x.num) - bare(num)) - Math.abs(bare(y.num) - bare(num)))); if(e) add({num, flat:m[1] || '', street:s.name, block:'', name:'', pc:''}, {...e, by:r.pc}) } } }
+  return (here ? out.sort((x, y) => M(x.q, here) - M(y.q, here)) : out).slice(0, max);
 };
 /* number not mapped: slide along the street to where the number should be. Two clues, weighed together: the postcode's centre
    (a postcode is about 15 doors), and how many doors away the numbers we do know are, measured along the road itself */

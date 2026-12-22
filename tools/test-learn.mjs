@@ -1,6 +1,6 @@
 // Checks Artemis's learning (rides, drop traces, Timeline, avoided streets, "Your way"): node tools/test-learn.mjs (exit code 0 = all good)
 import {createRequire} from 'node:module'; import {readFileSync} from 'node:fs';
-const R = createRequire(import.meta.url)('../router.js');
+const R = createRequire(import.meta.url)('../next/router.js');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if(!c) fails++ };
 R.load(JSON.parse(readFileSync(new URL('../pack/graph.json', import.meta.url))));
 const A = {lat:51.5536, lon:-0.1146}, B = {lat:51.5650, lon:-0.1060};

@@ -19,11 +19,12 @@ jobs:
         with:
           node-version: 22
       - run: node tools/build-addr.mjs
+      - run: node tools/build-food.mjs || echo "Food list not updated, keeping the old one"
       - name: Save the addresses
         run: |
           git config user.name "Artemis zone pack"
           git config user.email "actions@users.noreply.github.com"
-          git add pack/addr.json
+          git add pack/addr.json pack/food.json
           git diff --cached --quiet && exit 0
           git commit -m "Addresses $(date -u +%Y-%m-%d)"
           git pull --rebase origin main
