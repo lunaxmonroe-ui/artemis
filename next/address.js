@@ -26,15 +26,18 @@ A.load = function(addr, names, lines){
   D = {street, pc, blocks, bkey, byLen, bLen, pcc, flats:(addr.flats || []).map(([f, lat, lon]) => ({f, lat, lon})), lines:lines || (() => [])};
   return {streets:street.size, postcodes:Object.keys(D.pcc).length, blocks:blocks.length};
 };
-/* doors you've really delivered to: [{adr:'31C Beacon Hill', lat, lon}], newest first. Only fills in houses nobody has mapped, and only when
-   the spot is on that street. A few visits are averaged, and one stray reading is outvoted */
-A.learn = function(list){ if(!D) return 0; for(const s of D.street.values()) if(s.mine){ s.rows = s.rows.filter(r => !r.mine); s.mine = false }
+/* doors you've really delivered to: [{adr:'31C Beacon Hill', lat, lon}], newest first. Beats the map's own position when the
+   two are within 25 m, and fills in houses nobody has mapped when the spot is on that street. A few visits are averaged, and one stray reading is outvoted */
+A.learn = function(list){ if(!D) return 0; for(const s of D.street.values()) if(s.got){ s.rows = s.rows.filter(r => !r.mine); s.got = s.mine = false }
   const by = new Map(); for(const x of list || []){ const m = String(x.adr || '').match(/^(\d{1,4}[a-z]?)\s+([^,]+)/i); if(!m || !Number.isFinite(x.lat) || !Number.isFinite(x.lon)) continue; const s = D.street.get(key(m[2])); if(!s) continue; const k = m[1].toUpperCase() + '|' + s.k; if(!by.has(k)) by.set(k, {num:m[1].toUpperCase(), s, at:[]}); by.get(k).at.push(x) }
   let n = 0; for(const {num, s, at} of by.values()){ let best = []; for(const a of at.slice(0, 12)){ const g = at.slice(0, 12).filter(b => M(a, b) < 40); if(g.length > best.length) best = g }
     const p = {lat:best.reduce((t, b) => t + b.lat, 0) / best.length, lon:best.reduce((t, b) => t + b.lon, 0) / best.length};
-    if(s.rows.some(r => !r.mine && A.covers(r.num, num) && M(r, p) < 400) || !D.lines(s.name).some(l => l.some((q, i) => i && offLine(p, l[i-1], q) < 45))) continue;
+    const known = s.rows.filter(r => !r.mine && A.covers(r.num, num) && M(r, p) < 400).sort((x, y) => (y.num.toUpperCase() === num) - (x.num.toUpperCase() === num) || M(x, p) - M(y, p))[0]; // that very number before a "1-12"
+    if(known){ if(M(known, p) > 25) continue; // logged too far from the mapped house: a bad GPS reading, or tapped somewhere else
+      s.rows.push({num, lat:p.lat, lon:p.lon, pc:known.pc, street:s.name, k:s.k, mine:true}); s.got = true; n++; continue } // your own door beats the map's
+    if(!D.lines(s.name).some(l => l.some((q, i) => i && offLine(p, l[i-1], q) < 45))) continue;
     const e = onStreet(s, bare(num), null, s.rows.filter(r => !r.mine && M(r, p) < 500)); if(e && e.off < 60 && M(e, p) > 150) continue; // the known numbers say it's further along: tapped somewhere else
-    s.rows.push({num, lat:p.lat, lon:p.lon, pc:'', street:s.name, k:s.k, mine:true}); s.mine = true; n++ } return n };
+    s.rows.push({num, lat:p.lat, lon:p.lon, pc:'', street:s.name, k:s.k, mine:true}); s.mine = s.got = true; n++ } return n };
 /* does this street name exist in more than one part of town? Hops along its own pieces from one end and sees whether any are left far behind */
 const twice = s => { if(s.twice != null) return s.twice; const P = D.lines(s.name).flat().map(q => ({lon:q[0], lat:q[1]})); let left = P.slice(1), todo = P.slice(0, 1); const got = todo.slice();
   while(todo.length){ const p = todo.pop(), rest = []; for(const q of left) if(M(p, q) < 300){ todo.push(q); got.push(q) } else rest.push(q); left = rest } return s.twice = left.some(q => got.every(p => M(p, q) > 1000)) };
@@ -186,7 +189,7 @@ A.locate = function(a, here){
     if(!c && rows.length && rows.some(r => M(r, rows[0]) > 1500)){ if(!here) return {ambiguous:true}; // same street name in two boroughs and no postcode
       const q = rows.filter(r => A.covers(r.num, a.num)); if(q.length > 1 && q.some(r => M(r, q[0]) > 1500)) return {ambiguous:true}; if(q.length) rows = rows.filter(r => M(r, q[0]) < 1500); else return {ambiguous:true} }
     const rank = (x, y) => (y.pc === a.pc) - (x.pc === a.pc) || x.d - y.d, n = bare(a.num);
-    const ex = rows.filter(r => r.num.toLowerCase() === a.num.toLowerCase()).sort(rank)[0]; if(ex) return {lat:ex.lat, lon:ex.lon, how:'exact', off:ex.mine ? 12 : 6, mine:!!ex.mine, pc:a.pc || ex.pc};
+    const ex = rows.filter(r => r.num.toLowerCase() === a.num.toLowerCase()).sort((x, y) => (a.pc && !!x.pc && !!y.pc ? (y.pc === a.pc) - (x.pc === a.pc) : 0) || !!y.mine - !!x.mine || rank(x, y))[0]; if(ex) return {lat:ex.lat, lon:ex.lon, how:'exact', off:ex.mine ? 12 : 6, mine:!!ex.mine, pc:a.pc || ex.pc};
     const same = rows.filter(r => single(r.num) && bare(r.num) === n).sort(rank)[0]; if(same) return {lat:same.lat, lon:same.lon, how:'building', off:15, like:same.num.toUpperCase(), pc:a.pc || same.pc}; // 31 or 31A for 31C: close, but not the same door, and it says so
     const between = () => { // neighbours either side, on the same side of the street
       const side = rows.filter(r => single(r.num) && bare(r.num) % 2 === n % 2).map(r => ({...r, h:bare(r.num)})).sort((x, y) => x.h - y.h); let best = null;

@@ -103,7 +103,7 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   ok(left / n > 0.93, `drop-off on the left offered on ${left} of ${n} trips`); ok(!bad, 'and it really is on the left, never more than 4 minutes longer') }
 // Paste and scan: the route list comes up and waits for Go
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('function autoStart()'), h.indexOf('/* ---------- place card'));
-  ok(/startNav\(autoMode\)/.test(f) && !/setInterval|true, true/.test(f) && !/autoBar/.test(h), 'paste or scan: shows the routes, never sets off on its own'); ok(/goTo\(next, false, !!tap && !riding\(\)\)/.test(h), 'picked up: routes shown on a tap, straight on when riding away') }
+  ok(/startNav\('bike'\)/.test(f) && !/setInterval|true, true/.test(f) && !/autoBar/.test(h), 'paste or scan: shows the routes, never sets off on its own'); ok(/goTo\(next, false, !!tap && !riding\(\)\)/.test(h), 'picked up: routes shown on a tap, straight on when riding away') }
 // Add a stop: a screenshot can be scanned there too, and a late result never lands on a closed card
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('function openWay()'), h.indexOf("$('waySt').onclick"));
   ok(/id="wyS">Scan</.test(f) && /readShot\(f, true\)/.test(f) && /if\(!here\(\)\) return/.test(f), 'add a stop: has a scan button') }
@@ -123,7 +123,7 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   ok(!A.parseAll('Pick up at Public House').length && !A.parseAll('Flat white £3.20\nCoffee House').length, 'no flat number, no made-up building');
   const k = A.parse('Flat 3 Kestrel House, 12 Hornsey Road N7'); ok(k && k.num === '12' && A.key(k.street) === A.key('Hornsey Road'), 'a real street still wins');
   const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
-  ok(/a\.num \|\| a\.block \|\| a\.pc \|\| \(a\.name && a\.flat\)\)\) return oldSearch/.test(h) && /a\.street \|\| a\.pc \|\| a\.name \|\| ''/.test(h) && /loose \|\| \(bk && dist\(x, here\) < 12000\)/.test(h), 'flat in an unmapped building: looked up by its name, near her, never just any match') }
+  ok(/a\.num \|\| a\.block \|\| a\.pc \|\| \(a\.name && a\.flat\)\)\) return oldSearch/.test(h) && /a\.street \|\| a\.name \|\| a\.pc \|\| ''/.test(h) && /loose \|\| \(bk && dist\(x, here\) < 12000\)/.test(h), 'flat in an unmapped building: looked up by its name, near her, never just any match') }
 // Every drop logs the pin against where she really delivered, so door accuracy can be measured
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('function dlDeliver('), h.indexOf('function dlCancel('));
   ok(/rlog\('pin', \{adr:/.test(f) && /err:Math\.round\(dist\(at, to\)\)/.test(f) && /at\.acc !== 99/.test(f), 'pin logged with each drop: where it was, how it was found, and how far the real door was');
@@ -143,7 +143,18 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   let r = null; for(const [st, L] of Object.entries(ad.streets)) if(!r && onMap.has(A.key(st))) for(const x of L) if(/^\d+a$/i.test(x[0]) && x[3] >= 0 && !L.some(y => y !== x && parseInt(y[0]) === parseInt(x[0]))){ r = {num:parseInt(x[0]) + 'Z', street:st, pc:ad.pcs[x[3]], have:x[0]}; break }
   const q = A.locate(r); ok(q && q.how === 'building' && q.like === r.have.toUpperCase() && !q.mine, `${r.num} ${r.street}: only ${r.have} is mapped, so it's called approximate, not exact`);
   ok(/const bad = CO\.why\(p\); if\(bad\)\{ toast/.test(h) && /CO\.why\(\{lat, lon\}\)/.test(h) && !/anchor:'bottom', offset/.test(h) && !/markingDoor/.test(h), 'pins and saved doors are checked, and no marker is nudged off its spot')
-  ok(/body\.aiming :is\([^)]*#peek/.test(h) && /touched \? aimAt\(\) : from/.test(h), 'moving the entrance: nothing covers the map under the cross') }
+  ok(/body\.aiming :is\([^)]*#peek/.test(h) && /touched \? aimAt\(\) : from/.test(h), 'moving the entrance: nothing covers the map under the cross'); ok(/#toast\{[^}]*pointer-events:none/.test(h) && /body\.aiming #toast\{bottom:auto;top:/.test(h), 'messages never block the map, or sit on the cross') }
 // Lime sightings waiting on the phone are sent on a fresh open too, not only on coming back to the app
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'); ok(/setTimeout\(limeSync, \d+\)/.test(h.slice(h.indexOf("addEventListener('online', limeSync)"))), 'Lime sightings: sent on a fresh open') }
+// Push bike only, a postcode is never a place to ride to, and search is centred on Holloway
+{ const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
+  ok(!/routed-car|carAsBike|goWalk|rsSwap|startNav\('walk'\)/.test(h) && /routed-foot/.test(h), 'no car routes and no walking routes, except the line from the street to the door');
+  ok(/if\(!via && needDoor\(\)\) return/.test(h) && /if\(p\.rough\) destMarker\.remove\(\)/.test(h) && !/Postcode area only|postcode area only/.test(h), 'postcode only: no pin and no route, it asks for the house');
+  ok(/HUB = \{lat:51\.555, lon:-0\.115\}/.test(h) && (h.match(/lat=\$\{HUB\.lat\}|proximity=\$\{HUB\.lon\}/g) || []).length === 2, 'search is centred on 51.555, -0.115') }
+{ const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = h.slice(h.indexOf('const paint = '), h.indexOf("$('rsGo').onclick")); ok(/\n    paint\(\);\n    getMain\(2\);/.test(f), 'choose a route: the list is drawn as soon as it opens') }
+// Her own door beats the map's position for the same house, unless it was logged too far away
+{ const at = (r, m) => ({adr:`${r.num} ${r.street}`, lat:r.lat + m / 110540, lon:r.lon}), L = []; for(const [st, X] of Object.entries(ad.streets)) if(L.length < 200 && onMap.has(A.key(st))) for(const x of X) if(/^\d+$/.test(x[0]) && x[3] >= 0 && X.filter(y => y[0] === x[0]).length === 1){ L.push({num:x[0], street:st, lat:x[1], lon:x[2], pc:ad.pcs[x[3]]}); break }
+  const q = r => A.locate({num:r.num, street:r.street, pc:r.pc}), before = L.map(r => q({...r, pc:''})); A.learn(L.map(r => at(r, 20))); const near = L.filter(r => { const p = q(r); return p.mine && p.how === 'exact' && Math.abs(M(p, r) - 20) < 2 }).length, asks = L.filter((r, i) => q({...r, pc:''})?.ambiguous && !before[i]?.ambiguous).length;
+  A.learn(L.map(r => at(r, 90))); const far = L.filter(r => q(r).mine).length; A.learn([]); const clean = L.filter(r => q(r).mine).length;
+  ok(near >= L.length * 0.97, `your own door 20 m from the map's is used: ${near} of ${L.length}`); ok(!far, 'one logged 90 m away is ignored'); ok(!asks && !clean, 'learning a door never makes a street ask for its postcode, and nothing is left behind') }
 process.exit(fails ? 1 : 0);
