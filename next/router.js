@@ -104,6 +104,11 @@ R.spot = function(p){ if(!G) return null; // a road a camera car drives down, on
   const key = streetKey(p.street), all = edgesNear(p, 90).filter(x => G.cls[x[0]] <= 3 && !(G.bits[x[0]] & E_WALK)); if(!all.length) return null;
   const named = key ? all.filter(x => G.name[x[0]] >= 0 && G.nkey[G.name[x[0]]] === key) : [], b = (named.length ? named : all).map(x => [x, x[2] + (named.length ? 0 : (G.cls[x[0]] === 3 ? 30 : 0) + (G.name[x[0]] < 0 ? 20 : 0))]).sort((x, y) => x[1] - y[1])[0][0];
   const i = G.from[b[0]], j = G.to[b[0]]; return {lon:G.lon[i] + (G.lon[j] - G.lon[i]) * b[1], lat:G.lat[i] + (G.lat[j] - G.lat[i]) * b[1], d:b[2], brg:G.brgs[b[0]]} };
+/* the best way to ride up to a door: along its own road, in a direction you're allowed to cycle, with the door on the left if that's possible. at: a spot on the door's side of the road */
+R.kerb = function(p, at){ if(!G || !at) return null; const key = streetKey(p.street), all = edgesNear(p, 90).filter(x => G.cls[x[0]] <= 3 && !(G.bits[x[0]] & (E_WALK | E_STEPS))); if(!all.length) return null;
+  const named = key ? all.filter(x => G.name[x[0]] >= 0 && G.nkey[G.name[x[0]]] === key) : [], L = (named.length ? named : all).map(x => [x, x[2] + (named.length ? 0 : (G.cls[x[0]] === 3 ? 30 : 0) + (G.name[x[0]] < 0 ? 20 : 0))]).sort((x, y) => x[1] - y[1]), b = G.brgs[L[0][0][0]];
+  const ways = L.filter(x => x[1] < L[0][1] + 1.5).map(x => ({brg:Math.round(G.brgs[x[0][0]]) % 360, side:sideOn(x[0][0], at), off:Math.abs(angDiff(b, G.brgs[x[0][0]]))})).filter(x => x.side && (x.off < 25 || x.off > 155));
+  return ways.find(x => x.side === 'left') || ways[0] || null };
 R.built = () => G && G.built;
 
 R.covers = function(p){

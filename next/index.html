@@ -262,6 +262,13 @@ body:has(#ask.show) #peek:not(.big){top:calc(env(safe-area-inset-top) + 290px)}b
 #ask{left:10px;right:10px;border:0;border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.24)}#ask .ar button{border:0;border-radius:12px;background:#f0f0f0}#ask .ar button.y{background:#000;color:#fff}
 #ask{padding:14px 16px}#ask b{font-size:21px;font-weight:800;color:#000}#ask small{font-size:15px;font-weight:500;color:#444}#ask .ar button{min-height:56px;font-size:18px;font-weight:700}#ask .ar button.y{flex:1.6}
 body:has(#navTop:not(.hide)) #ask{top:calc(var(--st) + 112px)}
+#doorNow{position:fixed;left:10px;right:10px;top:calc(var(--st) + 112px);z-index:6;border-radius:16px;background:#000;color:#fff;padding:12px 16px;box-shadow:0 4px 16px rgba(0,0,0,.28);border:3px solid #fff}#doorNow.hide{display:none}
+#doorNow b{display:block;font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.3px;text-align:center}#doorNow.l{background:#0a6b35}#doorNow.l b{text-align:left}#doorNow.r{background:#1450c4}#doorNow.r b{text-align:right}
+#doorNow span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:20px;line-height:1.25;font-weight:700;margin-top:6px}#doorNow span:empty{display:none}
+body:has(#doorNow:not(.hide)) #ask{top:auto;bottom:calc(var(--sb) + 8px)}body.doorlast #navTop{visibility:hidden}
+body:has(#doorNow.r:not(.hide)) #peek:not(.big){right:auto;left:10px}body:has(#doorNow.r:not(.hide)) #peek.tuck:not(.big){transform:translateX(-145px)}body:has(#doorNow.r:not(.hide)) #peek:not(.big) .tab{left:auto;right:-46px;border-radius:0 14px 14px 0}
+body:has(#doorNow:not(.hide)) #menuBtn{visibility:hidden}
+body.aiming #doorNow,body:has(#look:not(.hide)) #doorNow{display:none}body:has(#doorNow:not(.hide)) #peek:not(.big){top:var(--dn,260px)}
 #pill{border:0;border-radius:16px;font-size:17px;font-weight:600}
 /* route labels and picker */
 .altTag{border:0;border-radius:10px;color:#000;font-weight:600}.altTag:after{border-top-color:#fff}
@@ -377,6 +384,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <svg id="navArrow" viewBox="0 0 24 24" fill="#fff"><path d="M12 3l6 9h-4v9h-4v-9H6z"/></svg>
   <div><div id="navDist"></div><div id="navText"></div></div>
 </div>
+<div id="doorNow" class="hide" role="status"><b></b><span></span></div>
 <div id="tagBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:8;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How was this drop?</b><button class="ib" id="tagX" aria-label="Skip">✕</button></div>
   <div class="chips" id="tagChips"></div>
@@ -440,17 +448,18 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612221500"></script>
-<script src="coord.js?v=202612221500"></script>
-<script src="address.js?v=202612221500"></script>
-<script src="names.js?v=202612221500"></script>
-<script src="aim.js?v=202612221500"></script>
-<script src="shift.js?v=202612221500"></script>
-<script src="photo.js?v=202612221500"></script>
+<script src="router.js?v=202612221700"></script>
+<script src="coord.js?v=202612221700"></script>
+<script src="address.js?v=202612221700"></script>
+<script src="names.js?v=202612221700"></script>
+<script src="doors.js?v=202612221700"></script>
+<script src="aim.js?v=202612221700"></script>
+<script src="shift.js?v=202612221700"></script>
+<script src="photo.js?v=202612221700"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612221500';
+const VERSION = '202612221700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -946,6 +955,7 @@ async function suggest(v){
   const kv = normAddr(v);
   const mine = favs.filter(f => f.name.toLowerCase().includes(v.toLowerCase()) || (kv.length >= 4 && normAddr(f.name).includes(kv))).slice(0,3)
     .map(f => ({title:f.name, sub:'Saved · '+f.cat, lat:f.lat, lon:f.lon, pc:f.pc||'', num:f.num||''}));
+  for(const h of doorHits(v).slice(0, 3)){ const x = doorPlace(h.d); if(!sameSpot(x, mine)) mine.push(x) }
   // every source runs at the same time and the list fills in as each one answers:
   // restaurant names come from the zone pack on the phone, so they show straight away
   let ph = [], fx = null, nm = [], mb = [], op = [];
@@ -960,7 +970,7 @@ async function suggest(v){
       const named = list.filter(x => x.food || x.learned), rest = list.filter(x => !(x.food || x.learned));
       list = [...named, ...rest.sort((a, b) => dd(a) - dd(b))] }
     if(op.length) list = [...op, ...list.filter(x => !op.some(o => x.num && String(x.num).toUpperCase() === o.num && dist(x, o) < 150))];
-    const all = [...mine, ...list];
+    const all = [...mine, ...list.filter(x => !sameSpot(x, mine))];
     const box = $('sug');
     if(!all.length){ box.classList.add('hide'); return }
     box.innerHTML = all.map(sugBtn).join('');
@@ -1204,7 +1214,7 @@ async function pickNumber(p){
       const s = p.street || (st.length === 1 ? st[0] : ''); return s ? use({num:n, street:s}) : toast('Add the street name too', 3000) }
     const a = A && A.parse(v + (p.pc && !postcodeOf(v) ? ', ' + p.pc : '')); a && (a.num || a.block) ? use(a) : toast('Type the house number and street', 3000) };
   chips(all); $('cnGo').onclick = find; $('cnIn').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); find() } };
-  if(own) $('cnPut').onclick = () => confirmDoor(p, p, at => { const q = {...p, lat:at.lat, lon:at.lon, how:'placed', src:'yours', off:5}; delete q.rough; delete q.door; settle(q); if((p.num && p.street) || BLD.test(p.title)){ const m = saveDoor(dest, at.lat, at.lon); askTip(m) } else toast('Placed', 2000) });
+  if(own) $('cnPut').onclick = () => confirmDoor(p, p, at => { const q = {...p, lat:at.lat, lon:at.lon, how:'placed', src:'yours', off:5}; delete q.rough; delete q.door; settle(q); if((p.num && p.street) || BLD.test(p.title) || DR.nameOf(dest)){ const m = saveDoor(dest, at.lat, at.lon, true); askTip(m) } else toast('Placed', 2000) });
   box.classList.remove('hide'); $('card').classList.add('asking'); // nothing to Go to yet
 }
 /* true = no real door yet: keep the card up and ask, instead of riding to the middle of a postcode */
@@ -1226,12 +1236,14 @@ async function smartSearch(raw, given, at){
   $('sug').classList.add('hide');
   const mine = !given && mySpot(text);
   if(mine){ showPlace({title:mine.name, sub:'Your saved spot · ' + mine.cat, lat:mine.lat, lon:mine.lon, pc:mine.pc || postcodeOf(text) || '', num:mine.num || '', street:''}, true); return true }
+  const sd = !given && doorTyped(text); if(sd){ showPlace(sd, true); return true } // your own door, signal or not
   toast('Finding address…', 1500);
-  const A = await within(addrPack(), 9000); if(!A) return oldSearch(raw);
+  const last = () => { const d = !given && doorTyped(text, true); if(d){ showPlace(d, true); return true } return oldSearch(raw) };
+  const A = await within(addrPack(), 9000); if(!A) return last();
   const a = given || A.parse(raw);
   if(!given && a && a.pc && !a.num && !a.block && !a.flat && !PC_ONLY.test(text)){ const s = await shopAt(text, a); if(s){ showPlace(s, true); return true } } // "Zambrero, N7 6AG": the shop, not a question about house numbers
-  if(!a || !(a.num || a.block || a.pc || (a.name && a.flat))){ if(!given && A.options(text, me || HUB).length){ toast('Pick the right one', 3000); $('q').value = text; suggest(text); return false } return oldSearch(raw) }
-  const p = await resolvePlace(a, at); if(!p) return oldSearch(raw);
+  if(!a || !(a.num || a.block || a.pc || (a.name && a.flat))){ if(!given && A.options(text, me || HUB).length){ toast('Pick the right one', 3000); $('q').value = text; suggest(text); return false } return last() }
+  const p = await resolvePlace(a, at); if(!p) return last(); if(p.rough && a.num){ const d = !given && doorTyped(text, true); if(d){ showPlace(d, true); return true } }
   if(p.ambiguous){ toast(`There's more than one ${a.street} in London. Add the postcode`, 5000); $('q').value = text; suggest(text); return false }
   showPlace(p, true); if(p.rough || p.near){ try{ rlog('miss', {kind:p.rough ? 'postcode centre only' : p.est || 'nearest part of the street', off:p.off, area:areaOf(p.pc)}) }catch(e){} }
   return p.rough ? 'rough' : true;
@@ -1561,12 +1573,16 @@ function logDrop(){
 }
 function hideTags(){ clearTimeout(tagT); $('tagBar').classList.add('hide') }
 const BLD = /\b(house|court|lodge|mansions?|tower|point|building|estate|heights|apartments)$/i; // a building's own name is remembered too, within 600 m
-function saveDoor(p, lat, lon){
+/* placed: put there by hand on the map, so it's exact. Otherwise it's where the phone said you stood */
+function saveDoor(p, lat, lon, placed = false){
   const bad = CO.why({lat, lon}); if(bad){ toast(CO.SAY[bad].replace('no pin was dropped', "the door wasn't saved"), 3500); return null }
   lat = +lat; lon = +lon;
-  let m = findDoorMark(p);
+  const name = DR.nameOf(p); let m = findDoorMark(p); if(m && m.name && DR.nk(m.name) !== DR.nk(name)) m = null; // two kitchens at one address each keep their own door
   if(m) Object.assign(m, {eLat:lat, eLon:lon, auto:false});
-  else { m = {id:uid(), key:noteKey(p.pc, p.num), aKey: /\d/.test(p.title || '') || BLD.test(p.title || '') ? normAddr(p.title) : '', lat:p.lat, lon:p.lon, label:p.title, eLat:lat, eLon:lon}; doors.push(m) }
+  else { const at = p.rough || p.near ? {lat, lon} : p; m = {id:uid(), key:noteKey(p.pc, p.num), aKey: /\d/.test(p.title || '') && !name || BLD.test(p.title || '') ? normAddr(p.title) : '', lat:at.lat, lon:at.lon, label:p.title, eLat:lat, eLon:lon}; doors.push(m) }
+  m.how = placed ? 'placed' : 'gps'; if(name && !m.name) m.name = name; if(p.food || p.pickup) m.food = true;
+  if(!m.pc && p.pc) m.pc = p.pc; if(!m.num && p.num) m.num = String(p.num); if(!m.street && p.street) m.street = p.street; if(!m.addr) m.addr = p.addr || (p.num && p.street ? p.num + ' ' + p.street : p.street || '');
+  doorKerb(m); nameCache.clear(); clearTimeout(saveDoor.t); saveDoor.t = setTimeout(doorSync, 1500);
   S.set('doors', doors); if(p === dest){ $('doorBtn').textContent = 'Move entrance'; updateDoor(p) }
   return m;
 }
@@ -1576,7 +1592,7 @@ function askTip(m){
   $('tipIn').value = m.tip || '';
   $('tipQuick').innerHTML = TIPS.map(t => `<button class="chip" data-t="${t}">${t}</button>`).join('');
   $('tipQuick').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return; const v = $('tipIn').value.trim(); $('tipIn').value = v ? v + ', ' + b.dataset.t.toLowerCase() : b.dataset.t };
-  $('tipSave').onclick = () => { m.tip = $('tipIn').value.trim(); S.set('doors', doors); $('tipBar').classList.add('hide'); if(dest) updateDoor(dest); toast(m.tip ? 'Entrance and tip saved' : 'Entrance saved') };
+  $('tipSave').onclick = () => { m.tip = $('tipIn').value.trim(); S.set('doors', doors); doorSync(); $('tipBar').classList.add('hide'); if(dest) updateDoor(dest); toast(m.tip ? 'Entrance and tip saved' : 'Entrance saved') };
   $('tipX').onclick = () => { $('tipBar').classList.add('hide'); toast('Entrance saved') };
   $('tipBar').classList.remove('hide');
 }
@@ -1590,18 +1606,43 @@ function gateNear(p){
 $('tagX').onclick = hideTags;
 
 /* ---------- entrances: yours > mapped > best guess ---------- */
-let doors = S.get('doors', []), doorMarker = null;
+const DR = ArtemisDoors; let doors = S.get('doors', []), doorMarker = null;
+/* which way to ride up to a saved door, and which side it's on then. Worked out once for each position and kept with the door */
+function doorKerb(m){ try{
+  if(!AR || !AR.ready()) return false; const d = DR.at(m); m.kf = DR.spot(m); m.side = ''; m.brg = null; if(!AR.covers(d)) return true; const st = m.street || (AD && AD.ready() ? AD.streetNear(d) : '');
+  const v = lookSpot({title:'', lat:m.lat, lon:m.lon, street:st, num:m.num || '', pc:m.pc || '', block:m.how === 'placed', door:{...d, kind:'mine', exact:m.how === 'placed'}}), k = v.known && AR.kerb({...d, street:st}, v.t);
+  if(k){ m.side = k.side; m.brg = k.brg } }catch(e){} return true }
+const doorNote = m => (notes.find(n => (m.key && n.key === m.key) || ((!m.key || !n.key) && dist(n, m) < 8)) || {}).text || '';
+function doorNoteSet(m, text){ const n = notes.find(n => (m.key && n.key === m.key) || ((!m.key || !n.key) && dist(n, m) < 8)); if(n) n.text = text; else notes.push({id:uid(), lat:m.lat, lon:m.lon, label:m.label || m.name || 'Saved door', key:m.key || '', pc:m.pc || '', num:m.num || '', text, updated:Date.now()}) }
+/* saved doors <-> your Supabase (table saved_doors). The phone's list is what the app uses, signal or not; anything not uploaded yet waits here */
+let doorBusy = false, doorPullT = 0; const doorSynced = () => { const who = dlSess?.email || '', w = S.get('doorSync', {who, ids:{}}); return who && w.who && w.who !== who ? {who, ids:{}} : {who:who || w.who, ids:w.ids || {}} }; // another account starts from nothing
+function doorTidy(w){ let ch = 0; for(const m of doors) if(m.name == null && !m.key && !m.aKey){ m.name = DR.nameOf({title:m.label}); ch++ }
+  ch += DR.stamp(doors, doorNote, w.ids, Date.now()); let left = 25;
+  for(const m of doors) if(m.kf !== DR.spot(m) && CO.ok(DR.at(m))){ if(!left-- || !doorKerb(m)) break; m.sg = DR.sig(DR.row(m, doorNote(m))); ch++ } // working out the side isn't a change of yours, so it doesn't count as newer
+  if(ch) S.set('doors', doors) }
+async function doorSync(){
+  if(doorBusy) return; doorBusy = true;
+  try{ let w = doorSynced(); doorTidy(w); if(!navigator.onLine) return; const tok = await sbToken(); if(!tok) return; w = doorSynced(); const keep = () => S.set('doorSync', w);
+    if(Date.now() - doorPullT > 600000){ const rows = []; // what other phones saved, and everything after a cleared phone
+      for(let at = 0; ; at += 500){ const r = await sbFetch('/rest/v1/saved_doors?select=*&order=id&limit=500&offset=' + at, {}, tok); if(!r.ok) return rlog('error', 'saved doors read ' + r.status); const L = await r.json(); rows.push(...L); if(L.length < 500) break }
+      doorPullT = Date.now(); const n0 = notes.length; if(DR.merge(doors, rows, doorNote, doorNoteSet, w.ids, CO.ok)){ S.set('notes', notes); nameCache.clear(); if(notes.length !== n0) drawMine(); if(dest && !nav) updateDoor(dest) } S.set('doors', doors); keep() }
+    const send = async L => sbFetch('/rest/v1/saved_doors?on_conflict=user_id,client_id', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(L.map(x => x.row))}, tok);
+    const L = DR.waiting(doors, doorNote, w.ids, CO.ok).slice(0, 200); if(!L.length) return; const r = await send(L);
+    if(r.ok) L.forEach(x => { w.ids[x.id] = x.sig }); else { rlog('error', 'saved doors ' + r.status); if(r.status === 400) for(const x of L.slice(0, 40)) if((await send([x])).ok) w.ids[x.id] = x.sig } // one bad row doesn't hold up the rest
+    keep();
+  }catch(e){} finally{ doorBusy = false } }
+window.addEventListener('online', () => doorSync()); setTimeout(doorSync, 7000); setInterval(doorSync, 45000); document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') setTimeout(doorSync, 1500) });
+/* saved doors in search: your own places first, with no signal too */
+const doorPlace = m => ({title:m.name || m.label || 'Saved door', sub:['Your saved door', m.name ? m.addr : '', m.pc].filter(Boolean).join(' · '), ...DR.at(m), pc:m.pc || (m.key || '').split('|')[0] || '', num:m.num || (m.key || '').split('|')[1] || '', street:m.street || '', addr:m.addr || '', ...(m.food ? {food:true, pickup:m.name || m.label} : {}), how:'exact', src:'yours', ico:'🚪', been:true});
+const doorHits = v => PC_ONLY.test(v) ? [] : DR.find(doors, v, normAddr);
+const sameSpot = (x, L) => L.some(m => nameKey(m.title) === nameKey(x.title) && dist(m, x) < 150);
+/* the one saved door typed out in full. Without a postcode an address only counts when nothing else is known, as another street can have the same name, and a name goes through the name search, as another branch may be closer */
+const doorTyped = (v, sure) => { const L = doorHits(v).filter(h => h.exact); return L.length && (L[0].pc || (L.length === 1 && sure && !L[0].d.name)) ? doorPlace(L[0].d) : null };
 function findDoorMark(p){
   const k = noteKey(p.pc, p.num), a = typeof normAddr === 'function' ? normAddr(p.title) : '';
-  const byName = doors.find(d => (k && d.key === k) || (a.length >= 6 && d.aKey && d.aKey === a && (/\d/.test(a) || dist({lat:d.eLat, lon:d.eLon}, p) < 600)));
-  if(byName) return byName;
-  // by distance only for doors saved WITHOUT an address (pins), and only very close: in a terrace, next door is 5-10 m away
-  const hasAddr = !!k || (a.length >= 6 && /\d/.test(p.title || ''));
-  let best = null, bd = Infinity;
-  for(const d of doors){ if(hasAddr && (d.key || d.aKey)) continue; const m = Math.min(dist(d, p), dist({lat:d.eLat, lon:d.eLon}, p)); if(m < bd){ bd = m; best = d } }
-  if(!best || bd > (hasAddr ? 12 : 25)) return null;
+  const best = DR.match(doors, p, k, a); if(!best) return null;
   // learn this address for next time (e.g. "31c Beacon Hill"), so search, paste and scan all find your door
-  if(a.length >= 6 && /\d/.test(p.title || '') && !best.aKey){ best.aKey = a; best.label = p.title; if(k) best.key = k; S.set('doors', doors) }
+  if(a.length >= 6 && /\d/.test(p.title || '') && !best.aKey && !best.key && !best.name && !DR.nameOf(p)){ best.aKey = a; best.label = p.title; if(k) best.key = k; S.set('doors', doors) }
   return best;
 }
 const toXY = (c, o) => [(c[0]-o.lon)*Math.cos(o.lat*Math.PI/180)*111320, (c[1]-o.lat)*110540];
@@ -1685,7 +1726,7 @@ function loggedDoor(p){ const a = normAddr(p.title || ''), l = a.length >= 6 && 
 function updateDoor(p){
   if(p !== dest) return;
   let door = null; const mine = findDoorMark(p);
-  if(mine && !mine.auto && CO.ok({lat:mine.eLat, lon:mine.eLon})) door = {lat:mine.eLat, lon:mine.eLon, kind:'mine', tip:mine.tip || ''};
+  if(mine && !mine.auto && CO.ok({lat:mine.eLat, lon:mine.eLon})) door = {lat:mine.eLat, lon:mine.eLon, kind:'mine', tip:mine.tip || '', exact:mine.how === 'placed'};
   if(!door) door = flatsDoor(p); // "Flats 1-12" on the entrance itself beats everything but your own mark
   if(!door && mine){ const l = loggedDoor(p); door = {lat:l ? l.lat : mine.eLat, lon:l ? l.lon : mine.eLon, kind:'hist', tip:mine.tip || ''} } // the latest drop you logged here beats the first one
   if(!door && p.rough){ p.door = null; doorMarker?.remove(); $('cDoor').classList.add('hide'); return } // postcode only: any door would be a wild guess
@@ -1850,11 +1891,12 @@ $('noteBtn').onclick = () => {
     const text = $('nText').value.trim(); if(!text) return closeModal();
     if(n){ n.text = text; n.updated = Date.now() }
     else notes.push({id:uid(), lat:dest.lat, lon:dest.lon, label:dest.title, key:noteKey(dest.pc, dest.num), pc:dest.pc||'', num:dest.num||'', text, updated:Date.now()});
-    S.set('notes', notes); drawMine(); closeModal(); showPlace(dest, false); toast('Note saved');
+    S.set('notes', notes); drawMine(); closeModal(); showPlace(dest, false); toast('Note saved'); doorSync();
   };
   if(n) $('nDel').onclick = () => { notes = notes.filter(x => x !== n); S.set('notes', notes); drawMine(); closeModal(); showPlace(dest, false) };
 };
 
+function doorState(){ const n = doors.length, w = DR.waiting(doors, doorNote, doorSynced().ids, CO.ok).length; return !n ? 'No saved doors yet' : `${n} saved door${n === 1 ? '' : 's'} · ` + (!dlSess && !S.get('dlSb', null) ? 'on this phone only. Sign in to keep a copy' : w ? `${w} waiting to upload` : 'all backed up') }
 $('menuBtn').onclick = () => {
   const favList = favs.length ? favs.slice().sort((a,b) => CATS.indexOf(a.cat)-CATS.indexOf(b.cat)).map(f => `<div class="li"><span class="dot"></span><div>${esc(f.name)}<small>${esc(f.cat)}</small></div><button class="ib" data-go="${f.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No saved spots yet. Press and hold the map, or tap the pin button, to save one.</p>';
   const noteList = notes.length ? notes.map(n => `<div class="li"><span class="dot" style="background:#e0b400"></span><div>${esc(n.label)}<small>${esc(n.text.slice(0,60))}</small></div><button class="ib" data-go="${n.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No notes yet.</p>';
@@ -1866,7 +1908,7 @@ $('menuBtn').onclick = () => {
     <h3 style="margin-top:20px">Address search</h3><div class="row" style="margin-top:0"><button class="btn${S.get('mbx','') ? '' : ' p'}" id="mbxBtn">${S.get('mbx','') ? 'Better address search: On' : 'Turn on better address search'}</button></div>
     <h3 style="margin-top:20px">Look around</h3><div class="row" style="margin-top:0"><button class="btn${S.get('gkey','') ? '' : ' p'}" id="gkBtn">${S.get('gkey','') ? 'Google Street View: On' : 'Add Google Street View'}</button></div><div class="row" style="margin-top:8px"><button class="btn" id="gfBtn">${S.get('gfind', false) ? 'Exact house from Google: On' : 'Set up exact house from Google'}</button></div>
     <h3 style="margin-top:20px">Backup</h3><p style="color:var(--mut);margin:0 0 8px">Your spots and notes live on this phone only. Copy a backup now and then and keep it in Notes.</p>
-    <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div>
+    <div class="row" style="margin-top:0"><button class="btn" id="bCopy">Copy backup</button><button class="btn" id="bRestore">Restore</button></div><p style="color:var(--mut);font-size:15px;margin:8px 0 0">${doorState()}</p>
     <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#14B85A">green door</b> entrances · <b style="color:#14B85A">dashed door</b> likely entrance (our best guess) (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#14B85A">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#FF1A8C">hot pink</b> directions. Map data © OpenStreetMap contributors.</p>
     <p style="color:var(--mut);font-size:12px;margin-top:10px">Artemis version ${VERSION}</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
@@ -1985,20 +2027,36 @@ function frame(now){
     lastCam = now; const o = {center:[disp.lon, disp.lat]};
     if(headingUp && dispH != null) o.bearing = dispH;
     // only move the map when something actually changed (stops constant redraws when you're standing still)
+    const dz = doorZoom(), z = map.getZoom(); if(dz != null && Math.abs(dz - z) > 0.02) o.zoom = z + (dz - z) * Math.min(1, 0.06 * step);
     const c = map.getCenter(), moved = dist({lat:c.lat, lon:c.lng}, disp) > 0.25, turned = o.bearing != null && Math.abs(((o.bearing - map.getBearing() + 540) % 360) - 180) > 0.4;
-    if(moved || turned) map.jumpTo(o);
+    if(moved || turned || o.zoom != null) map.jumpTo(o);
   }
 }
 /* keep the arrow two thirds down the bit of map you can see above the card */
 function navPad(){ if(!nav) return {top:0, bottom:0, left:0, right:0}; const h = window.innerHeight, c = $('navBot').offsetHeight || 0, y = (h - c) * 0.7; return {top:Math.max(0, Math.round(2 * y - h + c)), bottom:c, left:0, right:0} }
 const NAV_Z = 16; // wide enough to see the other ways and the next few turns. Pinch to change it: your zoom is kept for the ride
-map.on('zoomend', e => { if(nav && !nav.near && e.originalEvent) nav.userZ = Math.max(13.5, Math.min(18.5, map.getZoom())) });
+map.on('zoomend', e => { if(nav && nav.pre && e.originalEvent) nav.preOwn = map.getZoom(); // your own pinch wins
+  if(nav && !nav.near && e.originalEvent) nav.userZ = Math.max(13.5, Math.min(18.5, map.getZoom())) });
+/* the last 100 m to a saved door: the map closes in with you and the door both in view, and says which side it's on */
+const doorNow = () => nav && nav.pre && dest && dest.door && ['mine','hist'].includes(dest.door.kind) ? dest.door : null;
+function doorZoom(){ const d = doorNow(); if(!d || nav.preOwn || !disp) return null; const c = $('navBot').offsetHeight || 0, y = (window.innerHeight - c) * 0.7, top = $('doorNow').offsetTop + $('doorNow').offsetHeight + 88; return DR.zoom(disp, d, headingUp && dispH != null ? dispH : map.getBearing(), Math.max(60, y - top), Math.max(50, window.innerHeight - c - y - 40), window.innerWidth / 2 - 50) }
+function doorTick(toDest){
+  const el = $('doorNow'), left = nav.route.distance - (nav.at || 0), m = findDoorMark(dest), live = DR.live(m, me); // 100 m as the crow flies can still be a long way round: then it waits until you're nearly there
+  const on = nav.pre ? toDest < 140 : toDest <= 100 && (left < 180 || !!live || nav.arrived), was = !!nav.pre;
+  if(!on){ if(was){ nav.pre = false; nav.preSide = ''; el.classList.add('hide'); document.body.classList.remove('doorlast'); if(follow) recenter() } return }
+  nav.pre = true; if(live) nav.preSide = live; const sd = nav.preSide || (nav.near ? nav.side : '') || destSide(), n = findNote(dest), tip = dest.door?.tip || (m && m.tip) || '';
+  const say = sd === 'left' ? '◀ DOOR ON LEFT' : sd === 'right' ? 'DOOR ON RIGHT ▶' : sd === 'ahead' ? '▲ DOOR AHEAD' : 'DOOR CLOSE BY', info = [nav.arrived ? '' : fmtDist(toDest), tip, n && n.text !== tip ? n.text : ''].filter(Boolean).join(' · ');
+  el.className = sd === 'left' ? 'l' : sd === 'right' ? 'r' : ''; const [b, i] = el.children; if(b.textContent !== say) b.textContent = say; if(i.textContent !== info) i.textContent = info;
+  const t = $('navTop'), last = nav.arrived || nav.i >= nav.steps.length - 1; document.body.classList.toggle('doorlast', last); // no turns left: the badge takes the top banner's place
+  el.style.top = t.offsetTop + (last ? 0 : t.offsetHeight + 8) + 'px'; document.body.style.setProperty('--dn', el.offsetTop + el.offsetHeight + 14 + 'px');
+  if(!was && follow) recenter();
+}
 function recenter(zoom){
   if(!me) return; const h = dispH ?? heading(), c = disp || me;
   const opts = {center:[c.lon, c.lat], duration:650, padding:navPad()};
   if(headingUp && h != null) opts.bearing = h;
-  if(zoom) opts.zoom = zoom; else if(nav) opts.zoom = nav.near ? Math.max(17.4, map.getZoom()) : nav.userZ || NAV_Z; else if(map.getZoom() < 16) opts.zoom = 17;
-  if(nav) opts.pitch = 48; // satellite tilts while navigating
+  if(zoom) opts.zoom = zoom; else if(nav) opts.zoom = doorZoom() ?? (nav.near && !nav.preOwn ? Math.max(17.4, map.getZoom()) : nav.preOwn || nav.userZ || NAV_Z); else if(map.getZoom() < 16) opts.zoom = 17;
+  if(nav) opts.pitch = doorNow() ? 0 : 48; // satellite tilts while navigating; flat at the door, so left looks left
   camUntil = performance.now() + 700; map.easeTo(opts);
 }
 $('locBtn').onclick = () => { startGPS(); follow = true; $('locBtn').classList.add('on'); if(me) recenter(); else toast('Finding you…') };
@@ -2113,7 +2171,7 @@ function loadHeights(){ return heightsT || (heightsT = (async () => { const k = 
 /* pull in on the left: up to 3 minutes longer so the door is on her side of the road. Only when the side is really known, and less the closer she already is */
 function leftSide(p, from){ const mine = !!nav?.wantLeft; if((!mine && !S.get('leftIn', true)) || nav?.anySide || !p) return null; let sec = Math.min(180, dist(from, p.door || p) * 0.3); if(mine) sec = Math.max(60, sec); if(sec < 36) return null; const q = doorAt(p); return q && {...q, sec} }
 /* the building, when it's really known which side of the road it's on */
-function doorAt(p){ if(!p || p.rough || p.face != null) return null; try{ const v = lookSpot({...p, title:'', flat:''}); return v.known ? {lat:v.t.lat, lon:v.t.lon} : null }catch(e){ return null } }
+function doorAt(p){ if(!p || p.face != null) return null; try{ const m = p.door && ['mine','hist'].includes(p.door.kind) && findDoorMark(p), s = m && m.kf === DR.spot(m) && dist(DR.at(m), p.door) < 1 && DR.sidePoint(m); if(s) return s; if(p.rough) return null; const v = lookSpot({...p, title:'', flat:''}); return v.known ? {lat:v.t.lat, lon:v.t.lon} : null }catch(e){ return null } }
 async function localChoices(pts, brg = null){
   await within(loadHeights(), 2500);
   if(!AR || pts.length !== 2) return null;
@@ -2675,9 +2733,10 @@ async function navTick(){
     nav.near = true; try{ plainMap() }catch(e){} if(dest.door?.kind !== 'mine') try{ updateDoor(dest) }catch(e){} nav.side = destSide(); // close enough for the buildings to be loaded: look again
     const sideTxt = nav.side === 'left' ? 'on your left' : nav.side === 'right' ? 'on your right' : 'ahead';
     if(dest.door){ const c = nav.route.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
-    recenter(17.8); // zoom in so the door path is in view
+    if(!doorNow()) recenter(17.8); // zoom in so the door path is in view
     speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : '') + (dest.door?.tip ? `. Your tip: ${dest.door.tip}` : dest.door?.gate ? `. There's a ${dest.door.gate.t.toLowerCase()} close by, the way in may be through it` : ''));
   }
+  try{ doorTick(toDest) }catch(e){ console.warn('door', e) }
   try{ if(!nav.arrived) parkTick(toDest) }catch(e){ console.warn('park', e) }
   // "arrived" means at the door: within 12 m, or stopped close by, or starting to ride past it. It used to be said 22 m short every time
   const pastIt = toDest > (nav.minDest ?? 1e9) + 6; nav.minDest = Math.min(nav.minDest ?? 1e9, toDest);
@@ -2766,7 +2825,7 @@ async function navTick(){
 }
 /* which side of you the destination is, from your direction of travel at the end of the route */
 function destSide(){
-  if(!nav || !dest) return null; if(nav.route.side) return nav.route.side;
+  if(!nav || !dest) return null; if(nav.route.side) return nav.route.side; if(AR){ const q = doorAt(dest), s = q && AR.arriveSide(nav.route, q); if(s) return s }
   const c = nav.route.geometry.coordinates, door = dest.door || dest; if(c.length < 2) return null;
   const end = {lon:c[c.length-1][0], lat:c[c.length-1][1]};
   let j = c.length - 2; while(j > 0 && dist({lon:c[j][0], lat:c[j][1]}, end) < 15) j--;
@@ -2784,7 +2843,7 @@ function endNav(switching){
   if(!switching && nav && !nav.arrived){ try{ rideSave(); setTimeout(() => { try{ dlReportUp() }catch(e){} }, 1500) }catch(e){} }
   if(!switching && trip.active){ trip.active = false; saveTrip(); toast('Trip paused. Your stops are saved under Trip') }
   $('nextBtn').classList.add('hide');
-  nav = null; try{ applySat() }catch(e){} wakeOff(); speechSynthesis?.cancel();
+  nav = null; $('doorNow').classList.add('hide'); document.body.classList.remove('doorlast'); try{ applySat() }catch(e){} wakeOff(); speechSynthesis?.cancel();
   map.getSource('route')?.setData({type:'FeatureCollection', features:[]}); clearDoorPath(); try{ clearAlts() }catch(e){}
   $('navTop').classList.add('hide'); $('navBot').classList.add('hide'); $('top').classList.remove('hide');
   headingUp = false; $('compBtn').classList.remove('on'); camUntil = performance.now() + 500; satTilt = false; map.easeTo({bearing:0, pitch:0, padding:{top:0, bottom:0, left:0, right:0}, duration:400});
@@ -2883,7 +2942,7 @@ $('nextBtn').onclick = () => {
 async function findPlaces(v){
   v = String(v || '').replace(/\s+/g, ' ').trim(); if(v.length < 3) return [];
   const out = [], key = x => (x.title + (x.pc || '')).toLowerCase().replace(/\W/g, ''), seen = new Set(), add = x => { if(x && !seen.has(key(x)) && !x.rough && !PC_ONLY.test(x.title)){ seen.add(key(x)); out.push(x) } };
-  const mine = mySpot(v); if(mine) add({title:mine.name, sub:'Your saved spot', lat:mine.lat, lon:mine.lon, pc:mine.pc || '', num:mine.num || ''});
+  doorHits(v).slice(0, 3).forEach(h => add(doorPlace(h.d))); const mine = mySpot(v); if(mine) add({title:mine.name, sub:'Your saved spot', lat:mine.lat, lon:mine.lon, pc:mine.pc || '', num:mine.num || ''});
   const clean = v.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i, '').trim();
   const [mb, fx, ph] = await Promise.all([mapbox(clean, 4).catch(() => []), flatMatch(v).catch(() => null), photon(clean).catch(() => [])]);
   mb.filter(x => x.num || !x.street).forEach(add); add(fx);
@@ -2929,7 +2988,7 @@ function lookSpot(p){
   if(!p.door) updateDoor(p);
   const t = p.door || p; let best = null, bd = Infinity;
   try{ const q = AR && AR.ready() && AR.spot({lat:t.lat, lon:t.lon, street:p.street || (AD ? AD.streetNear(t) : ''), block:!!p.block});
-    const gps = p.door && (p.door.kind === 'hist' || p.door.kind === 'mine'); // where a phone said you stood: good to 5 or 10 m, so this close to the road it can't be trusted to point at the door
+    const gps = p.door && !p.door.exact && (p.door.kind === 'hist' || p.door.kind === 'mine'); // where a phone said you stood: good to 5 or 10 m, so this close to the road it can't be trusted to point at the door
     if(q && q.d > (gps ? 12 : 5) && q.d < 90) return {at:{lat:q.lat, lon:q.lon}, t:{lat:t.lat, lon:t.lon}, heading:headTo(q, t), known:true};
     if(q){ // the pin is on the road itself (house not on the map): face the buildings, never along the street
       const side = a => { const r = a * Math.PI / 180; return {lat:q.lat + 14 * Math.cos(r) / 110540, lon:q.lon + 14 * Math.sin(r) / (Math.cos(q.lat * Math.PI / 180) * 111320)} };
@@ -3125,7 +3184,7 @@ function confirmDoor(p, pt, onPut = null){
     if(onPut){ if(!touched || dist(from, aimAt()) < 1) return toast('Slide the map to the door first'); const at = aimAt(); done(); return onPut(at) }
     const at = touched ? aimAt() : from; done(); let place = p; // read before the map moves again
     if(p !== dest && !p.pc){ const r = p.r || await reverse(p.lat, p.lon).catch(() => null); if(r) place = {...r, lat:p.lat, lon:p.lon} }
-    const m = saveDoor(place, at.lat, at.lon); if(!m) return;
+    const m = saveDoor(place, at.lat, at.lon, touched); if(!m) return;
     if(dest && place !== dest && dist(dest, at) < 60) updateDoor(dest);
     askTip(m);
   };
@@ -4940,11 +4999,12 @@ async function nameSearch(v, local){
   let c = me || HUB, near = null; const ck = [key, !!local, c.lat.toFixed(2), c.lon.toFixed(2)].join('|');
   if(nameCache.has(ck)) return nameCache.get(ck);
   const row = (name, lat, lon, num, street, pc, cat, cuisine) => { const d = dist(c, {lat, lon});
-    return {ico:placeIco(name, cat, cuisine), title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d)].filter(Boolean).join(', '), lat, lon, pc, num:'', street, d, ...(/^(fitness_centre|sports_centre|hotel|hostel|guest_house|apartment|office|hospital|clinic|doctors|dentist|school|college|university|library|police|community_centre|theatre|cinema|bank|post_office|student_accommodation)$/.test(cat) ? {} : {food:true, pickup:name})} }; // you drop off at these, not collect
+    return {ico:placeIco(name, cat, cuisine), title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d)].filter(Boolean).join(', '), addr:num && street ? num + ' ' + street : street, lat, lon, pc, num:'', street, d, ...(/^(fitness_centre|sports_centre|hotel|hostel|guest_house|apartment|office|hospital|clinic|doctors|dentist|school|college|university|library|police|community_centre|theatre|cinema|bank|post_office|student_accommodation)$/.test(cat) ? {} : {food:true, pickup:name})} }; // you drop off at these, not collect
   await Promise.all([within(packNameList(), 6000), within(foodList(), 4000), within(addrPack(), 4000)]);
   const A = AD && AD.ready() ? AD : null, F = ArtemisNames.find(q, [...NAMES_L, ...FOOD_L], {from:c, lines:A && AR && AR.ready() ? AR.lines : null, centre:A && A.centre});
+  const own = doorHits(v).filter(h => h.d.name).slice(0, 3).map(h => { const x = doorPlace(h.d); return {...x, d:dist(c, x)} }); // a door you saved needs no signal
   let L = F.map(({n}) => row(n.x[0], n.x[2], n.x[3], n.x[4], n.x[5], n.x[6], n.x[7], n.x[8]));
-  if(!L.length && !local){ // not on the phone: ask the live servers across London, round the place you named if there is one
+  if(!L.length && !own.length && !local){ // not on the phone: ask the live servers across London, round the place you named if there is one
     const sp = await within(areaSplit(q), 3000); if(sp){ q = sp.name; c = near = sp.at }
     const rx = q.replace(/[’‘`']/g, '').replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\$&').split('').join("['’]?");
     const bb = `${LONDON.minLat},${LONDON.minLon},${LONDON.maxLat},${LONDON.maxLon}`;
@@ -4954,13 +5014,13 @@ async function nameSearch(v, local){
     L.sort((a, b) => a.d - b.d); if(near) L = L.filter(x => x.d < 3000); // you named a place: only show ones there
   }
   // neither list has every new place: if nothing turned up close by, ask Mapbox's places list too
-  if(!local && !F.there && (!L.length || F.far || L[0].d > 2500)){
+  if(!local && !own.length && !F.there && (!L.length || F.far || L[0].d > 2500)){
     if(mbxKey()){ try{ const X = (await mbxPoi(q, near)).map(p => row(p.name, p.lat, p.lon, '', p.addr, p.pc, p.cat, p.cat)); L = F.far ? [...X, ...L] : [...X, ...L].sort((a, b) => a.d - b.d); if(X.length) F.far = false }catch(e){} }
     else if((L.length || near) && !nameSearch.hinted){ nameSearch.hinted = true; setTimeout(() => toast('Not finding a closer one? Add a free Mapbox key in ☰ › Better address search to find more places', 5000), 600) }
   }
-  const out = [...dlLearnedPickups(v)], have = new Set(out.map(x => nameKey(x.title) + x.lat.toFixed(3)));
-  for(const x of L){ const k = nameKey(x.title) + x.lat.toFixed(3); if(have.has(k)) continue; have.add(k); out.push(x); if(out.length >= 8) break }
-  if(F.far && !dlLearnedPickups(v).length) out.far = true; if(out.length) nameCache.set(ck, out); return out;
+  const nearer = L.filter(x => own.some(o => nameKey(o.title) === nameKey(x.title) && x.d < o.d - 100)), out = [...nearer.filter(x => !sameSpot(x, own)).slice(0, 2), ...own, ...dlLearnedPickups(v).filter(x => !sameSpot(x, own))], have = new Set(out.map(x => nameKey(x.title) + x.lat.toFixed(3)));
+  for(const x of L){ const k = nameKey(x.title) + x.lat.toFixed(3); if(have.has(k) || sameSpot(x, own)) continue; have.add(k); out.push(x); if(out.length >= 8) break }
+  if(F.far && !own.length && !dlLearnedPickups(v).length) out.far = true; if(out.length) nameCache.set(ck, out); return out;
 }
 
 /* get the restaurant names ready in the background, so the first name search is instant */
@@ -5025,9 +5085,10 @@ function openWay(){
   const show = async L => { const me2 = ++seq; if(!L.length) return note('Nothing found. Try the full address with its postcode'); box.innerHTML = L.map((x, i) => `<button class="wy" data-i="${i}"><span><b>${esc(x.title)}</b><small>${esc(x.sub || x.pc || '')}</small></span><i></i></button>`).join('');
     box.querySelectorAll('.wy').forEach(b => b.onclick = () => goVia(L[+b.dataset.i]));
     for(let i = 0; i < L.length; i++){ await new Promise(r => setTimeout(r, 20)); if(me2 !== seq || !$('wyL')) return; const m = wayExtra(L[i]), el = box.querySelector(`[data-i="${i}"] i`); if(el) el.textContent = m == null ? '' : m === 0 ? 'No extra time' : '+' + m + ' min' } };
-  const find = async v => { const me2 = ++seq; v = v.trim(); if(v.length < 3) return; note('Searching…'); const out = []; let ask = '';
+  const find = async v => { const me2 = ++seq; v = v.trim(); if(v.length < 3) return; note('Searching…'); const sv = doorTyped(v); if(sv) return show([sv]); const out = []; let ask = '';
     const P = await within(addrPack(), 5000), a = P && P.parse(v); if(a && (a.num || a.block || a.pc)){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous && !p.rough) out.push(p); else if(p) ask = p.ambiguous ? 'There’s more than one ' + a.street + '. Add the postcode' : a.num ? a.num + ' ' + (a.street || a.pc) + ' isn’t on the map. Check the number and postcode' : 'Add the house number and street, so it goes to the door' }
     if(a && a.pc && !a.num && !a.block && !PC_ONLY.test(v)){ const s = await shopAt(v, a).catch(() => null); if(s) out.push(s) }
+    if(!out.length){ const d = doorTyped(v, true); if(d){ out.push(d); ask = '' } }
     const op = P && !out.length && !PC_ONLY.test(v) ? P.options(v, me) : []; out.push(...op.filter(o => o.q.how !== 'street').map(optPlace));
     if(!out.length && !ask && (!(op.length || addrLike(v)) || namedFirst(v))) out.push(...(await within(nameSearch(v), 5000) || []).slice(0, 6)); if(!out.length && !PC_ONLY.test(v)) out.push(...(await within(findPlaces(v), 6000) || []).slice(0, 6)); if(me2 !== seq) return; !out.length && ask ? note(esc(ask)) : show(out) };
   $('wyQ').oninput = () => { clearTimeout(t); t = setTimeout(() => find($('wyQ').value), 400) }; $('wyQ').onkeydown = e => { if(e.key === 'Enter'){ clearTimeout(t); $('wyQ').blur(); find($('wyQ').value) } };
