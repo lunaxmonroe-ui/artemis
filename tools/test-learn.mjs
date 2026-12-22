@@ -2,7 +2,7 @@
 import {createRequire} from 'node:module'; import {readFileSync} from 'node:fs';
 const R = createRequire(import.meta.url)('../next/router.js');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if(!c) fails++ };
-R.load(JSON.parse(readFileSync(new URL('../pack/graph.json', import.meta.url))));
+R.load(JSON.parse(readFileSync(new URL('../pack/graph-next.json', import.meta.url))));
 const A = {lat:51.5536, lon:-0.1146}, B = {lat:51.5650, lon:-0.1060};
 const before = R.routes(A, B, {ms:5.4, alts:2});
 ok(before && before.length && !before.some(r => r.yours), 'no "Your way" before learning');

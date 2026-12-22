@@ -2,7 +2,7 @@
 import {createRequire} from 'node:module'; import {readFileSync} from 'node:fs';
 const need = createRequire(import.meta.url), R = need('../next/router.js'), A = need('../next/address.js'), J = f => JSON.parse(readFileSync(new URL('../pack/' + f, import.meta.url)));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if(!c) fails++ };
-const g = J('graph.json'), ad = J('addr.json'); R.load(g); const st = A.load(ad, R.names(), R.lines); ok(st.streets > 5000 && st.postcodes > 8000, `address book: ${st.streets} streets, ${st.postcodes} postcodes, ${st.blocks} blocks`);
+const g = J('graph-next.json'), ad = J('addr.json'); R.load(g); const st = A.load(ad, R.names(), R.lines); ok(st.streets > 5000 && st.postcodes > 8000, `address book: ${st.streets} streets, ${st.postcodes} postcodes, ${st.blocks} blocks`);
 const M = (p, q) => Math.hypot((p.lon - q.lon) * 69200, (p.lat - q.lat) * 110540); let seed = 9; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 // routes finish on the address's own street
 const onMap = new Set(R.names().map(A.key)), rows = []; for(const [s, L] of Object.entries(ad.streets)) if(onMap.has(A.key(s))) for(const x of L) rows.push({street:s, num:x[0], lat:x[1], lon:x[2]});

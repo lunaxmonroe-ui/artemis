@@ -1,5 +1,5 @@
 /* Artemis's own route-maker.
-   Works out bike routes on the phone from pack/graph.json (every road, path, cut-through and steps in the zone),
+   Works out bike routes on the phone from pack/graph-next.json (streets, plus the paths and cut-throughs marked as open to bikes),
    timed at your real riding speed, and learns from the ways you actually ride.
    Used by index.html; also loads in Node for testing (module.exports). */
 (function(root){
@@ -20,7 +20,7 @@ const RIGHT_MAIN_S = 6, CROSS_MAIN_S = 5; // we ride on the left: turning right 
 const SIG_GAP = 45;                    // one junction often has several lights drawn on the map: only wait once
 const SHUT_S = 1200;                   // a park that's locked at this hour
 // edge bits
-const E_WALK = 1, E_ROUGH = 2, E_STEPS = 4, E_AGAINST = 8, E_VIRTUAL = 16, E_UNLIT = 32, E_CYC = 64, E_SHUT = 128; // E_SHUT: in a park that's locked at night. E_CYC: on a signed cycle route (Cycleway/Quietway/LCN) that other riders use
+const E_WALK = 1, E_ROUGH = 2, E_STEPS = 4, E_VIRTUAL = 16, E_UNLIT = 32, E_CYC = 64, E_SHUT = 128, E_PRIV = 256, E_X = 512, E_NIGHT = 1024; // E_X: not checked for cycling, only used to get out of a place you're already in. E_NIGHT: canal towpaths and parks (and anything only they lead to), daylight only. E_SHUT: in a park that's locked at night. E_CYC: on a signed cycle route (Cycleway/Quietway/LCN) that other riders use
 
 const toRad = Math.PI / 180;
 function hav(lon1, lat1, lon2, lat2){
@@ -43,23 +43,21 @@ R.load = function(j){
   const deg = new Int32Array(n + 1), list = [];
   for(let w = 0; w < j.ways.length; w++){
     const way = j.ways[w], cls = way[0], fl = way[1], nm = way[2];
-    const walkAll = (fl & 16) !== 0, steps = cls === 7, rough = (fl & 8) !== 0, both = (fl & 4) !== 0, unlit = (fl & 32) !== 0, rb = (fl & 64) !== 0, cyc = (fl & 128) !== 0, shut = (fl & 256) !== 0;
+    const walkAll = (fl & 16) !== 0, steps = cls === 7, rough = (fl & 8) !== 0, both = (fl & 4) !== 0, unlit = (fl & 32) !== 0, cyc = (fl & 128) !== 0, shut = (fl & 256) !== 0, more = (fl & 512 ? E_NIGHT : 0) | (fl & 1024 ? E_X : 0) | (fl & 2048 ? E_PRIV : 0);
     for(let k = 3; k < way.length - 1; k++){
       const a = way[k], b = way[k+1]; if(a === b) continue;
       const len = hav(lon[a], lat[a], lon[b], lat[b]);
-      const base = (walkAll ? E_WALK : 0) | (steps ? E_STEPS | E_WALK : 0) | (rough ? E_ROUGH : 0) | (unlit ? E_UNLIT : 0) | (cyc ? E_CYC : 0) | (shut ? E_SHUT : 0);
+      const base = (walkAll ? E_WALK : 0) | (steps ? E_STEPS | E_WALK : 0) | (rough ? E_ROUGH : 0) | (unlit ? E_UNLIT : 0) | (cyc ? E_CYC : 0) | (shut ? E_SHUT : 0) | more;
       // forward
       if(!(fl & 2) || both) list.push(a, b, len, cls, base, nm, w);
-      else if(!rb) list.push(a, b, len, cls, base | E_WALK | E_AGAINST, nm, w);
       // backward
       if(!(fl & 1) || both) list.push(b, a, len, cls, base, nm, w);
-      else if(!rb) list.push(b, a, len, cls, base | E_WALK | E_AGAINST, nm, w);
     }
   }
   const m = list.length / 7;
   for(let e = 0; e < m; e++) deg[list[7*e] + 1]++;
   for(let i = 0; i < n; i++) deg[i+1] += deg[i];
-  const fill = deg.slice(0, n), to = new Int32Array(m), len = new Float32Array(m), cls = new Uint8Array(m), bits = new Uint8Array(m), name = new Int32Array(m), way = new Int32Array(m), from = new Int32Array(m);
+  const fill = deg.slice(0, n), to = new Int32Array(m), len = new Float32Array(m), cls = new Uint8Array(m), bits = new Uint16Array(m), name = new Int32Array(m), way = new Int32Array(m), from = new Int32Array(m);
   for(let e = 0; e < m; e++){
     const a = list[7*e], p = fill[a]++;
     from[p] = a; to[p] = list[7*e+1]; len[p] = list[7*e+2]; cls[p] = list[7*e+3]; bits[p] = list[7*e+4]; name[p] = list[7*e+5]; way[p] = list[7*e+6];
@@ -77,6 +75,11 @@ R.load = function(j){
     compSize.push(sz) }
   let bigC = 0; compSize.forEach((z, c) => { if(z > compSize[bigC]) bigC = c });
   const linked = new Uint8Array(n); for(let i = 0; i < n; i++) if(comp[i] === bigC) linked[i] = 1;
+  // the streets you can really ride between: every one can be reached from every other, both ways, on checked ways only. Anything cut off from that is treated as not checked
+  { const back = new Int32Array(m), bo = new Int32Array(n + 1); for(let e = 0; e < m; e++) bo[to[e] + 1]++; for(let i = 0; i < n; i++) bo[i+1] += bo[i]; { const f = bo.slice(0, n); for(let e = 0; e < m; e++) back[f[to[e]]++] = e }
+    const reach = (s, mask, rev) => { const on = new Uint8Array(n), st = [s]; on[s] = 1; let c = 1; while(st.length){ const u = st.pop(), a = rev ? bo : deg; for(let i = a[u]; i < a[u+1]; i++){ const e = rev ? back[i] : i, v = rev ? from[e] : to[e]; if(!on[v] && !(bits[e] & mask) && !blk[v]){ on[v] = 1; c++; st.push(v) } } } return [on, c] };
+    const core = mask => { let best = null, bc = 0; for(let t = 0, e = Math.floor(m / 2); t < 12 && e < m; e++){ if(cls[e] > 1 || !linked[from[e]] || blk[from[e]] || (bits[e] & mask)) continue; t++; const A = reach(from[e], mask, false); if(A[1] <= bc) { e += 5000; continue } const B = reach(from[e], mask, true); let c = 0; for(let i = 0; i < n; i++) c += (A[0][i] &= B[0][i]); if(c > bc){ bc = c; best = A[0] } if(bc > n * 0.2) break; e += 5000 } return best };
+    for(const bit of [E_X, E_NIGHT]){ const c = core(E_X | (bit === E_NIGHT ? E_NIGHT : 0)); if(c) for(let e = 0; e < m; e++) if(!c[from[e]] || !c[to[e]]) bits[e] |= bit } }
   // junctions on a main road (for right turns and crossings), and turns that aren't allowed
   const onMain = new Uint8Array(n); for(let e = 0; e < m; e++) if(cls[e] === 0) onMain[from[e]] = 1;
   const ban = new Map(); for(const [only, a, v, b] of j.res || []){ if(!ban.has(v)) ban.set(v, []); ban.get(v).push([only, a, b]) }
@@ -101,11 +104,11 @@ R.signals = function(){ if(!G) return []; const seen = new Map(), out = [];
     if(dup) continue; const q = [G.lon[v], G.lat[v]], k = a + ',' + b; (seen.get(k) || seen.set(k, []).get(k)).push(q); out.push(q) }
   return out };
 R.spot = function(p){ if(!G) return null; // a road a camera car drives down, on the address's own street if we know it: not an alley or a footpath
-  const key = streetKey(p.street), all = edgesNear(p, 90).filter(x => G.cls[x[0]] <= 3 && !(G.bits[x[0]] & E_WALK)); if(!all.length) return null;
+  const key = streetKey(p.street), all = edgesNear(p, 90).filter(x => G.cls[x[0]] <= 3 && !(G.bits[x[0]] & (E_WALK | E_PRIV))); if(!all.length) return null;
   const named = key ? all.filter(x => G.name[x[0]] >= 0 && G.nkey[G.name[x[0]]] === key) : [], b = (named.length ? named : all).map(x => [x, x[2] + (named.length ? 0 : (G.cls[x[0]] === 3 ? 30 : 0) + (G.name[x[0]] < 0 ? 20 : 0))]).sort((x, y) => x[1] - y[1])[0][0];
   const i = G.from[b[0]], j = G.to[b[0]]; return {lon:G.lon[i] + (G.lon[j] - G.lon[i]) * b[1], lat:G.lat[i] + (G.lat[j] - G.lat[i]) * b[1], d:b[2], brg:G.brgs[b[0]]} };
 /* the best way to ride up to a door: along its own road, in a direction you're allowed to cycle, with the door on the left if that's possible. at: a spot on the door's side of the road */
-R.kerb = function(p, at){ if(!G || !at) return null; const key = streetKey(p.street), all = edgesNear(p, 90).filter(x => G.cls[x[0]] <= 3 && !(G.bits[x[0]] & (E_WALK | E_STEPS))); if(!all.length) return null;
+R.kerb = function(p, at){ if(!G || !at) return null; const key = streetKey(p.street), all = edgesNear(p, 90).filter(x => G.cls[x[0]] <= 3 && !(G.bits[x[0]] & (E_WALK | E_STEPS | E_PRIV))); if(!all.length) return null;
   const named = key ? all.filter(x => G.name[x[0]] >= 0 && G.nkey[G.name[x[0]]] === key) : [], L = (named.length ? named : all).map(x => [x, x[2] + (named.length ? 0 : (G.cls[x[0]] === 3 ? 30 : 0) + (G.name[x[0]] < 0 ? 20 : 0))]).sort((x, y) => x[1] - y[1]), b = G.brgs[L[0][0][0]];
   const ways = L.filter(x => x[1] < L[0][1] + 1.5).map(x => ({brg:Math.round(G.brgs[x[0][0]]) % 360, side:sideOn(x[0][0], at), off:Math.abs(angDiff(b, G.brgs[x[0][0]]))})).filter(x => x.side && (x.off < 25 || x.off > 155));
   return ways.find(x => x.side === 'left') || ways[0] || null };
@@ -293,10 +296,14 @@ function edgesNear(p, r){
   return out;
 }
 /* where you set off: the road you're on (and the way you're facing), not the nearest corner */
-function starts(p, brg){
-  let L = edgesNear(p, 30).filter(x => !(G.bits[x[0]] & E_WALK)); if(!L.length) L = edgesNear(p, 60); if(!L.length) L = edgesNear(p, 160);
-  if(!L.length) return []; const near = Math.min(...L.map(x => x[2]));
-  return L.filter(x => x[2] <= near + 12).map(([e, t, d]) => ({e, t, d, extra: (d - near) * 1.5 + (brg != null && Math.abs(angDiff(brg, G.brgs[e])) > 110 ? 30 : 0)}));
+const noGo = o => E_X | (o && o.offroad === false ? E_NIGHT : 0); // what a route may not use
+function starts(p, brg, o){
+  const X = noGo(o), all = edgesNear(p, 160), wrong = e => brg != null && Math.abs(angDiff(brg, G.brgs[e])) > 110 ? 30 : 0;
+  const by = (L, m) => { const near = Math.min(...L.map(x => x[2])); return L.filter(x => x[2] <= near + m).map(([e, t, d]) => ({e, t, d, extra: (d - near) * 1.5 + wrong(e)})) };
+  let L = all.filter(x => x[2] <= 30 && !(G.bits[x[0]] & X)); if(L.length) return by(L, 12);
+  // inside an estate or a yard: out by the way you're on, or on foot to the nearest street
+  const out = all.filter(x => x[2] <= 60 && (G.bits[x[0]] & X) && !(G.bits[x[0]] & E_STEPS)); L = all.filter(x => !(G.bits[x[0]] & X)); if(!L.length) L = edgesNear(p, 500).filter(x => !(G.bits[x[0]] & X));
+  return [...(out.length ? by(out, 12) : []), ...(L.length ? by(L, 25).map(x => ({...x, extra:60 + x.d * 1.25 / WALK_MS + wrong(x.e)})) : [])];
 }
 /* where you stop: the spot on the address's own street right outside the door. A road behind the building is never "closest".
    With no street name (blocks, estates, map taps) every way nearby counts, and the walk from bike to door is timed in. */
@@ -306,8 +313,10 @@ function sideOn(e, q){ const i = G.from[e], j = G.to[e], k = Math.cos(q.lat * to
 /* turning back on yourself near the end, even over two quick corners (a gap in a dual carriageway): the edges where it happens, or null */
 function flips(r){ const E = r.edges; let left = 0; for(let i = E.length - 1; i > 0 && left < 800; i--){ const b = E[i]; if(b < 0) return null; left += G.len[b]; let m = 0;
     for(let j = i - 1; j >= 0 && m < 45; j--){ const a = E[j]; if(a < 0) break; if(Math.abs(angDiff(G.brgs[a], G.brgs[b])) > 155) return E.slice(j + 1, i + 1); m += G.len[a] } } return null }
-function ends(p){
-  const key = streetKey(p.street), all = edgesNear(p, 140); let L = [];
+function ends(p, o){
+  const X = noGo(o); let all = []; for(const r of [140, 350, 800]){ all = edgesNear(p, r).filter(x => !(G.bits[x[0]] & X)); if(all.length) break } // only ever stops on a checked way; the last bit is on foot
+  { const st = all.filter(x => !(G.bits[x[0]] & E_NIGHT)), n = Math.min(...all.map(x => x[2])); if(st.some(x => x[2] < n + 40)) all = st } // on a street rather than the towpath below it
+  const key = streetKey(p.street); let L = [];
   if(key) L = all.filter(x => x[2] <= 110 && G.name[x[0]] >= 0 && G.nkey[G.name[x[0]]] === key && !(G.bits[x[0]] & E_STEPS));
   if(L.length && !p.block){ const n = Math.min(...L.map(x => x[2])); L = L.filter(x => x[2] <= n + 10) } // the whole street is on offer: take the stretch outside the house
   else { const n = all.length ? Math.min(...all.map(x => x[2])) : 0; L = all.filter(x => x[2] <= Math.max(n + 12, 45)) }
@@ -324,7 +333,7 @@ function banned(e, f){ const L = G.ban.get(G.to[e]); if(!L || (G.bits[f] & E_WAL
   for(const [k, x, y] of L) if(x === a){ if(!k && y === b) return true; if(k){ only = true; if(y === b) hit = true } } return only && !hit }
 /* A* over roads rather than corners, so every turn, light and banned turn is timed exactly. States >= G.m are your own shortcuts. */
 function searchE(S, T, o){
-  const m = G.m, N = m + G.virtList.length, ms = o.ms, mm = MAIN_MULT[o.mode] || 1, pen = o.pen;
+  const X = o.any ? 0 : noGo(o), m = G.m, N = m + G.virtList.length, ms = o.ms, mm = MAIN_MULT[o.mode] || 1, pen = o.pen;
   // working memory is kept between searches and only the touched parts are cleared: much quicker on a phone
   if(!G.wk || G.wk.g.length < N) G.wk = {g:new Float64Array(N + 64).fill(Infinity), prev:new Int32Array(N + 64).fill(-1), done:new Uint8Array(N + 64), since:new Float32Array(N + 64), hit:[]};
   const {g, prev, done, since, hit} = G.wk; for(const i of hit){ g[i] = Infinity; prev[i] = -1; done[i] = 0 } hit.length = 0;
@@ -334,7 +343,9 @@ function searchE(S, T, o){
     if(G.cls[e] === 0 && !w) c *= mm; else if(G.cls[e] === 1 && !w && o.mode === 'quiet') c *= 1.15;
     if(o.mode !== 'fast' && (b & E_UNLIT) && o.dark) c *= 1.5;
     if(o.own){ const rn = G.ridden.get(e) || 0; if(rn) c *= rn >= 3 ? 0.65 : 0.8; const av = G.avoid.get(e) || 0; if(av) c *= 1 + 0.35 * Math.min(av, 3) }
-    if((b & E_CYC) && !w && o.mode !== 'fast' && !o.plain) c *= 0.88;
+    if((b & E_CYC) && !w && o.mode !== 'fast' && o.mode !== 'main' && !o.plain) c *= 0.88;
+    if(o.mode === 'main' && G.cls[e] !== 0) c *= 1.5;
+    if(b & X) c *= 3;
     if(pen && pen.has(e)) c *= pen.get(e); return c };
   const H = new Heap(); let best = Infinity, bestE = -1, bestT = null;
   const tryEnd = (e, at, from0) => { const t = tgt.get(e); if(!t || t.t < from0) return; const c = at + weigh(e, edgeSec(e, ms)) * (t.t - from0) + t.walk; if(c < best){ best = c; bestE = e; bestT = t; return true } };
@@ -347,9 +358,10 @@ function searchE(S, T, o){
     const e = H.pop(); if(done[e]) continue; done[e] = 1; if(++pops > 900000) return null;
     const v = endN(e), ge = g[e], real = e < m; if(G.blk[v]) continue;
     const lit = G.sig[v] && since[e] > SIG_GAP && !(real && (G.bits[e] & E_WALK));
-    const base = ge + (lit ? SIGNAL_S : 0) + (G.bar[v] ? BARRIER_S : 0), sg = G.sig[v] ? 0 : since[e];
+    const base = ge + (lit ? (o.mainSig && real && G.cls[e] === 0 ? o.mainSig : SIGNAL_S) : 0) + (G.bar[v] ? BARRIER_S : 0), sg = G.sig[v] ? 0 : since[e];
     for(let f = G.off[v]; f < G.off[v+1]; f++){
       if(done[f] || (real && banned(e, f))) continue;
+      if((G.bits[f] & X) && !(real && (G.bits[e] & X))) continue; // off a checked way there's no going back onto one that isn't
       let c = base + (real ? turnSec(e, f, o) : 0);
       if(G.fastRd[f]) c += G.len[f] / ms * 5; // the North Circular and roads like it: fast dual carriageways, only if there's no other way in or out
       if(o.shut && (G.bits[f] & E_SHUT) && !(real && (G.bits[e] & E_SHUT))) c += SHUT_S;
@@ -357,7 +369,7 @@ function searchE(S, T, o){
       c += weigh(f, edgeSec(f, ms));
       if(c < g[f]){ if(g[f] === Infinity) hit.push(f); g[f] = c; prev[f] = e; since[f] = sg + G.len[f]; H.push(c + h(G.to[f]), f) }
     }
-    const vs = G.virt.get(v);
+    const vs = o.own || o.any ? G.virt.get(v) : null; // your own shortcuts aren't on the map as open to bikes: only in "your way"
     if(vs) for(const vv of vs){ const f = m + vv.id; if(done[f]) continue; let c = base + vv.len / vv.ms * 0.9; if(pen && pen.has(-1 - vv.id)) c *= pen.get(-1 - vv.id); if(c < g[f]){ if(g[f] === Infinity) hit.push(f); g[f] = c; prev[f] = e; since[f] = sg + vv.len; H.push(c + h(vv.to), f) } }
   }
   if(bestE < 0) return null;
@@ -369,7 +381,7 @@ function searchE(S, T, o){
 /* corner to corner, for filling gaps in old rides */
 function search(s, t, o){
   const S = []; for(let e = G.off[s]; e < G.off[s+1]; e++) S.push({e, t:0, extra:0}); const T = []; for(let f = G.off[t]; f < G.off[t+1]; f++) for(let e = G.off[G.to[f]]; e < G.off[G.to[f]+1]; e++) if(G.to[e] === t) T.push({e, t:1, walk:0, d:0});
-  return s === t ? null : searchE(S, T, {...o, to:{lon:G.lon[t], lat:G.lat[t]}});
+  return s === t ? null : searchE(S, T, {...o, any:true, to:{lon:G.lon[t], lat:G.lat[t]}});
 }
 
 /* ---------- turn a path into a route Artemis can ride (same shape as the routing server's) ---------- */
@@ -377,7 +389,7 @@ function build(path, from, to, ms){
   const coords = [], segs = [], n = path.length; // segs: one per stretch, with metres and seconds
   const push = c => { const l = coords[coords.length-1]; if(!l || l[0] !== c[0] || l[1] !== c[1]) coords.push(c) };
   const along = (e, t) => { const a = G.from[e], b = G.to[e]; return [G.lon[a] + (G.lon[b] - G.lon[a]) * t, G.lat[a] + (G.lat[b] - G.lat[a]) * t] };
-  let dist0 = 0, dur = 0, mainM = 0, since = 999, pe = -1;
+  let dist0 = 0, dur = 0, mainM = 0, mainLights = 0, since = 999, pe = -1;
   const startC = [from.lon, from.lat]; push(startC);
   for(let i = 0; i < n; i++){ const p = path[i];
     if(p.virt){
@@ -390,10 +402,10 @@ function build(path, from, to, ms){
     let sec = edgeSec(e, ms) * Math.max(0, t1 - t0), stop = 0;
     if(i === 0){ const d = hav(from.lon, from.lat, ac[0], ac[1]); if(d > 3){ dist0 += d; dur += d / ms } }
     if(pe >= 0) stop += turnSec(pe, e, {});
-    if(i > 0){ const v = p.a; if(G.sig[v] && since > SIG_GAP && !(pe >= 0 && (G.bits[pe] & E_WALK))) stop += SIGNAL_S; if(G.sig[v]) since = 0; if(G.bar[v]) stop += BARRIER_S }
+    if(i > 0){ const v = p.a; if(G.sig[v] && since > SIG_GAP && !(pe >= 0 && (G.bits[pe] & E_WALK))) { stop += SIGNAL_S; if(pe >= 0 && G.cls[pe] === 0) mainLights++ } if(G.sig[v]) since = 0; if(G.bar[v]) stop += BARRIER_S }
     since += len; sec += stop; push(ac); push(bc);
     const nm = G.name[e] >= 0 ? G.names[G.name[e]] : CLS_NAME[G.cls[e]];
-    if(len > 0.5 || n === 1) segs.push({len, sec, name:nm, walk:isWalk, why: b & E_STEPS ? 'steps' : b & E_AGAINST ? 'oneway' : isWalk ? 'footpath' : '', cls:G.cls[e], way:G.way[e], a:ac, b:bc, main: G.cls[e] === 0 && !isWalk});
+    if(len > 0.5 || n === 1) segs.push({len, sec, name:nm, walk:isWalk, why: b & E_STEPS ? 'steps' : isWalk ? 'footpath' : '', cls:G.cls[e], way:G.way[e], a:ac, b:bc, main: G.cls[e] === 0 && !isWalk});
     dist0 += len; dur += sec; if(G.cls[e] === 0 && !isWalk) mainM += len; pe = e;
   }
   const le = path[n-1].e, endC = coords[coords.length-1], gap = hav(to.lon, to.lat, endC[0], endC[1]);
@@ -406,7 +418,7 @@ function build(path, from, to, ms){
   }
   const steps = makeSteps(segs);
   return {geometry:{type:'LineString', coordinates:coords}, distance:dist0, duration:dur, legs:[{steps}], mainPct: dist0 ? Math.round(mainM / dist0 * 100) : 0,
-    walks: walks.filter(w => w.len >= 8), local:true, named:true, quiet:false, edges:path.map(p => p.virt ? -1 - p.virt.id : p.e), endName: le != null && G.name[le] >= 0 ? G.names[G.name[le]] : '', toDoor:Math.round(gap), side:to.side && le != null ? sideOn(le, to.side) : '', shutPark:path.some(p => p.e != null && (G.bits[p.e] & E_SHUT)), shortcuts:path.filter(p => p.virt).length};
+    walks: walks.filter(w => w.len >= 8), local:true, named:true, quiet:false, edges:path.map(p => p.virt ? -1 - p.virt.id : p.e), endName: le != null && G.name[le] >= 0 ? G.names[G.name[le]] : '', toDoor:Math.round(gap), side:to.side && le != null ? sideOn(le, to.side) : '', shutPark:path.some(p => p.e != null && (G.bits[p.e] & E_SHUT)), shortcuts:path.filter(p => p.virt).length, mainLights};
 }
 /* turns at every junction where you change way and actually turn (or the street name changes) */
 function makeSteps(segs){
@@ -465,9 +477,9 @@ function makeSteps(segs){
 R.routes = function(from, to, o = {}){
   if(!G) return null; if(to.side && !(to.side.sec > 0)) to = {...to, side:null};
   SIGNAL_S = o.sig ?? 10; const ms = o.ms || 5.6, mainSave = o.mainSave ?? 120;
-  const S = starts(from, o.brg), T = ends(to); if(!S.length || !T.length) return null;
+  const S = starts(from, o.brg, o), T = ends(to, o); if(!S.length || !T.length) return null;
   const no = new Map(), mix = pen => { if(!no.size) return pen; const x = new Map(pen || []); for(const [e, v] of no) x.set(e, v); return x };
-  const run = (mode, pen, own) => { const p = searchE(S, T, {mode, ms, pen:mix(pen), to, dark:o.dark, shut:o.shut, own}); return p ? build(p, from, to, ms) : null };
+  const run = (mode, pen, own, mainSig) => { const p = searchE(S, T, {mode, ms, pen:mix(pen), to, dark:o.dark, shut:o.shut, offroad:o.offroad, own, mainSig}); return p ? build(p, from, to, ms) : null };
   if(to.side) for(let i = 0; i < 4; i++){ const r = run('fast'), f = r && flips(r); if(!f) break; for(const e of f) no.set(e, 60 + 200 / Math.max(1, G.len[e])) } // left-hand side by riding round, never by turning back
   const fast = run('fast'), quiet = run('quiet'), calm = o.shift ? run('nomain') : null;
   if(!fast && !quiet) return null;
@@ -479,14 +491,17 @@ R.routes = function(from, to, o = {}){
     const quick = fast || quiet;
     primary = [calm, quiet, fast].filter(Boolean).filter(r => r.duration - quick.duration < mainSave).sort((a, b) => a.mainPct - b.mainPct || a.duration - b.duration)[0] || quick;
   } else primary = quiet || fast;
+  // round the lights on A and B roads: each counts as mainSig seconds when choosing, never in the time shown
+  const extra = []; if(o.shift && o.mainSig){ const quick = fast || quiet; let r = run('fast', null, false, o.mainSig); if(r && r.duration > quick.duration + AROUND_S) r = run('fast', null, false, (o.mainSig + SIGNAL_S) / 2); if(r){ r.kind = 'lights'; extra.push(r) }
+    primary = R.pick([primary, ...extra], o, to.side && to.side.sec); const d = run('main'); if(d){ d.kind = 'main'; extra.push(d) } }
   primary.primary = true;
   // the straight-there way, when arriving on the left costs more than a moment: kept as a choice
-  let direct = null; if(to.side && primary.side !== 'right'){ const t2 = {...to, side:null}, p = searchE(S, ends(t2), {mode:'fast', ms, to:t2, dark:o.dark, shut:o.shut}), r = p && build(p, from, to, ms); if(r && r.side === 'right' && r.duration < primary.duration - 30){ r.kind = 'direct'; direct = r } }
+  let direct = null; if(to.side && primary.side !== 'right'){ const t2 = {...to, side:null}, p = searchE(S, ends(t2, o), {mode:'fast', ms, to:t2, dark:o.dark, shut:o.shut, offroad:o.offroad}), r = p && build(p, from, to, ms); if(r && r.side === 'right' && r.duration < primary.duration - 30){ r.kind = 'direct'; direct = r } }
   const out = [primary];
   const same = (a, b) => overlapE(a, b) > 0.85 && overlapE(b, a) > 0.85;
-  for(const r of [fast, quiet, calm]) if(r && !out.includes(r) && !out.some(x => same(r, x))) out.push(r);
+  for(const r of [fast, ...extra, quiet, calm]) if(r && !out.includes(r) && !out.some(x => same(r, x))) out.push(r);
   // more choices: ride the same search again with the ways already found made dearer
-  const want = 1 + (o.alts ?? 3);
+  const want = 1 + (o.alts ?? 3) + (o.alts !== 0 && extra.length ? 1 : 0);
   const pen = new Map();
   for(let tries = 0; out.length < want && tries < 4; tries++){
     for(const r of out) for(const e of r.edges) pen.set(e, 1.5);
@@ -507,6 +522,14 @@ R.routes = function(from, to, o = {}){
   if(direct && !out.includes(direct)) out.push(direct);
   return out;
 };
+/* the one to ride: fewest waits at main-road lights, as long as it's within 2 minutes of the quickest. Your own shortcuts are never picked for you */
+const AROUND_S = 120;
+R.pick = (rs, o, side = 0) => { const L = rs.some(r => !r.shortcuts) ? rs.filter(r => !r.shortcuts) : rs, cost = r => r.duration + (r.side === 'right' ? side : 0), quick = Math.min(...L.map(cost)), wait = Math.max(0, (o.mainSig || 0) - (o.sig ?? 10));
+  return L.filter(r => cost(r) <= quick + AROUND_S).sort((a, b) => cost(a) + a.mainLights * wait - cost(b) - b.mainLights * wait)[0] };
+/* sunrise and sunset in London on a given day, as times (good to a minute or two) */
+R.sun = function(d = new Date()){ const lat = 51.55, lon = -0.11, n = Math.floor(d.getTime() / 864e5) - 10957 + 0.0008 - lon / 360, M = (357.5291 + 0.98560028 * n) % 360, C = 1.9148 * Math.sin(M * toRad) + 0.02 * Math.sin(2 * M * toRad) + 0.0003 * Math.sin(3 * M * toRad), l = (M + C + 282.9372) % 360;
+  const noon = 10957.5 + n + 0.0053 * Math.sin(M * toRad) - 0.0069 * Math.sin(2 * l * toRad), dec = Math.asin(Math.sin(l * toRad) * Math.sin(23.4397 * toRad)), w = Math.acos((Math.sin(-0.833 * toRad) - Math.sin(lat * toRad) * Math.sin(dec)) / (Math.cos(lat * toRad) * Math.cos(dec))) / toRad / 360;
+  return {rise:(noon - w) * 864e5, set:(noon + w) * 864e5} };
 /* which side of you the door is on at the end of a route already made: 'left', 'right' or '' (can't tell). side = {lat, lon}: the building */
 R.arriveSide = (r, side) => { const e = r && r.edges && r.edges[r.edges.length - 1]; return side && e >= 0 ? sideOn(e, side) : '' };
 /* the quickest way that ends with the door on the left, never by turning back on yourself; null if there isn't one within `extra` seconds of the quickest */
@@ -524,12 +547,12 @@ function apart(a, b){ // is a really a different way? the longest unbroken run o
   return {...best, split}; }
 R.apart = apart;
 R.finder = function(from, to, o, best){
-  if(to.side && !(to.side.sec > 0)) to = {...to, side:null}; const S = starts(from, o.brg), T = ends(to), ms = o.ms || 5.6, lim = best.duration + R.similar(best.duration), found = []; let k = 0;
+  if(to.side && !(to.side.sec > 0)) to = {...to, side:null}; const S = starts(from, o.brg, o), T = ends(to, o), ms = o.ms || 5.6, lim = best.duration + R.similar(best.duration), found = []; let k = 0;
   const real = r => { const x = apart(r, best); if(x.len < 250 || x.far < 45) return false; r.split = x.split; return true };
   return {found, step(){ if(k >= STRETCH.length * 2 || found.length >= 4) return false; const [a, b] = STRETCH[k % STRETCH.length], dear = k < STRETCH.length ? 1.5 : 2.5; k++;
     SIGNAL_S = o.sig ?? 10; let at = 0; const pen = new Map(); for(const e of best.edges){ const l = e >= 0 ? G.len[e] : G.virtList[-1 - e].len; if(at >= a && at < b) pen.set(e, dear); at += l } if(at < a) return true;
     for(const f of found) for(const e of f.edges) if(!pen.has(e) && !best.edges.includes(e)) pen.set(e, 1.4);
-    const p = searchE(S, T, {mode:'fast', ms, pen, to, dark:o.dark, shut:o.shut}), r = p && build(p, from, to, ms); if(!r || r.duration > lim || !real(r) || (to.side && flips(r))) return true;
+    const p = searchE(S, T, {mode:'fast', ms, pen, to, dark:o.dark, shut:o.shut, offroad:o.offroad}), r = p && build(p, from, to, ms); if(!r || r.duration > lim || !real(r) || (to.side && flips(r))) return true;
     { let fast = 0; for(const e of r.edges) if(e >= 0 && G.fastRd[e]) fast += G.len[e]; if(fast > 60) return true }
     if(new Set(r.edges).size < r.edges.length || found.some(f => { const x = apart(r, f); return x.len < 250 || x.far < 45 })) return true;
     r.kind = 'alt'; found.push(r); return true }};
@@ -539,6 +562,8 @@ function overlapE(a, b){ // share of a's length on edges b also uses
   for(const e of a.edges){ const l = e >= 0 ? G.len[e] : G.virtList[-1 - e].len; tot += l; if(set.has(e)) on += l }
   return tot ? on / tot : 1;
 }
+/* what a stretch of a route is, for the tests */
+R.look = e => ({cls:G.cls[e], way:G.way[e], len:G.len[e], from:G.from[e], to:G.to[e], blocked:!!G.blk[G.to[e]], steps:!!(G.bits[e] & E_STEPS), walk:!!(G.bits[e] & E_WALK), unchecked:!!(G.bits[e] & E_X), night:!!(G.bits[e] & E_NIGHT), shut:!!(G.bits[e] & E_SHUT)});
 R.stats = () => G ? {nodes:G.n, edges:G.m, shortcuts:G.virtList.length, ridden:G.ridden.size, timed:[...G.spd.values()].filter(v => v[2] >= 2).length, avoided:G.avoid.size, built:G.built} : null;
 
 if(typeof module !== 'undefined' && module.exports) module.exports = R; else root.ArtemisRouter = R;
