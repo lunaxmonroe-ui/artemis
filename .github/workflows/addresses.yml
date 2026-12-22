@@ -4,7 +4,7 @@ on:
     - cron: '17 5 * * 0'   # every Sunday, after the street graph
   push:
     branches: [main]
-    paths: ['tools/build-addr.mjs']
+    paths: ['tools/build-addr.mjs', 'tools/build-offer.mjs']
   workflow_dispatch:
 permissions:
   contents: write
@@ -20,11 +20,12 @@ jobs:
           node-version: 22
       - run: node tools/build-addr.mjs
       - run: node tools/build-food.mjs || echo "Food list not updated, keeping the old one"
+      - run: node tools/build-offer.mjs || { echo "Offer maps not updated, keeping the old ones"; git checkout -- pack/offer; }
       - name: Save the addresses
         run: |
           git config user.name "Artemis zone pack"
           git config user.email "actions@users.noreply.github.com"
-          git add pack/addr.json pack/food.json
+          git add pack/addr.json pack/food.json pack/offer
           git diff --cached --quiet && exit 0
           git commit -m "Addresses $(date -u +%Y-%m-%d)"
           git pull --rebase origin main

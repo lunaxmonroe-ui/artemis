@@ -8,18 +8,22 @@ const fin = v => v != null && v !== '' && Number.isFinite(+v), okAt = p => p && 
 // same as pkKey and normAddr in next/index.html
 const pkKey = B.pkKey = n => String(n || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/['’]/g, '').replace(/\b(rd|road)\b/g, 'rd').replace(/[^a-z0-9]+/g, ' ').trim();
 
-B.load = ({R, A, N}, d) => { R.load(d.graph); if(d.height) R.heights(d.height); A.load(d.addr, R.names(), R.lines); B.shops = N.index([...d.names, ...((d.food && d.food.places) || [])]) };
+/* base: pack/offer/base.json. The addresses come separately, one postcode area at a time (pack/offer/a_N19.json) */
+B.load = ({R, N}, d) => { R.load(d.graph); R.heights(d.height); B.near = new Set(d.zone); B.known = new Set(d.areas); B.shops = N.index(d.shops); B.byKey = new Map(); for(const n of B.shops) for(const k of new Set([n.k, n.kb])) if(k) (B.byKey.get(k) || B.byKey.set(k, []).get(k)).push(n) };
+B.areaOf = ({O}, text) => { const m = /\b([A-Z]{1,2}\d[A-Z\d]?)\s+\d[A-Z]{2}$/i.exec(O.read(text).drop); return m ? m[1].toUpperCase() : '' };
+B.setArea = ({R, A}, name, d) => { if(B.area !== name){ A.load(d, [], R.lines); B.area = name } };
 
 /* the ways a shop's name on the card may be written on the map: without the branch, the brackets, or an extra word on the end */
 B.nameWays = name => { const s = String(name).replace(/[®™©]/g, '').replace(/[^\x00-\u024f’‘]+/g, ' ').replace(/\s+/g, ' ').trim(), out = [s], add = v => { v = v.replace(/[\s\-–,]+$/, '').trim(); if(v.replace(/[^a-z0-9]/gi, '').length >= 3 && !out.includes(v)) out.push(v) };
   add(s.replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ')); add(s.split(/\s+[-–|]\s+|\s*\(/)[0]); const w = out[out.length-1].split(' '); if(w.length > 2) add(w.slice(0, -1).join(' ')); return out };
 
 /* where the pickup is: [{name, lat, lon, mine}], nearest first. Her own saved doors and past pickups come before the map's */
-B.pickups = ({A, N, R}, name, me, doors, jobs) => { const ways = B.nameWays(name), keys = ways.map(pkKey), out = [], add = p => { if(okAt(p) && !out.some(o => M(o, p) < 40)) out.push(p) };
+B.pickups = ({N}, name, me, doors, jobs) => { const ways = B.nameWays(name), keys = ways.map(pkKey), out = [], add = p => { if(okAt(p) && !out.some(o => M(o, p) < 40)) out.push(p) };
   for(const d of doors) if(d.name && keys.includes(pkKey(d.name))) add({name:d.name, lat:+d.eLat, lon:+d.eLon, mine:true});
   for(const j of jobs) if(j.restaurant && fin(j.pickup_door_lat) && keys.includes(pkKey(j.restaurant))) add({name:j.restaurant, lat:+j.pickup_door_lat, lon:+j.pickup_door_lon, mine:true});
   const from = me || {lat:51.555, lon:-0.115};
-  for(const w of ways){ const L = N.find(w, B.shops, {from, lines:R.lines, centre:A.centre}).filter(r => r.d < 6000).slice(0, 8); L.sort((a, b) => a.d - b.d); for(const r of L) add({name:r.n.x[0], lat:r.n.x[2], lon:r.n.x[3]}); if(L.length) break }
+  for(const w of ways){ const L = (B.byKey.get(N.key(w)) || []).map(n => ({n, d:M({lat:n.x[2], lon:n.x[3]}, from)})).filter(r => r.d < 6000).sort((a, b) => a.d - b.d); for(const r of L.slice(0, 8)) add({name:r.n.x[0], lat:r.n.x[2], lon:r.n.x[3]}); if(L.length) return out } // exactly that name: quick
+  const close = B.shops.filter(n => M({lat:n.x[2], lon:n.x[3]}, from) < 5000); for(const w of ways){ const L = N.find(w, close, {from}).sort((a, b) => a.d - b.d).slice(0, 8); for(const r of L) add({name:r.n.x[0], lat:r.n.x[2], lon:r.n.x[3]}); if(L.length) break }
   return out };
 
 /* usual wait in seconds. waits: {pkKey: seconds} from her phone's timer; jobs: the drop log */
@@ -30,12 +34,12 @@ B.wait = (name, waits, jobs) => { const keys = B.nameWays(name).map(pkKey), J = 
 /* same routing choices as the app on a job */
 B.opts = (R, now, ms) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London', hour:'2-digit', minute:'2-digit', month:'numeric', hourCycle:'h23'}).formatToParts(now).map(x => [x.type, +x.value])), h = p.hour + p.minute / 60, up = t => { const s = R.sun(new Date(t)); return t > s.rise && t < s.set }, t = +now;
   const dusk = [16.2, 17, 18, 19.8, 20.6, 21.2, 21.2, 20.5, 19.4, 18.3, 16.3, 15.9][p.month - 1], late = p.hour >= 23 || p.hour < 6;
-  return {shift:true, ms:Math.max(3.5, Math.min(7.5, +ms || 6)), sig:late ? 4 : 10, mainSig:late ? 12 : 30, mainSave:0, alts:0, dark:!up(t), shut:h < 8 || h > dusk - 0.25, offroad:up(t) && up(t + 9e5)} };
+  return {shift:true, ms:Math.max(3.5, Math.min(7.5, +ms || 6)), sig:late ? 4 : 10, mainSig:late ? 12 : 30, mainSave:0, alts:0, lean:true, dark:!up(t), shut:h < 8 || h > dusk - 0.25, offroad:up(t) && up(t + 9e5)} };
 
 /* x: {text, me:{lat,lon}|null, doors:[saved_doors rows], jobs:[rows], waits, ms, rules, now, ready: the map is loaded} */
 B.answer = (lib, x) => { const {R, A, D, O} = lib, card = O.read(x.text), me = okAt(x.me) ? {lat:+x.me.lat, lon:+x.me.lon} : null, doors = []; D.merge(doors, x.doors || [], () => '', () => {}, {}, okAt); const jobs = x.jobs || [], rules = {...O.RULES, ...x.rules};
   let drop = null, door = null, side = '', zone = null, climb = null, ride1 = null, ride2 = null, pick = null, wait = card.pickups[0] ? B.wait(card.pickups[0], x.waits, jobs) : null;
-  if(x.ready && card.pay && card.min){ const a = card.drop && A.parse(card.drop), q = a && A.locate(a);
+  if(x.ready && card.pay && card.min){ const out = B.areaOf(lib, x.text), a = out && B.area === out ? A.parse(card.drop) : null, q = a && A.locate(a); if(out && !B.near.has(out)) zone = false; // a postcode area that never touches the zone
     if(q && !q.ambiguous && okAt(q)){ drop = {title:[a.num, a.street].filter(Boolean).join(' ') || a.block || a.pc, lat:q.lat, lon:q.lon, pc:a.pc || q.pc || '', num:a.num || '', street:a.street || '', how:q.how};
       const num = String(a.num || '').toLowerCase().replace(/\s/g, ''), k = a.pc && num ? a.pc.replace(/\s/g, '') + '|' + num : ''; door = k && doors.find(m => m.key === k) || null; // only a door saved for this very address
       zone = O.inZone(door ? D.at(door) : drop) }

@@ -481,7 +481,7 @@ R.routes = function(from, to, o = {}){
   const no = new Map(), mix = pen => { if(!no.size) return pen; const x = new Map(pen || []); for(const [e, v] of no) x.set(e, v); return x };
   const run = (mode, pen, own, mainSig) => { const p = searchE(S, T, {mode, ms, pen:mix(pen), to, dark:o.dark, shut:o.shut, offroad:o.offroad, own, mainSig}); return p ? build(p, from, to, ms) : null };
   if(to.side) for(let i = 0; i < 4; i++){ const r = run('fast'), f = r && flips(r); if(!f) break; for(const e of f) no.set(e, 60 + 200 / Math.max(1, G.len[e])) } // left-hand side by riding round, never by turning back
-  const fast = run('fast'), quiet = run('quiet'), calm = o.shift ? run('nomain') : null;
+  const fast = run('fast'), quiet = o.lean ? null : run('quiet'), calm = o.shift && !o.lean ? run('nomain') : null; // lean: just the one to ride, for the offer function
   if(!fast && !quiet) return null;
   if(fast) fast.kind = 'fast'; if(quiet) quiet.kind = 'quiet'; if(calm) calm.kind = 'quiet';
   let primary;
@@ -493,10 +493,10 @@ R.routes = function(from, to, o = {}){
   } else primary = quiet || fast;
   // round the lights on A and B roads: each counts as mainSig seconds when choosing, never in the time shown
   const extra = []; if(o.shift && o.mainSig){ const quick = fast || quiet; let r = run('fast', null, false, o.mainSig); if(r && r.duration > quick.duration + AROUND_S) r = run('fast', null, false, (o.mainSig + SIGNAL_S) / 2); if(r){ r.kind = 'lights'; extra.push(r) }
-    primary = R.pick([primary, ...extra], o, to.side && to.side.sec); const d = run('main'); if(d){ d.kind = 'main'; extra.push(d) } }
+    primary = R.pick([primary, ...extra], o, to.side && to.side.sec); const d = o.lean ? null : run('main'); if(d){ d.kind = 'main'; extra.push(d) } }
   primary.primary = true;
   // the straight-there way, when arriving on the left costs more than a moment: kept as a choice
-  let direct = null; if(to.side && primary.side !== 'right'){ const t2 = {...to, side:null}, p = searchE(S, ends(t2, o), {mode:'fast', ms, to:t2, dark:o.dark, shut:o.shut, offroad:o.offroad}), r = p && build(p, from, to, ms); if(r && r.side === 'right' && r.duration < primary.duration - 30){ r.kind = 'direct'; direct = r } }
+  let direct = null; if(!o.lean && to.side && primary.side !== 'right'){ const t2 = {...to, side:null}, p = searchE(S, ends(t2, o), {mode:'fast', ms, to:t2, dark:o.dark, shut:o.shut, offroad:o.offroad}), r = p && build(p, from, to, ms); if(r && r.side === 'right' && r.duration < primary.duration - 30){ r.kind = 'direct'; direct = r } }
   const out = [primary];
   const same = (a, b) => overlapE(a, b) > 0.85 && overlapE(b, a) > 0.85;
   for(const r of [fast, ...extra, quiet, calm]) if(r && !out.includes(r) && !out.some(x => same(r, x))) out.push(r);
