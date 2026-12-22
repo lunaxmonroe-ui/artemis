@@ -1,5 +1,5 @@
 // Builds pack/offer/: a slim copy of the maps for the offer function, which only gets about 2 seconds of computing per question.
-// base.json: ways a bike may use, heights, food shops and the postcode areas that touch her zone. a_N19.json etc: addresses, one file per postcode area.
+// base.json: ways a bike may use, heights, food shops and the postcode areas that touch her zone or the area just outside it. a_N19.json etc: addresses, one file per postcode area.
 import {createRequire} from 'node:module'; import {readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync} from 'node:fs';
 const need = createRequire(import.meta.url), O = need('../next/offer.js'), J = f => JSON.parse(readFileSync(f, 'utf8'));
 const g = J('pack/graph-next.json'), ad = J('pack/addr.json'), DROP = 1024; // not checked for cycling
@@ -18,7 +18,7 @@ for(const [p, c] of Object.entries(ad.pcc)) area(out(p)).pcc[p] = c;
 for(const [s, L] of Object.entries(ad.streets)) for(const [n, lat, lon, p] of L) for(const o of near(lat, lon, p < 0 ? '' : out(ad.pcs[p]))){ const a = area(o); (a.streets[s] || (a.streets[s] = [])).push([n, lat, lon, pi(a, p)]) }
 for(const [n, lat, lon, p] of ad.blocks) for(const o of near(lat, lon, p < 0 ? '' : out(ad.pcs[p]))){ const a = area(o); a.blocks.push([n, lat, lon, pi(a, p)]) }
 for(const w of W) if(w[2] >= 0) for(let i = 3; i < w.length; i++) for(const o of near(g.lat0 + nodes[2*w[i]+1] / g.scale, nodes[2*w[i]] / g.scale, '')){ const a = area(o); if(!Object.hasOwn(a.streets, names[w[2]])) a.streets[names[w[2]]] = [] } // streets with no mapped houses
-const zone = [...new Set(Object.entries(ad.pcc).filter(([, c]) => O.inZone({lat:c[0], lon:c[1]})).map(([p]) => out(p)))].sort();
+const zone = [...new Set(Object.entries(ad.pcc).filter(([, c]) => O.zoneOf({lat:c[0], lon:c[1]})).map(([p]) => out(p)))].sort();
 mkdirSync('pack/offer', {recursive:true}); for(const f of readdirSync('pack/offer')) if(/^a_\w+\.json$/.test(f)) rmSync('pack/offer/' + f);
 const base = JSON.stringify({built:g.built, graph, height:J('pack/height.json'), shops, zone, areas:Object.keys(areas).sort()}); if(W.length < 15000 || shops.length < 5000 || zone.length < 8) throw new Error('too little data, nothing saved');
 writeFileSync('pack/offer/base.json', base); let big = 0, tot = 0; for(const [o, a] of Object.entries(areas)){ const {pi:_, ...x} = a, s = JSON.stringify(x); big = Math.max(big, s.length); tot += s.length; writeFileSync(`pack/offer/a_${o}.json`, s) }

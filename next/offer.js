@@ -11,6 +11,13 @@ O.ZONE = [[-0.1366,51.5664],[-0.1335,51.5668],[-0.1290,51.5695],[-0.1235,51.5718
 [-0.1290,51.5262],[-0.1365,51.5300],[-0.1460,51.5360],[-0.1530,51.5400],[-0.1585,51.5440],[-0.1555,51.5482],[-0.1490,51.5530],[-0.1400,51.5563],[-0.1380,51.5572],[-0.1380,51.5645],[-0.1366,51.5664]];
 O.inZone = (p, Z = O.ZONE) => { let c = false; for(let i = 0, j = Z.length - 1; i < Z.length; j = i++){ const a = Z[i], b = Z[j]; if((a[1] > p.lat) !== (b[1] > p.lat) && p.lon < (b[0] - a[0]) * (p.lat - a[1]) / (b[1] - a[1]) + a[0]) c = !c } return c };
 
+/* just outside it: flat, busy with food places and next to the zone, so a long trip there still has another job at the end. Measured: 36 or more shops within 400 m, under 20 m of climb in any 1 km from Holloway.
+   Harringay Green Lanes; Clapton, Hackney, London Fields, Bethnal Green, Whitechapel; Bloomsbury, Fitzrovia, Holborn. Crouch End, Highgate and Belsize Park are too steep, Stamford Hill and Gospel Oak too quiet */
+O.BUFFER = [[[-0.1050,51.5705],[-0.1050,51.5850],[-0.0935,51.5850],[-0.0905,51.5748],[-0.1050,51.5705]],
+[[-0.0680,51.5560],[-0.0660,51.5575],[-0.0580,51.5605],[-0.0500,51.5580],[-0.0500,51.5400],[-0.0530,51.5340],[-0.0530,51.5185],[-0.0760,51.5185],[-0.0760,51.5200],[-0.0720,51.5215],[-0.0705,51.5260],[-0.0700,51.5360],[-0.0660,51.5460],[-0.0680,51.5560]],
+[[-0.1365,51.5300],[-0.1420,51.5315],[-0.1445,51.5285],[-0.1465,51.5245],[-0.1445,51.5188],[-0.1230,51.5180],[-0.1115,51.5180],[-0.1115,51.5190],[-0.1180,51.5240],[-0.1290,51.5262],[-0.1365,51.5300]]];
+O.zoneOf = p => O.inZone(p) ? true : O.BUFFER.some(Z => O.inZone(p, Z)) ? 'edge' : false; // 'edge' = just outside: counts as in the zone for long trips
+
 /* the card's text -> {pay, min, mi, orders, hidden, pickups, drop}. Map labels round the card are ignored: names are only taken from under the "min total" line */
 const PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s+(\d[A-Z]{2})\b/i;
 const fixPc = s => s.replace(/\b([A-Z]{1,2})[Il]([A-Z\d]?\s+\d[A-Z]{2})\b/g, (m, a, b) => a + '1' + b); // W1F often comes out as WIF
@@ -52,7 +59,7 @@ O.decide = ({pay, min, mi = null, zone = null, climb = null, side = '', after = 
   if(low || far || steep) return no(far ? 'zone' : steep ? 'hill' : 'rate', far ? `Over ${R.longMin} min and the drop-off is outside your zone` : steep ? `Steep: ${Math.round(climb)} m up in 1 km` : `Needs £${(min * R.perHour / 60).toFixed(2)}+ for ${Math.round(min)} min`,
     ...heard, ...(far ? ['outside zone'] : []), ...(steep ? ['steep hill'] : []), ...(low && !far && !steep ? [`only ${one(Math.floor(perHour + 1e-9), 'pound')} an hour`] : [])); // rounded down, so £11.90 is never called £12
   if(min > R.longMin && zone == null) return ask('zone', `Over ${R.longMin} min: only if it's in your zone`, [...heard, "I couldn't place the drop-off"].join(', '));
-  return {ok:true, perHour, code:'ok', why:`Your minimum is £${Math.max(R.minPay, min * R.perHour / 60).toFixed(2)} for ${Math.round(min)} min`, say:'Accept. ' + [...heard, zone === true ? 'in zone' : zone === false ? 'outside zone' : '', side ? 'door on ' + side : ''].filter(Boolean).join(', ')} };
+  return {ok:true, perHour, code:'ok', why:`Your minimum is £${Math.max(R.minPay, min * R.perHour / 60).toFixed(2)} for ${Math.round(min)} min`, say:'Accept. ' + [...heard, zone === true ? 'in zone' : zone === 'edge' ? 'just outside zone' : zone === false ? 'outside zone' : '', side ? 'door on ' + side : ''].filter(Boolean).join(', ')} };
 /* the longest job this pay is worth */
 O.maxMin = (pay, zone, rules) => { const R = {...O.RULES, ...rules}; if(!(pay >= R.minPay)) return 0; const m = Math.floor(pay * 60 / R.perHour + 1e-9); return zone ? m : Math.min(m, R.longMin) };
 if(typeof module !== 'undefined' && module.exports) module.exports = O; else root.ArtemisOffer = O;
