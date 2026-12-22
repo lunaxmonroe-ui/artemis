@@ -44,11 +44,11 @@ Deno.serve(async (req: Request) => {
   const key = String(b?.key ?? "").trim(); if (!/^art_[0-9a-f]{48}$/.test(key)) return reply("check", "Shortcut key missing", "Check it yourself. The Shortcut key is missing or wrong");
   try {
     const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map((x) => x.toString(16).padStart(2, "0")).join("");
-    const me = (await rows("offer_setup?select=user_id,speed_ms,waits,rules,gkey&key_hash=eq." + hash))[0]; if (!me) return reply("check", "Shortcut key not known", "Check it yourself. The Shortcut key is missing or wrong");
+    const me = (await rows("offer_setup?select=user_id,speed_ms,waits,rules,gkey,busy&key_hash=eq." + hash))[0]; if (!me) return reply("check", "Shortcut key not known", "Check it yourself. The Shortcut key is missing or wrong");
     const who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000), out0 = B.areaOf(lib, text);
     const [doors, jobs, photos] = await Promise.all([rows("saved_doors?select=*&limit=2000&" + who), rows("jobs?select=restaurant,wait_min,pickup_door_lat,pickup_door_lon&order=created_at.desc&limit=500&" + who), rows("door_photos?select=label,match_address,match_key,lat,lon,photo_path,view&limit=1000&" + who).catch(() => []), within(load(), 3500), within(area(out0), 3500)]);
     const t1 = performance.now(), num = (v: unknown) => v == null || v === "" ? null : Number(String(v).replace(",", ".")), lat = num(b.lat), lon = num(b.lon);
-    const ask = (go: boolean) => B.answer(lib, { text, me: lat && lon ? { lat, lon } : null, doors, jobs, waits: me.waits, ms: me.speed_ms, rules: me.rules, now: new Date(), ready: go });
+    const ask = (go: boolean) => B.answer(lib, { text, me: lat && lon ? { lat, lon } : null, doors, jobs, waits: me.waits, ms: me.speed_ms, rules: me.rules, busy: me.busy, now: new Date(), ready: go });
     let a: any; try { if (ready && areas.has(out0)) B.setArea(lib, out0, areas.get(out0)); a = ask(ready) } catch (e) { console.error("answer", (e as Error).message); a = ask(false) }
     const t2 = performance.now(), word = a.ok ? "go" : a.ok === false ? "skip" : "check", line = [a.pay ? "£" + a.pay.toFixed(2) : "", a.min ? Math.round(a.min) + " min" : "", a.mi ? a.mi + " mi" : "", a.per_hour ? "£" + a.per_hour.toFixed(2) + "/hour" : "", a.ok ? "" : a.why].filter(Boolean).join(" · ");
     // a yes can show both doors: the green page asks for them with this offer's id (pictures below)

@@ -459,19 +459,19 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612231500"></script>
-<script src="coord.js?v=202612231500"></script>
-<script src="address.js?v=202612231500"></script>
-<script src="names.js?v=202612231500"></script>
-<script src="doors.js?v=202612231500"></script>
-<script src="aim.js?v=202612231500"></script>
-<script src="shift.js?v=202612231500"></script>
-<script src="photo.js?v=202612231500"></script>
-<script src="offer.js?v=202612231500"></script>
+<script src="router.js?v=202612231600"></script>
+<script src="coord.js?v=202612231600"></script>
+<script src="address.js?v=202612231600"></script>
+<script src="names.js?v=202612231600"></script>
+<script src="doors.js?v=202612231600"></script>
+<script src="aim.js?v=202612231600"></script>
+<script src="shift.js?v=202612231600"></script>
+<script src="photo.js?v=202612231600"></script>
+<script src="offer.js?v=202612231600"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612231500';
+const VERSION = '202612231600';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -5129,7 +5129,7 @@ if(flow.stage === 'pickup' && Date.now() - (flow.t || 0) > 3 * 3600000) flow = {
 if(dlJob && !['drop','door'].includes(flow.stage)) flow = {stage:'drop', t:Date.now(), pickup: dlJob.restaurant ? {title:dlJob.restaurant, lat:dlJob.pkDoor.lat, lon:dlJob.pkDoor.lon, pickup:dlJob.restaurant} : null, drop:null};
 let soft = null; // a takeaway you've been standing at with nothing pasted yet: only used once a drop is pasted
 const placeOf = p => p ? Object.fromEntries(['title','sub','lat','lon','pc','num','street','flat','food','pickup','rough','est','like','block','near','off','how','src'].filter(k => p[k] != null && p[k] !== '').map(k => [k, p[k]])) : null;
-const flowSave = () => S.set('flow', flow);
+const flowSave = () => { S.set('flow', flow); setTimeout(() => { try{ busySend() }catch(e){} }, 0) };
 function stage(s, o){ Object.assign(flow, o || {}, {stage:s, t:Date.now()}); flowSave(); navigator.vibrate?.(30); paintJob(); try{ popJob() }catch(e){ console.warn('flow', e) } }
 const gpsOk = (ms = 6000) => me && Date.now() - me.t < ms;
 const riding = () => (me.speed || 0) > 2 || dlRideN > 0;
@@ -5540,9 +5540,13 @@ async function offerStart(o){
   const pk = {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon}; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
   flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || ''}); goTo(flow.pickup);
   askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'Go', cls:'y'}, {t:'Routes', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true) }}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
+/* where the job she's on ends (or the one queued after it), so the Shortcut times a mid-trip offer from there. Sent the moment it changes: Artemis is usually behind Uber when the offer comes */
+let busyOn = false; const busyNow = () => { const q = ofNext && ofNext.o.answer.drop, d = q && q.lat ? q : ['pickup', 'drop', 'door'].includes(flow.stage) && flow.drop && !flow.drop.rough ? flow.drop : null; return d && CO.ok(d) ? {lat:+(+d.lat).toFixed(5), lon:+(+d.lon).toFixed(5)} : null };
+async function busySend(){ const b = busyNow(), sig = b ? JSON.stringify(b) : ''; if(busyOn || sig === S.get('busySig', '') || !navigator.onLine) return; busyOn = true; let ok = false;
+  try{ const tok = await sbToken(); if(tok) ok = (await sbFetch('/rest/v1/offer_setup?user_id=not.is.null', {method:'PATCH', keepalive:true, headers:{Prefer:'return=minimal'}, body:JSON.stringify({busy:b && {...b, at:new Date().toISOString()}})}, tok)).ok; if(ok) S.set('busySig', sig) }catch(e){} finally{ busyOn = false } if(ok) busySend() } // changed again meanwhile
 async function offerCheck(){
   if(ofBusy || document.visibilityState !== 'visible') return; ofBusy = true;
-  try{ if(ofNext && Date.now() - ofNext.at > 60 * 60000){ ofNext = null; S.set('ofNext', null) }
+  busySend(); try{ if(ofNext && Date.now() - ofNext.at > 60 * 60000){ ofNext = null; S.set('ofNext', null) }
     if(ofNext && ['idle', 'done'].includes(flow.stage)){ const o = ofNext; ofNext = null; S.set('ofNext', null); return await offerStart(o.o) }
     if(!navigator.onLine) return; const tok = await sbToken();
     if(!tok){ if(!dlSess && !nav && flow.stage === 'idle' && !askCur && $('modal').classList.contains('hide') && Date.now() - S.get('ofAskIn', 0) > 864e5){ S.set('ofAskIn', Date.now()); askShow({kind:'signin', gone:true, ms:20000, title:'Sign in to load your offers', sub:'This Artemis is signed out, so green offers can’t open here', btns:[{t:'Sign in', cls:'y', fn:() => dlAccount()}, {t:'Not now'}]}) } return }
@@ -5550,7 +5554,7 @@ async function offerCheck(){
     if(o && o.ok && !o.used_at && Date.now() - Date.parse(o.created_at) < OF_FRESH && S.get('ofLast', '') !== o.id){ S.set('ofLast', o.id);
       sbFetch('/rest/v1/offers?id=eq.' + o.id, {method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({used_at:new Date().toISOString()})}, tok).catch(() => {});
       if(['idle', 'done'].includes(flow.stage)) await offerStart(o);
-      else askShow({kind:'offer', gone:true, ms:25000, title:'Did you take the next job?', sub:o.answer.pickup?.name || '', btns:[{t:'Yes, do it next', cls:'y', fn:() => { ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext) }}, {t:'No'}]}) }
+      else askShow({kind:'offer', gone:true, ms:25000, title:'Did you take the next job?', sub:o.answer.pickup?.name || '', btns:[{t:'Yes, do it next', cls:'y', fn:() => { ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext); busySend() }}, {t:'No'}]}) }
     const now = ofSetup(), sig = JSON.stringify(now); if(sig !== '{}' && sig !== ofSent){ const u = await sbFetch('/rest/v1/offer_setup?user_id=not.is.null', {method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({...now, updated_at:new Date().toISOString()})}, tok); if(u.ok) ofSent = sig }
   }catch(e){ try{ rlog('error', 'offer: ' + (e.message || e)) }catch(x){} } finally{ ofBusy = false } }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') offerCheck() }); setTimeout(offerCheck, 1500); setInterval(() => { if(ofNext) offerCheck() }, 4000); setInterval(offerCheck, 20000);

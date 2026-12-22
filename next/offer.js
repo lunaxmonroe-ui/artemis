@@ -42,8 +42,8 @@ O.climb = (c, h, span = 1000) => { const S = []; let d = 0, best = 0;
 /* {pay, min, zone:true|false|null, climb:metres|null, side:'left'|'right'|''} -> {ok:true|false|null, perHour, code, why (to read), say (to hear)}
    Said: "Accept. 6 pounds 60, 22 minutes, 2.4 miles, in zone, door on left" / "Skip. 6 pounds, 38 minutes, 4.1 miles, outside zone". The hourly rate is only said when it's the reason to skip */
 const quid = v => '£' + (Number.isInteger(v) ? v : v.toFixed(2)), one = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, pence = v => { const p = Math.round(v * 100); return one(Math.floor(p / 100), 'pound') + (p % 100 > 9 ? ' ' + p % 100 : p % 100 ? ` and ${p % 100} pence` : '') };
-O.decide = ({pay, min, mi = null, zone = null, climb = null, side = ''}, rules) => {
-  const R = {...O.RULES, ...rules}, perHour = pay > 0 && min > 0 ? pay / min * 60 : null, heard = [pay > 0 ? pence(pay) : '', min > 0 ? one(Math.round(min), 'minute') : '', mi > 0 ? one(mi, 'mile') : ''].filter(Boolean);
+O.decide = ({pay, min, mi = null, zone = null, climb = null, side = '', after = false}, rules) => { // after: timed from the end of the job she's on
+  const R = {...O.RULES, ...rules}, perHour = pay > 0 && min > 0 ? pay / min * 60 : null, heard = [pay > 0 ? pence(pay) : '', min > 0 ? one(Math.round(min), 'minute') : '', mi > 0 ? one(mi, 'mile') : '', after ? 'after this drop' : ''].filter(Boolean);
   const no = (code, why, ...say) => ({ok:false, perHour, code, why, say:'Skip. ' + say.join(', ')}), ask = (code, why, say) => ({ok:null, perHour, code, why, say:'Check it yourself. ' + say});
   if(!(pay > 0)) return ask('pay', "Couldn't read the pay", "I couldn't read the pay");
   if(pay < R.minPay) return no('min', `Under your ${quid(R.minPay)} minimum`, ...heard, 'under your minimum');
