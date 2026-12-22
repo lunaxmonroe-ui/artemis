@@ -459,19 +459,19 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612231400"></script>
-<script src="coord.js?v=202612231400"></script>
-<script src="address.js?v=202612231400"></script>
-<script src="names.js?v=202612231400"></script>
-<script src="doors.js?v=202612231400"></script>
-<script src="aim.js?v=202612231400"></script>
-<script src="shift.js?v=202612231400"></script>
-<script src="photo.js?v=202612231400"></script>
-<script src="offer.js?v=202612231400"></script>
+<script src="router.js?v=202612231500"></script>
+<script src="coord.js?v=202612231500"></script>
+<script src="address.js?v=202612231500"></script>
+<script src="names.js?v=202612231500"></script>
+<script src="doors.js?v=202612231500"></script>
+<script src="aim.js?v=202612231500"></script>
+<script src="shift.js?v=202612231500"></script>
+<script src="photo.js?v=202612231500"></script>
+<script src="offer.js?v=202612231500"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612231400';
+const VERSION = '202612231500';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2696,14 +2696,14 @@ function clearUndo(){
   });
 }
 async function startNav(mode, direct=false){
-  if(!dest) return; if(needDoor()) return;
+  if(!dest) return; if(needDoor()) return; const run = startNav.n = (startNav.n || 0) + 1; // a newer start (Routes tapped straight away) beats one still being worked out
   clearUndo();
   const pick = !direct && !trip.active;
   if(!pick) speak('Starting cycling route', true); // unlocks voice on iPhone
   else speak(''); // unlock voice now, the real announcement comes on Go
   startGPS(); enableCompass();
   if(!me){ toast('Waiting for your location…'); for(let i=0; i<40 && !me; i++) await new Promise(r => setTimeout(r, 250)) }
-  if(!me) return toast("Can't find your location yet. Try again outside.");
+  if(run !== startNav.n) return; if(!me) return toast("Can't find your location yet. Try again outside.");
   if(dest && !dest.door) try{ updateDoor(dest) }catch(e){} // route to the door, not just the address point, even if Go was quick
   try{
     const pts = [me, dest.door || dest];
@@ -2714,7 +2714,7 @@ async function startNav(mode, direct=false){
       const rs = ready || await findChoices(pts, mode);
       pre = null; if(!dest || dist(dest, d0) > 3 || nav) return; // you've moved on to another address since
       r = await showChoices(rs, mode); if(!r) return; pref = r.pref;
-    } else { r = await routeFor(pts, mode); pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
+    } else { r = await routeFor(pts, mode); if(run !== startNav.n) return; pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
     window.nav_active = true;
     if(mode === 'bike' && !r.local) toast('Online route: shortcuts and steps aren’t checked', 4000);
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
@@ -5538,7 +5538,7 @@ async function offerStart(o){
   if(!at) return askShow({kind:'offer', gone:true, ms:25000, title:`Couldn’t find ${name || 'the pickup'} on the map`, sub:'Paste or scan its address from Uber', btns:[{t:'OK', cls:'y'}]});
   const pk = {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon}; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
   flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || ''}); goTo(flow.pickup);
-  askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'OK', cls:'y'}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
+  askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'Go', cls:'y'}, {t:'Routes', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true) }}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
 async function offerCheck(){
   if(ofBusy || document.visibilityState !== 'visible') return; ofBusy = true;
   try{ if(ofNext && Date.now() - ofNext.at > 60 * 60000){ ofNext = null; S.set('ofNext', null) }
