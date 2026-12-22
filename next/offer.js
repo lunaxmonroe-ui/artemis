@@ -13,15 +13,17 @@ O.inZone = (p, Z = O.ZONE) => { let c = false; for(let i = 0, j = Z.length - 1; 
 
 /* the card's text -> {pay, min, mi, orders, hidden, pickups, drop}. Map labels round the card are ignored: names are only taken from under the "min total" line */
 const PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s+(\d[A-Z]{2})\b/i;
+const fixPc = s => s.replace(/\b([A-Z]{1,2})[Il]([A-Z\d]?\s+\d[A-Z]{2})\b/g, (m, a, b) => a + '1' + b); // W1F often comes out as WIF
 O.read = text => {
   const L = String(text || '').split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join('\n');
-  const T = /(\d{1,3})\s*min\s*\(?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, at = L.findIndex(l => T.test(l)), t = at >= 0 ? T.exec(L[at]) : null, num = s => +s.replace(',', '.');
+  const T = /(?:([\dIl|]{1,2})?\s*(h(?:rs?|ours?)?)\b\.?\s*)?(?:(\d{1,3})\s*mins?\b\.?)?\s*\(?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, timed = l => { const m = T.exec(l); return m && (m[2] || m[3]) ? m : null }, at = L.findIndex(timed), t = at >= 0 ? timed(L[at]) : null, num = s => +s.replace(',', '.');
   const pays = [...(at >= 0 ? L.slice(0, at).join('\n') : all).matchAll(/£\s*(\d{1,3}[.,]\d\d)(?!\d)/g)], n = /\bdelivery\s*\((\d)\)/i.exec(all);
-  const o = {pay:pays.length ? num(pays[pays.length - 1][1]) : null, min:t ? +t[1] : null, mi:t ? num(t[2]) : null, orders:n ? +n[1] : 1, hidden:0, pickups:[], drop:''}; // the last £ before the minutes: a banner above the card can have one too
+  const hrs = t && t[2] ? +String(t[1] || '').replace(/[Il|]/g, '1') || NaN : 0, mi = t ? num(t[4]) : null; let min = t ? hrs * 60 + +(t[3] || 0) : null; if(!(min > 0) || min < mi * 3) min = null; // an hour it can't read, or faster than 20 mph: misread, so never an answer
+  const o = {pay:pays.length ? num(pays[pays.length - 1][1]) : null, min, mi, orders:n ? +n[1] : 1, hidden:0, pickups:[], drop:''}; // the last £ before the minutes: a banner above the card can have one too
   if(at < 0) return o;
   const end = L.findIndex((l, i) => i > at && /^confirm$/i.test(l)), B = (end < 0 ? L.slice(at + 1) : L.slice(at + 1, end)).filter(l => { const h = /^(\d) drop.?offs?$/i.exec(l); if(h) o.hidden = +h[1]; return !h && !/^\W*.{0,2}$/.test(l) || /^\d[A-Z]{2}$/i.test(l) });
-  let from = -1, to = -1; for(let i = 0; i < B.length; i++){ if(!B[i].includes(',')) continue; for(let j = i; j < Math.min(B.length, i + 4); j++) if(PC.test(B.slice(i, j + 1).join(' '))){ from = i; to = j; break } if(from >= 0) break }
-  if(from >= 0){ const s = B.slice(from, to + 1).join(' '), m = PC.exec(s); o.drop = s.slice(0, m.index + m[0].length) }
+  let from = -1, to = -1; for(let i = 0; i < B.length; i++){ if(!B[i].includes(',')) continue; for(let j = i; j < Math.min(B.length, i + 4); j++) if(PC.test(fixPc(B.slice(i, j + 1).join(' ')))){ from = i; to = j; break } if(from >= 0) break }
+  if(from >= 0){ const s = fixPc(B.slice(from, to + 1).join(' ')), m = PC.exec(s); o.drop = s.slice(0, m.index + m[0].length) }
   o.pickups = (from >= 0 ? B.slice(0, from) : B.slice(0, o.orders)).filter(l => /[a-z]{2}/i.test(l));
   if(o.orders < o.pickups.length) o.orders = o.pickups.length; if(o.hidden) o.orders = Math.max(o.orders, o.hidden + 1);
   return o };
@@ -39,7 +41,7 @@ O.climb = (c, h, span = 1000) => { const S = []; let d = 0, best = 0;
 
 /* {pay, min, zone:true|false|null, climb:metres|null, side:'left'|'right'|''} -> {ok:true|false|null, perHour, code, why (to read), say (to hear)}
    Said: "Accept. 6 pounds 60, 22 minutes, 2.4 miles, in zone, door on left" / "Skip. 6 pounds, 38 minutes, 4.1 miles, outside zone". The hourly rate is only said when it's the reason to skip */
-const quid = v => '£' + (Number.isInteger(v) ? v : v.toFixed(2)), one = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, pence = v => { const p = Math.round(v * 100); return one(Math.floor(p / 100), 'pound') + (p % 100 ? ' ' + p % 100 : '') };
+const quid = v => '£' + (Number.isInteger(v) ? v : v.toFixed(2)), one = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, pence = v => { const p = Math.round(v * 100); return one(Math.floor(p / 100), 'pound') + (p % 100 > 9 ? ' ' + p % 100 : p % 100 ? ` and ${p % 100} pence` : '') };
 O.decide = ({pay, min, mi = null, zone = null, climb = null, side = ''}, rules) => {
   const R = {...O.RULES, ...rules}, perHour = pay > 0 && min > 0 ? pay / min * 60 : null, heard = [pay > 0 ? pence(pay) : '', min > 0 ? one(Math.round(min), 'minute') : '', mi > 0 ? one(mi, 'mile') : ''].filter(Boolean);
   const no = (code, why, ...say) => ({ok:false, perHour, code, why, say:'Skip. ' + say.join(', ')}), ask = (code, why, say) => ({ok:null, perHour, code, why, say:'Check it yourself. ' + say});
