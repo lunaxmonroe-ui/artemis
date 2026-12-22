@@ -49,6 +49,7 @@ Look at three things, then build the best ideas that night, following the same r
 Write a short research note in the run log with links.
 
 ## Ideas waiting
+- **Next up (Luna's request, 22 Dec 2026): saved doors go to the cloud by themselves.** When she saves or verifies a new restaurant (like 7 Bone Burger) or corrects an estimated street pin, it should save to a Supabase door table automatically and work offline from then on. Today `saveDoor` in `next/index.html` keeps doors (`S.get('doors')`) on the phone only. Needs: name and address, 6+ decimal position, building/flat and buzzer notes, offline queue, sync both ways, own rows only; saved places must also come up in name search with no signal, ahead of `names.json` and `food.json`.
 - ~~Log the pin itself with every drop~~ (done 22 Dec: `ride_reports.raw.ride.pins[]`).
 - House numbers missing for many streets in `pack/addr.json`: the first part is done (21 Dec: along-the-street estimate and learned doors). Left: streets with no numbers at all, still about 29 m out in tests (OS Open UPRN below is the likely fix).
 - Use OS Open UPRN (free, Open Government Licence, every addressable point in Great Britain, but with no street or number attached): snap street-only pins to a real building point, and count building points along the street from known numbers to estimate where a missing number is. Source: https://www.ordnancesurvey.co.uk/products/os-open-uprn
