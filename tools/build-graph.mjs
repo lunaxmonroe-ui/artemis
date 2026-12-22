@@ -124,7 +124,7 @@ try{
     for(const g of rings) if(g.length > 3) parks.push({name:t.name || 'cemetery', c:g.map(q => [q.lon, q.lat]), x0:Math.min(...g.map(q => q.lon)), x1:Math.max(...g.map(q => q.lon)), y0:Math.min(...g.map(q => q.lat)), y1:Math.max(...g.map(q => q.lat))});
   }
   console.log(`${parks.length} park areas locked at night: ${[...new Set(parks.map(q => q.name))].join(', ').slice(0, 1500)}`);
-}catch(e){ console.log('parks: failed, skipping this week') }
+}catch(e){ console.log('parks: failed') }
 const shutAt = (lon, lat) => parks.some(q => { if(lon < q.x0 || lon > q.x1 || lat < q.y0 || lat > q.y1) return false; let inR = false; for(let i = 0, j = q.c.length - 1; i < q.c.length; j = i++){ const [xi, yi] = q.c[i], [xj, yj] = q.c[j]; if((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inR = !inR } return inR });
 
 // banned turns (no left, no right, no U-turn, only straight on) that apply to bikes
@@ -139,7 +139,10 @@ try{
     const f = el.members.find(m => m.role === 'from' && m.type === 'way'), v = el.members.find(m => m.role === 'via' && m.type === 'node'), o = el.members.find(m => m.role === 'to' && m.type === 'way');
     if(f && v && o) bans.push([k, f.ref, v.ref, o.ref]) }
   console.log(`${bans.length} banned turns`);
-}catch(e){ console.log('banned turns: failed, skipping this week') }
+}catch(e){ console.log('banned turns: failed') }
+
+// never publish a map that has lost its banned turns or its locked parks: keep last week's, for both apps
+if((bans.length < 100 || bans2.length < 100 || !parks.length) && existsSync('pack/graph.json')){ console.log(`only ${bans.length} banned turns and ${parks.length} locked parks came back, keeping last week's graph`); process.exit(0) }
 
 // signed cycle routes (Cycleways, Quietways, local cycle routes) = the ways other riders use. One small extra request;
 // if it fails the graph is still published, just without these flags this week.
