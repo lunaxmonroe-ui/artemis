@@ -40,18 +40,21 @@ D.find = (doors, text, norm) => {
   return out.sort((x, y) => y.s - x.s) };
 
 /* ---------- phone <-> cloud ---------- */
+D.LOCK = {safe:'Safe', lock:'Lock it', high_risk:'High risk'}; // leaving the bike
 const cut = (s, n) => { s = String(s ?? '').trim().slice(0, n); return s || null }, has = v => v != null && v !== '' && Number.isFinite(+v);
 D.row = (m, note) => { const s = m.side === 'left' || m.side === 'right' ? m.side : null, b = s && has(m.brg) ? (Math.round(+m.brg) % 360 + 360) % 360 : null;
   return {client_id:String(m.id), label:cut(m.label, 200), name:cut(m.name, 200), address:cut(m.addr, 200), num:cut(m.num, 20), street:cut(m.street, 120), postcode:cut(m.pc, 10), match_key:cut(m.key, 60), match_address:cut(m.aKey, 200), is_pickup:!!m.food,
-    lat:r7(+m.eLat), lon:r7(+m.eLon), pin_lat:has(m.lat) ? r7(+m.lat) : null, pin_lon:has(m.lon) ? r7(+m.lon) : null, access_notes:cut(m.tip, 500), note:cut(note, 1000), verified:!m.auto, approach_side:b == null ? null : s, preferred_approach_bearing:b} };
+    lat:r7(+m.eLat), lon:r7(+m.eLon), pin_lat:has(m.lat) ? r7(+m.lat) : null, pin_lon:has(m.lon) ? r7(+m.lon) : null, access_notes:cut(m.tip, 500), note:cut(note, 1000), verified:!m.auto, approach_side:b == null ? null : s, preferred_approach_bearing:b, gate_code:cut(m.gate, 60), lock_risk:D.LOCK[m.lock] ? m.lock : null} };
 const hash = s => { let h = 5381, g = 52711; for(let i = 0; i < s.length; i++){ const c = s.charCodeAt(i); h = (h * 33 ^ c) >>> 0; g = (g * 31 + c) >>> 0 } return h.toString(36) + g.toString(36) };
-const KEYS = Object.keys(D.row({id:'', eLat:0, eLon:0})); D.sig = r => hash(JSON.stringify(KEYS.map(k => r[k] ?? null)));
+const NEW = ['gate_code', 'lock_risk'], KEYS = Object.keys(D.row({id:'', eLat:0, eLon:0})).filter(k => !NEW.includes(k));
+/* what was last sent. The newer fields only count once they're filled in, so adding them didn't make every door look changed */
+D.sig = r => hash(JSON.stringify([...KEYS.map(k => r[k] ?? null), ...(NEW.some(k => r[k]) ? NEW.map(k => r[k] || null) : [])]));
 const born = (m, now) => { const t = parseInt(String(m.id).slice(0, 8), 36); return t > 1.6e12 && t <= now ? t : 0 }; // a door's id starts with the time it was made
 /* notes when each door was last changed, however it was changed (the main app shares this list and knows nothing about the cloud) */
 D.stamp = (doors, noteOf, synced, now) => { let n = 0; for(const m of doors){ if(!m.id) continue; const s = D.sig(D.row(m, noteOf(m))); if(m.sg === s) continue; m.up = !m.sg && !synced[m.id] ? born(m, now) : synced[m.id] === s && m.up ? m.up : now; m.sg = s; n++ } return n };
 D.waiting = (doors, noteOf, synced, ok) => doors.filter(m => m.id && ok(at(m))).map(m => { const r = D.row(m, noteOf(m)); return {id:String(m.id), sig:D.sig(r), row:{...r, changed_at:new Date(m.up || born(m, Date.now()) || 0).toISOString()}} }).filter(x => synced[x.id] !== x.sig);
 const put = (m, r) => { Object.assign(m, {label:r.label || '', name:r.name || '', addr:r.address || '', num:r.num || '', street:r.street || '', pc:r.postcode || '', key:r.match_key || '', aKey:r.match_address || '', food:!!r.is_pickup, eLat:+r.lat, eLon:+r.lon, lat:has(r.pin_lat) ? +r.pin_lat : +r.lat, lon:has(r.pin_lon) ? +r.pin_lon : +r.lon,
-    tip:r.access_notes || '', auto:!r.verified, side:r.approach_side || '', brg:has(r.preferred_approach_bearing) ? +r.preferred_approach_bearing : null}); m.kf = m.side ? D.spot(m) : ''; return m };
+    tip:r.access_notes || '', gate:r.gate_code || '', lock:D.LOCK[r.lock_risk] ? r.lock_risk : '', auto:!r.verified, side:r.approach_side || '', brg:has(r.preferred_approach_bearing) ? +r.preferred_approach_bearing : null}); m.kf = m.side ? D.spot(m) : ''; return m };
 D.spot = m => (+m.eLat).toFixed(6) + ',' + (+m.eLon).toFixed(6);
 /* cloud rows into the phone's list. A door you saved by hand always beats one learned by itself; after that the newest change wins. Never removes a door */
 D.merge = (doors, rows, noteOf, setNote, synced, ok) => { let n = 0; const t = r => Date.parse(r.changed_at) || 0;
@@ -64,6 +67,15 @@ D.merge = (doors, rows, noteOf, setNote, synced, ok) => { let n = 0; const t = r
     const newer = !!m.auto === !r.verified ? t(r) > (m.up || 0) : !!m.auto; if(!newer) continue;
     put(m, r); m.up = t(r); if(r.note) setNote(m, r.note); m.sg = D.sig(D.row(m, noteOf(m))); n++ }
   return n };
+
+/* ---------- said out loud ---------- */
+/* a code is read digit by digit; a buzzer or flat number up to 999 is read as a number */
+D.sayCode = g => { g = String(g || '').trim(); if(!g) return ''; const named = /[a-z]{3,}/i.test(g);
+  const t = g.replace(/\b(buzzer|flat|bell|button|block)(\s*)(\d{1,3})(?!\d)/gi, (x, w, s, n) => w + ' \u0001' + n + '\u0002').replace(/\u0001(\d+)\u0002|\d+/g, (x, n) => n || x.split('').join(', ')).replace(/#/g, ' hash ').replace(/\*/g, ' star ').replace(/\s+/g, ' ').replace(/ ,/g, ',').trim();
+  return named ? t : 'Gate code ' + t };
+/* one line for the last 50 m: side, bike, code, notes. Anything not set is left out */
+D.say = ({side, lock, gate, tip, note}) => { const same = nk(tip) && nk(tip) === nk(note);
+  return [side === 'left' ? 'Door on your left' : side === 'right' ? 'Door on your right' : side === 'ahead' ? 'Door ahead' : '', lock === 'high_risk' ? 'High risk, lock your bike' : lock === 'lock' ? 'Lock your bike' : '', D.sayCode(gate), tip, same ? '' : note].map(x => String(x || '').replace(/\s+/g, ' ').trim().replace(/[.\s]+$/, '')).filter(Boolean).join('. ') };
 
 /* ---------- which side ---------- */
 /* a spot well inside the door's side of the road, so a GPS fix a few metres out can't flip it */

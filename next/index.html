@@ -218,7 +218,7 @@ body.following #locBtn{display:none}
 #card h2{font-size:22px;font-weight:700}
 #card .more{display:none}#card.full .more{display:flex}
 #goMain{width:100%;flex:1 1 100%;min-height:56px;font-size:18px;background:#000;color:#fff}
-#cDoor{color:#000;font-weight:500}
+#cDoor{color:#000;font-weight:500}#gateQuick .chip,#lockQuick .chip,#tipSave{min-height:48px}#gateQuick .chip,#lockQuick .chip{flex:1;font-size:16px}#lockQuick .on[data-k=safe]{background:#0a6b35}#lockQuick .on[data-k=lock]{background:#b45309}#lockQuick .on[data-k=high_risk]{background:#b3261e}#tipBar{max-height:78vh;overflow:auto}#tipQuick{flex-wrap:nowrap;overflow-x:auto}#tipQuick .chip{flex:0 0 auto;min-height:44px}#tipSave{position:sticky;bottom:0}
 #cNums{margin-top:12px}#cNums p{margin:0 0 8px;font-size:15px}#cNums .chips{max-height:140px;overflow:auto}
 .note{background:#f5f5f5;border-left-color:#000}.note b{color:#5e5e5e}
 /* directions */
@@ -399,7 +399,12 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>How do you get in? (optional)</b><button class="ib" id="tipX" aria-label="Skip">✕</button></div>
   <input id="tipIn" maxlength="90" placeholder="e.g. small gate left of the garages, up the stairs" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1.5px solid #ccc;border-radius:12px">
   <div class="chips" id="tipQuick" style="margin-top:8px"></div>
-  <button class="chip" id="tipSave" style="margin-top:8px;width:100%;background:#14B85A;color:#fff;font-weight:700;border:0">Save tip</button>
+  <b style="display:block;margin:12px 0 6px">Gate code or buzzer</b>
+  <input id="tipGate" maxlength="60" autocomplete="off" placeholder="e.g. #1234 or Buzzer 42" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1.5px solid #ccc;border-radius:12px">
+  <div class="chips" id="gateQuick" style="margin-top:8px"><button class="chip" data-g="Buzzer">Buzzer</button><button class="chip" data-g="Gate code">Gate code</button><button class="chip" data-g="Key safe">Key safe</button></div>
+  <b style="display:block;margin:12px 0 6px">Leaving the bike</b>
+  <div class="chips" id="lockQuick"><button class="chip" data-k="safe">Safe</button><button class="chip" data-k="lock">Lock it</button><button class="chip" data-k="high_risk">High risk</button></div>
+  <button class="chip" id="tipSave" style="margin-top:12px;width:100%;background:#14B85A;color:#fff;font-weight:700;border:0">Save</button>
 </div>
 <div id="peek" class="hide" role="button" aria-label="Picture of the door. Tap for the full view"><div class="pv"><iframe id="peekF" title="Street View of the door" tabindex="-1"></iframe><div id="peekS"></div><img id="peekO" alt="Your photo of the door"></div><b id="peekN">Door</b><button id="peekX" aria-label="Tuck away"></button><span class="tab"></span></div>
 <div id="navBot" class="hide"><button id="recSt" aria-label="Recentre the map on me"></button><button id="waySt" aria-label="Add a stop on the way"></button><div id="wayBar" class="hide"></div>
@@ -448,18 +453,18 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612221700"></script>
-<script src="coord.js?v=202612221700"></script>
-<script src="address.js?v=202612221700"></script>
-<script src="names.js?v=202612221700"></script>
-<script src="doors.js?v=202612221700"></script>
-<script src="aim.js?v=202612221700"></script>
-<script src="shift.js?v=202612221700"></script>
-<script src="photo.js?v=202612221700"></script>
+<script src="router.js?v=202612221900"></script>
+<script src="coord.js?v=202612221900"></script>
+<script src="address.js?v=202612221900"></script>
+<script src="names.js?v=202612221900"></script>
+<script src="doors.js?v=202612221900"></script>
+<script src="aim.js?v=202612221900"></script>
+<script src="shift.js?v=202612221900"></script>
+<script src="photo.js?v=202612221900"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612221700';
+const VERSION = '202612221900';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1592,10 +1597,14 @@ function askTip(m){
   $('tipIn').value = m.tip || '';
   $('tipQuick').innerHTML = TIPS.map(t => `<button class="chip" data-t="${t}">${t}</button>`).join('');
   $('tipQuick').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return; const v = $('tipIn').value.trim(); $('tipIn').value = v ? v + ', ' + b.dataset.t.toLowerCase() : b.dataset.t };
-  $('tipSave').onclick = () => { m.tip = $('tipIn').value.trim(); S.set('doors', doors); doorSync(); $('tipBar').classList.add('hide'); if(dest) updateDoor(dest); toast(m.tip ? 'Entrance and tip saved' : 'Entrance saved') };
+  $('tipGate').value = m.gate || ''; let lock = DR.LOCK[m.lock] ? m.lock : ''; const pills = () => $('lockQuick').querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === lock); b.setAttribute('aria-pressed', b.dataset.k === lock) }); pills();
+  $('lockQuick').onclick = e => { const b = e.target.closest('[data-k]'); if(b){ lock = lock === b.dataset.k ? '' : b.dataset.k; pills() } }; // tap again to clear
+  $('gateQuick').onclick = e => { const b = e.target.closest('[data-g]'); if(!b) return; const i = $('tipGate'); i.value = (b.dataset.g + ' ' + i.value.replace(/^\s*(buzzer|gate code|key safe)\s*/i, '')).trimEnd() + (/\d|#/.test(i.value) ? '' : ' '); i.focus() };
+  $('tipSave').onclick = () => { m.tip = $('tipIn').value.trim(); m.gate = $('tipGate').value.trim().replace(/^(buzzer|gate code|key safe)$/i, ''); m.lock = lock; S.set('doors', doors); doorSync(); $('tipBar').classList.add('hide'); if(dest) updateDoor(dest); toast(m.tip || m.gate || m.lock ? 'Entrance and details saved' : 'Entrance saved') };
   $('tipX').onclick = () => { $('tipBar').classList.add('hide'); toast('Entrance saved') };
   $('tipBar').classList.remove('hide');
 }
+$('cDoor').onclick = () => { const m = dest && dest.door && ['mine','hist'].includes(dest.door.kind) && findDoorMark(dest); if(m) askTip(m) }; // your saved door: add or change its code without moving it
 /* mapped gates near an address with no known door: the way in is often through one */
 function gateNear(p){
   let best = 45, hit = null;
@@ -1756,6 +1765,7 @@ function updateDoor(p){
   doorMarker = new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat([door.lon, door.lat]).addTo(map);
   $('cDoor').textContent = '🚪 ' + (door.kind === 'mine' ? 'Your marked entrance' : door.kind === 'hist' ? 'The door you used last time' : door.kind === 'mapped' ? 'Mapped entrance: ' + label : door.shop ? 'Shop front of ' + door.shop + ' (best guess, facing the street)' : 'Likely entrance (best guess, facing the street)');
   if(door.tip) $('cDoor').textContent += ' · 💬 ' + door.tip;
+  if(mine){ $('cDoor').textContent += (mine.gate ? ' · 🔑 ' + mine.gate : '') + (DR.LOCK[mine.lock] ? ' · 🚲 ' + DR.LOCK[mine.lock] : '') + ' · tap to edit' }
   if(door.kind === 'mine' || door.kind === 'hist'){ $('cHow').classList.add('hide'); $('cLook').lastElementChild.innerHTML = LINE.door + 'See the door' } // your own door is known: the address pin's doubts don't matter
   if(door.kind === 'guess' || door.kind === 'mapped'){ const g = gateNear(p); if(g){ door.gate = g; $('cDoor').textContent += ` · 🚧 ${g.t} ${Math.round(g.d)} m away, the way in may be through it` } }
   $('cDoor').classList.remove('hide');
@@ -2045,8 +2055,10 @@ function doorTick(toDest){
   const on = nav.pre ? toDest < 140 : toDest <= 100 && (left < 180 || !!live || nav.arrived), was = !!nav.pre;
   if(!on){ if(was){ nav.pre = false; nav.preSide = ''; el.classList.add('hide'); document.body.classList.remove('doorlast'); if(follow) recenter() } return }
   nav.pre = true; if(live) nav.preSide = live; const sd = nav.preSide || (nav.near ? nav.side : '') || destSide(), n = findNote(dest), tip = dest.door?.tip || (m && m.tip) || '';
-  const say = sd === 'left' ? '◀ DOOR ON LEFT' : sd === 'right' ? 'DOOR ON RIGHT ▶' : sd === 'ahead' ? '▲ DOOR AHEAD' : 'DOOR CLOSE BY', info = [nav.arrived ? '' : fmtDist(toDest), tip, n && n.text !== tip ? n.text : ''].filter(Boolean).join(' · ');
+  const say = sd === 'left' ? '◀ DOOR ON LEFT' : sd === 'right' ? 'DOOR ON RIGHT ▶' : sd === 'ahead' ? '▲ DOOR AHEAD' : 'DOOR CLOSE BY', info = [nav.arrived ? '' : fmtDist(toDest), m && m.gate, tip, n && n.text !== tip ? n.text : ''].filter(Boolean).join(' · ');
   el.className = sd === 'left' ? 'l' : sd === 'right' ? 'r' : ''; const [b, i] = el.children; if(b.textContent !== say) b.textContent = say; if(i.textContent !== info) i.textContent = info;
+  if(m && !nav.doorSay && !nav.arrived && toDest <= 50){ const line = DR.say({side:sd, lock:m.lock, gate:m.gate, tip, note:n && n.text}); // once, at 50 m, after whatever is being said
+    if(line){ const said = nav.doorSay = {done:false, cut:false}, u = speak(line, true); if(u) u.onend = () => { if(!said.cut) said.done = true } } }
   const t = $('navTop'), last = nav.arrived || nav.i >= nav.steps.length - 1; document.body.classList.toggle('doorlast', last); // no turns left: the badge takes the top banner's place
   el.style.top = t.offsetTop + (last ? 0 : t.offsetHeight + 8) + 'px'; document.body.style.setProperty('--dn', el.offsetTop + el.offsetHeight + 14 + 'px');
   if(!was && follow) recenter();
@@ -2086,10 +2098,10 @@ let voiceOn = S.get('voice', true), voice = null;
 function pickVoice(){ const v = speechSynthesis.getVoices(); voice = v.find(x => x.lang === 'en-GB' && /Daniel|Serena|Kate|Arthur|Martha/.test(x.name)) || v.find(x => x.lang === 'en-GB') || null }
 if('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice }
 function speak(t, after){ // after = say it once the current sentence is finished, instead of cutting it off
-  if(!voiceOn || !('speechSynthesis' in window)) return; if(!after) speechSynthesis.cancel(); try{ speechSynthesis.resume() }catch(e){} // iPhones leave the voice paused after a call or a locked screen
+  if(!voiceOn || !('speechSynthesis' in window)) return; if(!after){ if(nav && nav.doorSay && !nav.doorSay.done) nav.doorSay.cut = true; speechSynthesis.cancel() } try{ speechSynthesis.resume() }catch(e){} // iPhones leave the voice paused after a call or a locked screen
   const u = new SpeechSynthesisUtterance(t), t0 = Date.now(); u.lang = 'en-GB'; if(voice) u.voice = voice; u.rate = 1.05;
   if(t && !after) u.onstart = () => { const s = (Date.now() - t0) / 1000; if(s > 1.5) try{ rlog('error', 'voice started ' + s.toFixed(1) + ' s late') }catch(e){} };
-  speechSynthesis.speak(u) }
+  speechSynthesis.speak(u); return u }
 /* an iPhone stays silent until the voice has been used during a tap: do that on the very first tap, and again after coming back from another app */
 let voicePrimed = false;
 function primeVoice(){ if(voicePrimed || !voiceOn || !('speechSynthesis' in window)) return; voicePrimed = true; try{ if(speechSynthesis.speaking) return; speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u) }catch(e){} }
@@ -2734,7 +2746,7 @@ async function navTick(){
     const sideTxt = nav.side === 'left' ? 'on your left' : nav.side === 'right' ? 'on your right' : 'ahead';
     if(dest.door){ const c = nav.route.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
     if(!doorNow()) recenter(17.8); // zoom in so the door path is in view
-    speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : '') + (dest.door?.tip ? `. Your tip: ${dest.door.tip}` : dest.door?.gate ? `. There's a ${dest.door.gate.t.toLowerCase()} close by, the way in may be through it` : ''));
+    speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : '') + (dest.door?.gate ? `. There's a ${dest.door.gate.t.toLowerCase()} close by, the way in may be through it` : ''));
   }
   try{ doorTick(toDest) }catch(e){ console.warn('door', e) }
   try{ if(!nav.arrived) parkTick(toDest) }catch(e){ console.warn('park', e) }
@@ -2755,7 +2767,9 @@ async function navTick(){
     const extra = trip.active ? tripArrived() : '';
     const walk = nav.mode === 'bike' && dest.door && dist(me, dest.door) > 10 ? `. Follow the dotted line, about ${fmtDist(dist(me, dest.door)).replace(' m', ' metres')} to the door` : '';
     const sd = nav.side || destSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
-    if(onward){ speak('You’re at your stop' + sideTxt + '. Ride off when you’re ready'); popWay() } else speak('You have arrived' + sideTxt + walk + (dest.door?.tip ? '. ' + dest.door.tip : '') + (dest.food ? '. Pickup at ' + dest.title : '') + (n ? '. Note: ' + n.text : '') + extra);
+    const sv = findDoorMark(dest), ds = nav.doorSay, heard = !!ds && !ds.cut, more = heard ? '' : sv ? DR.say({lock:sv.lock, gate:sv.gate, tip:dest.door?.tip || sv.tip, note:n && n.text}) : n ? 'Note: ' + n.text : ''; // the details were said at 50 m: only again if a turn cut them off, or there was no chance
+    const wait = heard && !ds.done; // still being read out: arrive after it, not over it
+    if(onward){ speak('You’re at your stop' + sideTxt + (sv && more ? '. ' + more : '') + '. Ride off when you’re ready', wait); popWay() } else speak('You have arrived' + sideTxt + walk + (dest.food ? '. Pickup at ' + dest.title : '') + (more ? '. ' + more : '') + extra, wait);
     $('navDist').textContent = sd === 'left' ? 'Arrived · ◀ left' : sd === 'right' ? 'Arrived · right ▶' : 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; $('navSum').innerHTML = '<b>Arrived</b>'; try{ parkTick(toDest) }catch(e){} return;
   }
