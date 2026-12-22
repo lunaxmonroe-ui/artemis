@@ -3294,20 +3294,21 @@ function gkeySetup(){
       <li>At <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a>, create a project called Artemis and set up billing (the viewer Artemis uses is free).</li>
       <li>APIs &amp; Services › Library › <b>Maps Embed API</b> › Enable.</li>
       <li>APIs &amp; Services › Credentials › Create credentials › <b>API key</b>. Copy it (starts with AIza).</li>
-      <li>Edit the key: Websites › <b>https://lunaxmonroe-ui.github.io/*</b>, and restrict it to Maps Embed API.</li>
+      <li>Edit the key: Websites › <b>https://lunaxmonroe-ui.github.io/*</b>, and restrict it to Maps Embed API and Street View Static API.</li>
     </ol>
-    ${S.get('gkey', '') ? `<h3 style="margin-top:18px">Both doors on the green screen</h3><p style="margin:0">Turn on <a href="https://console.cloud.google.com/apis/library/street-view-image-backend.googleapis.com" target="_blank" rel="noopener">Street View Static API</a> for the same key, wait 5 minutes, then test. It also checks your key is locked to Artemis.</p><p id="gsMsg" role="status" style="font-weight:700;margin:8px 0">${S.get('gstill', false) ? 'On' : ''}</p><div class="row"><button class="btn p" id="gsT">Test door pictures</button></div>` : ''}<label for="gkTok">API key</label><input id="gkTok" placeholder="AIza…" autocomplete="off">
+    ${S.get('gkey', '') ? `<h3 style="margin-top:18px">Both doors on the green screen</h3><p style="margin:0">Turn on <a href="https://console.cloud.google.com/apis/library/street-view-image-backend.googleapis.com" target="_blank" rel="noopener">Street View Static API</a> for the same key, wait 5 minutes, then test.</p><p id="gsMsg" role="status" style="font-weight:700;margin:8px 0">${S.get('gstill', false) ? 'On' : ''}</p><div class="row"><button class="btn p" id="gsT">Test door pictures</button></div>` : ''}<label for="gkTok">API key</label><input id="gkTok" placeholder="AIza…" autocomplete="off">
     <div class="row"><button class="btn p" id="gkOk">Save</button>${S.get('gkey','') ? '<button class="btn" id="gkDel" style="color:#b3261e">Remove</button>' : ''}<button class="btn" id="gkC">Cancel</button></div>`);
   $('gkTok').value = S.get('gkey', '');
   $('gkC').onclick = closeModal; if($('gsT')) $('gsT').onclick = gStillTest;
   if($('gkDel')) $('gkDel').onclick = () => { S.set('gkey', ''); S.set('gstill', false); try{ offerCheck() }catch(e){} closeModal(); toast('Google key removed') };
   $('gkOk').onclick = () => { const t = $('gkTok').value.trim(); if(!/^AIza[\w-]{20,}$/.test(t)) return toast('That should start with AIza'); if(t !== S.get('gkey', '')) S.set('gstill', false); S.set('gkey', t); closeModal(); toast('Google Street View is ready. Try Look around') };
 }
-/* one picture as Artemis, which must load, and one with no web address, which must not: then the key only works from here and can go to the green screen */
+/* one picture as Artemis, which must load. The key only goes to the green screen once it's locked to this address: shown by Google refusing a request with no address, or confirmed by Luna */
 async function gStillTest(){ const say = t => { if($('gsMsg')) $('gsMsg').textContent = t }, load = bare => new Promise(ok => { const i = new Image(); i.referrerPolicy = bare ? 'no-referrer' : 'strict-origin-when-cross-origin'; const t = setTimeout(() => ok(null), 9000); i.onload = () => { clearTimeout(t); ok(true) }; i.onerror = () => { clearTimeout(t); ok(false) }; i.src = gStill({at:{lat:51.544229, lon:-0.103852}, heading:90, fov:75}, 120, bare ? 101 : 100) });
   say('Asking Google…'); if(!navigator.onLine) return say('No signal. Try again in a moment'); const a = await load(false); if(!a){ S.set('gstill', false); return say(a === null ? 'No answer from Google. Try again in a moment' : 'Google said no. Check Street View Static API is on and ticked on your key, wait 5 minutes, then test again') }
-  const open = await load(true); if(open !== false){ S.set('gstill', false); try{ offerCheck() }catch(e){} return say(open === null ? 'No answer from Google. Try again in a moment' : 'The pictures work, but your key isn’t locked: anyone could use it. Under Application restrictions choose Websites, add https://lunaxmonroe-ui.github.io/*, then test again') }
-  S.set('gstill', true); pairSig = ''; say('It works, and your key is locked to Artemis'); try{ offerCheck() }catch(e){} }
+  const on = () => { S.set('gstill', true); pairSig = ''; say('On. Street View will show on the green screen'); if($('gsT')){ $('gsT').textContent = 'Test door pictures'; $('gsT').onclick = gStillTest } try{ offerCheck() }catch(e){} };
+  if(await load(true) === false) return on(); // refused without a web address: the lock is certain
+  S.set('gstill', false); try{ offerCheck() }catch(e){} say('The pictures work. Last check: on your key’s Google page, Application restrictions must say Websites, with https://lunaxmonroe-ui.github.io/* listed'); if($('gsT')){ $('gsT').textContent = 'It’s set to Websites, turn on'; $('gsT').onclick = on } } // Google lets still pictures through when no web address is sent, even on a locked key, so only she can see the lock
 $('lookBtn').onclick = () => dest && lookAround(dest);
 $('doorFab').onclick = () => dest ? lookAround(dest) : toast('Pick an address first'); // Street View facing the door
 $('lookX').onclick = () => { $('gsvView').src = 'about:blank'; $('gsvView').classList.add('hide'); $('look').classList.add('hide'); $('lkOwn').classList.add('hide'); $('lkSet').classList.add('hide'); $('lkBot').classList.remove('own') };
@@ -5518,7 +5519,7 @@ $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.sc
 
 /* ---------- the offer Shortcut: its key, what it needs to know, and the job it said to accept ---------- */
 const ofSetup = () => { const w = {}; for(const [k, L] of Object.entries(waits)){ const r = window.ArtemisShift.kitchen(L); if(r) w[k] = Math.round(r.med) } const g = S.get('gstill', false) && S.get('gkey', '') || null; if(g) S.set('gSent', true); // Safari and the Home Screen icon keep separate memories: one that knows nothing never wipes what the other sent
-  return {...(Object.keys(w).length ? {speed_ms:+cruiseMs().toFixed(2), waits:w} : {}), ...(g || S.get('gSent', false) ? {gkey:g} : {})} }; // the Google key only goes once it's been shown to be locked to this address
+  return {...(Object.keys(w).length ? {speed_ms:+cruiseMs().toFixed(2), waits:w} : {}), ...(g || S.get('gSent', false) ? {gkey:g} : {})} }; // the Google key only goes once its lock is confirmed (gStillTest)
 offerKey = async () => {
   const tok = await sbToken(); if(!tok){ toast('Sign in first'); return dlAccount() }
   const had = await sbFetch('/rest/v1/offer_setup?select=updated_at', {}, tok).then(r => r.ok ? r.json() : null).catch(() => null); if(!had) return toast("Couldn't reach the cloud. Try again");
