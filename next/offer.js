@@ -1,0 +1,56 @@
+/* Offers: reads an Uber Eats offer card and says take it or skip it, by Luna's rules. Used by the £ button and, later, the offer Shortcut.
+   Never guesses: anything it can't read or place comes back as ok:null, "check it yourself". Also loads in Node. */
+(function(root){
+'use strict';
+const O = {}, KX = 69200, KY = 110540;
+O.RULES = {perHour:12, minPay:3, longMin:35, climb:25}; // climb: metres gained in the steepest 1 km. In the zone it's 24 or less on the rides tried; Dartmouth Park Hill and Crouch Hill are 26 or more
+
+/* her work zone. North edge stops at the foot of Dartmouth Park Hill, Highgate Hill and Crouch Hill */
+O.ZONE = [[-0.1366,51.5664],[-0.1335,51.5668],[-0.1290,51.5695],[-0.1235,51.5718],[-0.1195,51.5718],[-0.1166,51.5703],[-0.1050,51.5705],[-0.0905,51.5748],[-0.0722,51.5660],[-0.0680,51.5560],[-0.0660,51.5460],
+[-0.0700,51.5360],[-0.0705,51.5260],[-0.0720,51.5215],[-0.0760,51.5200],[-0.0880,51.5185],[-0.0960,51.5170],[-0.1050,51.5160],[-0.1115,51.5190],[-0.1180,51.5240],
+[-0.1290,51.5262],[-0.1365,51.5300],[-0.1460,51.5360],[-0.1530,51.5400],[-0.1585,51.5440],[-0.1555,51.5482],[-0.1490,51.5530],[-0.1400,51.5563],[-0.1380,51.5572],[-0.1380,51.5645],[-0.1366,51.5664]];
+O.inZone = (p, Z = O.ZONE) => { let c = false; for(let i = 0, j = Z.length - 1; i < Z.length; j = i++){ const a = Z[i], b = Z[j]; if((a[1] > p.lat) !== (b[1] > p.lat) && p.lon < (b[0] - a[0]) * (p.lat - a[1]) / (b[1] - a[1]) + a[0]) c = !c } return c };
+
+/* the card's text -> {pay, min, mi, orders, hidden, pickups, drop}. Map labels round the card are ignored: names are only taken from under the "min total" line */
+const PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s+(\d[A-Z]{2})\b/i;
+O.read = text => {
+  const L = String(text || '').split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join('\n');
+  const T = /(\d{1,3})\s*min\s*\(?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, at = L.findIndex(l => T.test(l)), t = at >= 0 ? T.exec(L[at]) : null, num = s => +s.replace(',', '.');
+  const pays = [...(at >= 0 ? L.slice(0, at).join('\n') : all).matchAll(/£\s*(\d{1,3}[.,]\d\d)(?!\d)/g)], n = /\bdelivery\s*\((\d)\)/i.exec(all);
+  const o = {pay:pays.length ? num(pays[pays.length - 1][1]) : null, min:t ? +t[1] : null, mi:t ? num(t[2]) : null, orders:n ? +n[1] : 1, hidden:0, pickups:[], drop:''}; // the last £ before the minutes: a banner above the card can have one too
+  if(at < 0) return o;
+  const end = L.findIndex((l, i) => i > at && /^confirm$/i.test(l)), B = (end < 0 ? L.slice(at + 1) : L.slice(at + 1, end)).filter(l => { const h = /^(\d) drop.?offs?$/i.exec(l); if(h) o.hidden = +h[1]; return !h && !/^\W*.{0,2}$/.test(l) || /^\d[A-Z]{2}$/i.test(l) });
+  let from = -1, to = -1; for(let i = 0; i < B.length; i++){ if(!B[i].includes(',')) continue; for(let j = i; j < Math.min(B.length, i + 4); j++) if(PC.test(B.slice(i, j + 1).join(' '))){ from = i; to = j; break } if(from >= 0) break }
+  if(from >= 0){ const s = B.slice(from, to + 1).join(' '), m = PC.exec(s); o.drop = s.slice(0, m.index + m[0].length) }
+  o.pickups = (from >= 0 ? B.slice(0, from) : B.slice(0, o.orders)).filter(l => /[a-z]{2}/i.test(l));
+  if(o.orders < o.pickups.length) o.orders = o.pickups.length; if(o.hidden) o.orders = Math.max(o.orders, o.hidden + 1);
+  return o };
+
+/* minutes for the whole job. ride1, wait, ride2 in seconds. A double hides a stop, and a place not found can't be ridden to: then Uber's own minutes */
+O.minutes = ({ride1, wait, ride2, uber, orders = 1}) => orders === 1 && ride1 >= 0 && ride2 > 0 && wait >= 0 && ride1 != null && wait != null ? {min:(ride1 + wait + ride2) / 60, from:'route'} : uber > 0 ? {min:uber, from:'uber'} : {min:null, from:''};
+
+/* most metres gained within any 1 km of a route. c = [[lon, lat], ...], h = (lat, lon) => metres. null = not known */
+O.climb = (c, h, span = 1000) => { const S = []; let d = 0, best = 0;
+  for(let i = 1; i < c.length; i++){ const a = c[i-1], b = c[i], l = Math.hypot((b[0] - a[0]) * KX, (b[1] - a[1]) * KY), n = Math.max(1, Math.ceil(l / 25));
+    for(let k = i === 1 ? 0 : 1; k <= n; k++){ const y = h(a[1] + (b[1] - a[1]) * k / n, a[0] + (b[0] - a[0]) * k / n); if(y == null) return null; S.push([d + l * k / n, y]) } d += l }
+  if(!S.length) return null;
+  for(let i = 0; i < S.length; i++) for(let j = i - 1; j >= 0 && S[i][0] - S[j][0] <= span; j--) best = Math.max(best, S[i][1] - S[j][1]);
+  return best };
+
+/* {pay, min, zone:true|false|null, climb:metres|null, side:'left'|'right'|''} -> {ok:true|false|null, perHour, code, why (to read), say (to hear)} */
+const quid = v => '£' + (Number.isInteger(v) ? v : v.toFixed(2));
+O.decide = ({pay, min, zone = null, climb = null, side = ''}, rules) => {
+  const R = {...O.RULES, ...rules}, perHour = pay > 0 && min > 0 ? pay / min * 60 : null, h = perHour && '£' + Math.floor(perHour + 1e-9) + ' an hour'; // rounded down, so £11.90 is never called £12
+  const no = (code, why, say) => ({ok:false, perHour, code, why, say:'Skip — ' + say}), ask = (code, why) => ({ok:null, perHour, code, why, say:'Check it yourself — ' + why.toLowerCase()});
+  if(!(pay > 0)) return ask('pay', "Couldn't read the pay");
+  if(pay < R.minPay) return no('min', `Under your ${quid(R.minPay)} minimum`, 'only ' + quid(pay));
+  if(!(min > 0)) return ask('time', "Couldn't read the time");
+  if(perHour < R.perHour - 1e-9) return no('rate', `Needs £${(min * R.perHour / 60).toFixed(2)}+ for ${Math.round(min)} min`, 'rate lower, ' + h);
+  if(min > R.longMin && zone === false) return no('zone', `Over ${R.longMin} min and the drop-off is outside your zone`, 'outside zone');
+  if(climb != null && climb > R.climb) return no('hill', `Steep: ${Math.round(climb)} m up in 1 km`, 'steep hill');
+  if(min > R.longMin && zone == null) return ask('zone', `Over ${R.longMin} min: only if it's in your zone`);
+  return {ok:true, perHour, code:'ok', why:`Your minimum is £${Math.max(R.minPay, min * R.perHour / 60).toFixed(2)} for ${Math.round(min)} min`, say:['Accept — ' + h, zone === true ? 'in zone' : zone === false ? 'outside zone' : '', side ? 'door on ' + side : ''].filter(Boolean).join(', ')} };
+/* the longest job this pay is worth */
+O.maxMin = (pay, zone, rules) => { const R = {...O.RULES, ...rules}; if(!(pay >= R.minPay)) return 0; const m = Math.floor(pay * 60 / R.perHour + 1e-9); return zone ? m : Math.min(m, R.longMin) };
+if(typeof module !== 'undefined' && module.exports) module.exports = O; else root.ArtemisOffer = O;
+})(typeof window !== 'undefined' ? window : globalThis);
