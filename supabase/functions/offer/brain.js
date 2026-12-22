@@ -17,14 +17,19 @@ B.setArea = ({R, A}, name, d) => { if(B.area !== name){ A.load(d, [], R.lines); 
 B.nameWays = name => { const s = String(name).replace(/[®™©]/g, '').replace(/[^\x00-\u024f’‘]+/g, ' ').replace(/\s+/g, ' ').trim(), out = [s], add = v => { v = v.replace(/[\s\-–,]+$/, '').trim(); if(v.replace(/[^a-z0-9]/gi, '').length >= 3 && !out.includes(v)) out.push(v) };
   add(s.replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ')); add(s.split(/\s+[-–|]\s+|\s*\(/)[0]); const w = out[out.length-1].split(' '); if(w.length > 2) add(w.slice(0, -1).join(' ')); return out };
 
+/* the branch on the card: "McDonald's® - Seven Sisters" or "Sam's Chicken (Holloway)" is the one on that road, whichever is nearer */
+const road = s => pkKey(s).replace(/ (rd|street|st|lane|avenue|ave)$/, '');
+B.branch = (name, L) => { const s = String(name), tags = [...s.matchAll(/\(([^)]+)\)/g)].map(m => m[1]).concat(s.split(/\s+[-–|]\s+/).slice(1).map(v => v.replace(/\(.*/, ''))).map(road).filter(t => t.length >= 4 && t !== 'london');
+  const T = tags.length ? L.filter(p => tags.some(t => road(p.street) === t || (p.mine && (' ' + pkKey(p.name) + ' ').includes(' ' + t + ' ')))) : []; return T.length ? T.map(p => ({...p, named:true})) : L };
+
 /* where the pickup is: [{name, lat, lon, mine}], nearest first. Her own saved doors and past pickups come before the map's */
-B.pickups = ({N}, name, me, doors, jobs) => { const ways = B.nameWays(name), keys = ways.map(pkKey), out = [], add = p => { if(okAt(p) && !out.some(o => M(o, p) < 40)) out.push(p) };
+B.pickups = ({N}, name, me, doors, jobs) => { const ways = B.nameWays(name), keys = ways.map(pkKey), out = [], add = p => { if(!okAt(p)) return; const o = out.find(o => M(o, p) < 40); if(!o) out.push(p); else if(!o.street) o.street = p.street }, done = () => B.branch(name, out);
   for(const d of doors) if(d.name && keys.includes(pkKey(d.name))) add({name:d.name, lat:+d.eLat, lon:+d.eLon, mine:true});
   for(const j of jobs) if(j.restaurant && fin(j.pickup_door_lat) && keys.includes(pkKey(j.restaurant))) add({name:j.restaurant, lat:+j.pickup_door_lat, lon:+j.pickup_door_lon, mine:true});
   const from = me || {lat:51.555, lon:-0.115};
-  for(const w of ways){ const L = (B.byKey.get(N.key(w)) || []).map(n => ({n, d:M({lat:n.x[2], lon:n.x[3]}, from)})).filter(r => r.d < 6000).sort((a, b) => a.d - b.d); for(const r of L.slice(0, 8)) add({name:r.n.x[0], lat:r.n.x[2], lon:r.n.x[3]}); if(L.length) return out } // exactly that name: quick
-  const close = B.shops.filter(n => M({lat:n.x[2], lon:n.x[3]}, from) < 5000); for(const w of ways){ const L = N.find(w, close, {from}).sort((a, b) => a.d - b.d).slice(0, 8); for(const r of L) add({name:r.n.x[0], lat:r.n.x[2], lon:r.n.x[3]}); if(L.length) break }
-  return out };
+  for(const w of ways){ const L = (B.byKey.get(N.key(w)) || []).map(n => ({n, d:M({lat:n.x[2], lon:n.x[3]}, from)})).filter(r => r.d < 6000).sort((a, b) => a.d - b.d); for(const r of L.slice(0, 8)) add({name:r.n.x[0], lat:r.n.x[2], lon:r.n.x[3], street:r.n.x[5]}); if(L.length) return done() } // exactly that name: quick
+  const close = B.shops.filter(n => M({lat:n.x[2], lon:n.x[3]}, from) < 5000); for(const w of ways){ const L = N.find(w, close, {from}).sort((a, b) => a.d - b.d).slice(0, 8); for(const r of L) add({name:r.n.x[0], lat:r.n.x[2], lon:r.n.x[3], street:r.n.x[5]}); if(L.length) break }
+  return done() };
 
 /* usual wait in seconds. waits: {pkKey: seconds} from her phone's timer; jobs: the drop log */
 B.wait = (name, waits, jobs) => { const keys = B.nameWays(name).map(pkKey), J = jobs.filter(j => j.wait_min > 0 && j.wait_min < 180).map(j => ({k:pkKey(j.restaurant), s:j.wait_min * 60}));
@@ -45,7 +50,7 @@ B.answer = (lib, x) => { const {R, A, D, O} = lib, card = O.read(x.text), me = o
       zone = O.inZone(door ? D.at(door) : drop) }
     const to = door ? {...D.at(door), street:drop.street, block:true} : drop, o = B.opts(R, x.now || new Date(), x.ms), one = (f, t) => { const L = R.covers(f) && R.covers(t) ? R.routes(f, t, o) : null; return L && L.length ? {L, r:R.pick(L, o)} : null };
     if(card.orders === 1 && card.pickups[0]){ const P = B.pickups(lib, card.pickups[0], me, doors, jobs), far = card.mi * 1609;
-      for(const p of P.slice(0, 5)){ const line = (me ? M(me, p) : 0) + (to ? M(p, to) : 0); if(to && far && (line > far * 1.15 + 250 || (me && line * 1.7 + 700 < far))) continue; pick = p; break } // the branch has to fit Uber's own miles
+      for(const p of P.slice(0, 5)){ const line = (me ? M(me, p) : 0) + (to ? M(p, to) : 0); if(to && far && (line > far * (p.named ? 1.5 : 1.15) + (p.named ? 800 : 250) || (me && !p.named && line * 1.7 + 700 < far))) continue; pick = p; break } // the branch has to fit Uber's own miles
       if(pick && to){ const b = one(pick, to); if(b){ let r = b.r; const mark = door ? D.sidePoint(door) : drop.how === 'exact' ? {lat:drop.lat, lon:drop.lon} : null;
           if(mark){ r.side = r.side || R.arriveSide(r, mark); if(r.side === 'right'){ const L = D.leftOnes([...b.L.map(v => { v.side = v.side || R.arriveSide(v, mark); return v }), ...(R.routes(pick, {...to, side:{lat:mark.lat, lon:mark.lon, sec:D.LOOP_S}}, o) || [])], r); if(L.length) r = R.pick(L, o) } side = r.side || '' }
           ride2 = r.duration; climb = O.climb(r.geometry.coordinates, R.heightAt) } }
