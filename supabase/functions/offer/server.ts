@@ -29,10 +29,12 @@ const out = (o: unknown, status = 200) => new Response(JSON.stringify(o), { stat
 const reply = (word: string, line: string, say: string, more = {}, pics = "") => out({ say, url: SITE + "next/flash.html?v=" + Date.now().toString(36) + "#" + word + pics + "&m=" + encodeURIComponent(line), ...more });
 
 // GET ?i=<offer id>, from the green page: both doors of a yes from the last 10 minutes. Her own photos by a link that runs out in 10 minutes, else Street View. The id can't be guessed, and is the only way in
+const YES_DAY = 100; // Street View for this many green offers in 24 hours, so 200 pictures at most: with the app's own 3,000 a month that stays under the 10,000 Google gives free. Her own photos always show
 const pictures = async (id: string) => { const send = (o: unknown, status = 200) => { const r = out(o, status); r.headers.set("Access-Control-Allow-Origin", new URL(SITE).origin); return r };
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return send({}, 404);
   try { const o = (await rows("offers?select=user_id,answer&ok=is.true&id=eq." + id + "&created_at=gte." + new Date(Date.now() - 6e5).toISOString()))[0], P = o?.answer?.pics; if (!P) return send({}, 404);
-    const g = (await rows("offer_setup?select=gkey&user_id=eq." + o.user_id))[0]?.gkey, one = async (v: any) => !v ? "" : v.path ? await sign(v.path).catch(() => "") : g ? "https://maps.googleapis.com/maps/api/streetview?size=400x500&location=" + v.lat.toFixed(6) + "," + v.lon.toFixed(6) + "&heading=" + v.h + "&pitch=5&fov=" + v.f + "&source=outdoor&return_error_code=true&key=" + g : "";
+    const [set, day] = await Promise.all([rows("offer_setup?select=gkey&user_id=eq." + o.user_id), rows("offers?select=id&ok=is.true&user_id=eq." + o.user_id + "&created_at=gte." + new Date(Date.now() - 864e5).toISOString() + "&limit=" + (YES_DAY + 1))]);
+    const g = day.length > YES_DAY ? null : set[0]?.gkey, one = async (v: any) => !v ? "" : v.path ? await sign(v.path).catch(() => "") : g ? "https://maps.googleapis.com/maps/api/streetview?size=400x500&location=" + v.lat.toFixed(6) + "," + v.lon.toFixed(6) + "&heading=" + v.h + "&pitch=5&fov=" + v.f + "&source=outdoor&return_error_code=true&key=" + g : "";
     const hidden = o.answer.drop?.hidden ? 1 : 0, [p, d] = await Promise.all([one(P.pickup), hidden ? "" : one(P.drop)]); return send({ p, d, s: hidden ? "" : o.answer.side || "", h: hidden })
   } catch (e) { console.error("pictures", (e as Error).message); return send({}, 500) } };
 
