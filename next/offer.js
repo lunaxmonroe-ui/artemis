@@ -11,11 +11,14 @@ O.ZONE = [[-0.1366,51.5664],[-0.1335,51.5668],[-0.1290,51.5695],[-0.1235,51.5718
 [-0.1290,51.5262],[-0.1365,51.5300],[-0.1460,51.5360],[-0.1530,51.5400],[-0.1585,51.5440],[-0.1555,51.5482],[-0.1490,51.5530],[-0.1400,51.5563],[-0.1380,51.5572],[-0.1380,51.5645],[-0.1366,51.5664]];
 O.inZone = (p, Z = O.ZONE) => { let c = false; for(let i = 0, j = Z.length - 1; i < Z.length; j = i++){ const a = Z[i], b = Z[j]; if((a[1] > p.lat) !== (b[1] > p.lat) && p.lon < (b[0] - a[0]) * (p.lat - a[1]) / (b[1] - a[1]) + a[0]) c = !c } return c };
 
-/* just outside it: flat, busy with food places and next to the zone, so a drop there still has another job at the end. Measured: 36 or more shops within 400 m, under 20 m of climb in any 1 km from Holloway.
-   Harringay Green Lanes; Clapton, Hackney, London Fields, Bethnal Green, Whitechapel; Bloomsbury, Fitzrovia, Holborn. Crouch End, Highgate and Belsize Park are too steep, Stamford Hill and Gospel Oak too quiet */
+/* just outside it: flat, busy with food places and next to the zone, so a drop there still has another job at the end. Measured: mostly 36 or more shops within 400 m, under 20 m of climb in any 1 km from Holloway.
+   Harringay Green Lanes; Clapton, Hackney, London Fields, Bethnal Green, Whitechapel; Bloomsbury, Fitzrovia, Holborn; and, picked by Luna from a map, Seven Sisters and South Tottenham; Homerton and Victoria Park; Marylebone. Crouch End, Highgate and Belsize Park are too steep, Gospel Oak too quiet, Wood Green a long ride back */
 O.BUFFER = [[[-0.1050,51.5705],[-0.1050,51.5850],[-0.0935,51.5850],[-0.0905,51.5748],[-0.1050,51.5705]],
 [[-0.0680,51.5560],[-0.0660,51.5575],[-0.0580,51.5605],[-0.0500,51.5580],[-0.0500,51.5400],[-0.0530,51.5340],[-0.0530,51.5185],[-0.0760,51.5185],[-0.0760,51.5200],[-0.0720,51.5215],[-0.0705,51.5260],[-0.0700,51.5360],[-0.0660,51.5460],[-0.0680,51.5560]],
-[[-0.1365,51.5300],[-0.1420,51.5315],[-0.1445,51.5285],[-0.1465,51.5245],[-0.1445,51.5188],[-0.1230,51.5180],[-0.1115,51.5180],[-0.1115,51.5190],[-0.1180,51.5240],[-0.1290,51.5262],[-0.1365,51.5300]]];
+[[-0.1365,51.5300],[-0.1420,51.5315],[-0.1445,51.5285],[-0.1465,51.5245],[-0.1445,51.5188],[-0.1230,51.5180],[-0.1115,51.5180],[-0.1115,51.5190],[-0.1180,51.5240],[-0.1290,51.5262],[-0.1365,51.5300]],
+[[-0.0905,51.5748],[-0.0935,51.5850],[-0.0790,51.5885],[-0.0660,51.5885],[-0.0665,51.5770],[-0.0722,51.5660],[-0.0905,51.5748]],
+[[-0.0500,51.5580],[-0.0395,51.5515],[-0.0375,51.5310],[-0.0530,51.5305],[-0.0530,51.5340],[-0.0500,51.5400],[-0.0500,51.5580]],
+[[-0.1465,51.5245],[-0.1580,51.5252],[-0.1585,51.5185],[-0.1445,51.5188],[-0.1465,51.5245]]];
 O.zoneOf = p => O.inZone(p) ? true : O.BUFFER.some(Z => O.inZone(p, Z)) ? 'edge' : false; // 'edge' = just outside: counts as in the zone
 
 /* the card's text -> {pay, min, mi, orders, hidden, pickups, drop}. Map labels round the card are ignored: names are only taken from under the "min total" line */
