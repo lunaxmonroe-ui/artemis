@@ -13,7 +13,7 @@ const URL0 = Deno.env.get("SUPABASE_URL")!, KEY = Deno.env.get("SUPABASE_SERVICE
 const db = (path: string, opt: RequestInit = {}) => fetch(URL0 + "/rest/v1/" + path, { ...opt, headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json", Prefer: "return=minimal" } });
 const rows = async (path: string) => { const r = await db(path); if (!r.ok) throw new Error(path.split("?")[0] + " " + r.status); return await r.json() };
 
-const sign = async (path: string) => { const r = await fetch(URL0 + "/storage/v1/object/sign/door-photos/" + path, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: '{"expiresIn":600}' }); if (!r.ok) throw new Error("sign " + r.status); return URL0 + "/storage/v1" + (await r.json()).signedURL };
+const sign = async (path: string) => { if (!/^[0-9a-f-]{36}\/[\w-]+\.jpg$/.test(path)) throw new Error("path"); const r = await fetch(URL0 + "/storage/v1/object/sign/door-photos/" + path, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: '{"expiresIn":600}' }); if (!r.ok) throw new Error("sign " + r.status); return URL0 + "/storage/v1" + (await r.json()).signedURL };
 
 // the maps start downloading as soon as the function wakes up: the weekly ones from the site, or the ones saved with this version
 const SAVED = "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/7c8375ae5fec261d8ea0da0012075925307bc84f/";
