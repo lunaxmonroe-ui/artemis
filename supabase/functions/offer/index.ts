@@ -1,11 +1,11 @@
 // The offer Shortcut asks here: POST {key, text, lat, lon} -> {say, url, ...}. The rules and maps are the app's own files, fixed to one saved version.
 // The key is checked against its SHA-256 in offer_setup, so there's no sign-in on the Shortcut. Reads doors and drops, writes only to offers.
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/d6323520ee518718577084d25b31fa51a203712b/next/router.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/d6323520ee518718577084d25b31fa51a203712b/next/address.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/d6323520ee518718577084d25b31fa51a203712b/next/names.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/d6323520ee518718577084d25b31fa51a203712b/next/doors.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/d6323520ee518718577084d25b31fa51a203712b/next/offer.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/d6323520ee518718577084d25b31fa51a203712b/supabase/functions/offer/brain.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/29a3e17b63cfac8ea013a973537dcedde5a4a779/next/router.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/29a3e17b63cfac8ea013a973537dcedde5a4a779/next/address.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/29a3e17b63cfac8ea013a973537dcedde5a4a779/next/names.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/29a3e17b63cfac8ea013a973537dcedde5a4a779/next/doors.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/29a3e17b63cfac8ea013a973537dcedde5a4a779/next/offer.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/29a3e17b63cfac8ea013a973537dcedde5a4a779/supabase/functions/offer/brain.js";
 
 const W = globalThis as any, B = W.ArtemisBrain, SITE = "https://lunaxmonroe-ui.github.io/artemis/";
 const lib = { R: W.ArtemisRouter, A: W.ArtemisAddress, N: W.ArtemisNames, D: W.ArtemisDoors, O: W.ArtemisOffer };
@@ -14,7 +14,7 @@ const db = (path: string, opt: RequestInit = {}) => fetch(URL0 + "/rest/v1/" + p
 const rows = async (path: string) => { const r = await db(path); if (!r.ok) throw new Error(path.split("?")[0] + " " + r.status); return await r.json() };
 
 // the maps start downloading as soon as the function wakes up: the weekly ones from the site, or the ones saved with this version
-const SAVED = "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/d6323520ee518718577084d25b31fa51a203712b/";
+const SAVED = "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/29a3e17b63cfac8ea013a973537dcedde5a4a779/";
 const pack = async (f: string) => { for (const from of [SITE, SAVED]) { const r = await fetch(from + "pack/offer/" + f).catch(() => null); if (r?.ok) return await r.text(); await r?.body?.cancel() } throw new Error(f + " not found") };
 const file = pack("base.json"); file.catch(() => {});
 let ready = false, loading: Promise<void> | null = null; const areas = new Map<string, unknown>();
