@@ -12,14 +12,16 @@ html,body{margin:0;height:100%;font-family:-apple-system,system-ui,Arial,sans-se
 </style></head><body>
 <a id="f" href="./"><b></b><p></p><div id="d"></div></a>
 <script>
-/* The colour for the offer Shortcut: flash.html#go&m=<short line>, #skip or #check. A yes can add both doors as q, coded JSON (base64url, because Shortcuts opens any web address it can see inside a link): p and d = pictures, s = side the drop-off door is on, h = drop-off hidden by Uber.
-   The answer itself comes from the Supabase function. Tap to open Artemis */
+/* The colour for the offer Shortcut: flash.html#go&i=<offer id>&m=<short line>, #skip or #check. The answer comes from the Supabase function.
+   With a yes, i fetches both doors from it: p and d = pictures, s = side the drop-off door is on, h = drop-off hidden by Uber. Tap to open Artemis */
+const FN = 'https://sztyavvfpilmhemvbdhk.supabase.co/functions/v1/offer?i=', $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms)); let turn = 0;
 const OK = /^https:\/\/(maps\.googleapis\.com\/maps\/api\/streetview\?|sztyavvfpilmhemvbdhk\.supabase\.co\/storage\/v1\/object\/sign\/door-photos\/)/; // pictures from these two places only
-const doors = t => { try{ return JSON.parse(atob(t.replace(/-/g, '+').replace(/_/g, '/'))) || {} }catch(e){ return {} } };
-function run(){ const q = new URLSearchParams(location.hash.slice(1)), x = doors(q.get('q') || ''), k = q.has('go') ? 'go' : q.has('skip') ? 'skip' : 'check', f = document.getElementById('f'), d = document.getElementById('d'), pic = n => OK.test(x[n] || '') ? x[n] : '', on = k === 'go' && (pic('p') || pic('d')); f.className = k + (on ? ' pics' : '');
-  f.children[0].textContent = {go:'ACCEPT', skip:'SKIP', check:'CHECK'}[k]; f.children[1].textContent = q.has('x') ? 'TEST ONLY · not a real answer' : q.get('m') || 'Look at it yourself'; d.textContent = ''; if(!on) return;
-  for(const [n, name] of [['p', 'Pickup'], ['d', 'Drop-off']]){ const t = document.createElement('div'), s = document.createElement('span'), b = document.createElement('b'); s.textContent = pic(n) ? '' : n === 'd' && x.h ? 'Hidden by Uber' : 'No picture'; b.textContent = name; t.append(s);
+function tiles(x){ const d = $('d'), pic = n => x && OK.test(x[n] || '') ? x[n] : ''; d.textContent = ''; const any = !x || pic('p') || pic('d'); $('f').classList.toggle('pics', !!any); if(!any) return;
+  for(const [n, name] of [['p', 'Pickup'], ['d', 'Drop-off']]){ const t = document.createElement('div'), s = document.createElement('span'), b = document.createElement('b'); s.textContent = !x || pic(n) ? '' : n === 'd' && x.h ? 'Hidden by Uber' : 'No picture'; b.textContent = name; t.append(s);
     if(pic(n)){ const i = new Image(); i.alt = ''; i.onerror = () => { i.remove(); s.textContent = 'No picture' }; i.src = pic(n); t.append(i) } t.append(b);
-    const side = x.s; if(n === 'd' && (side === 'left' || side === 'right')){ const l = document.createElement('i'); l.className = side; l.textContent = 'DOOR ON ' + side.toUpperCase(); t.append(l) } d.append(t) } }
+    if(x && n === 'd' && (x.s === 'left' || x.s === 'right')){ const l = document.createElement('i'); l.className = x.s; l.textContent = 'DOOR ON ' + x.s.toUpperCase(); t.append(l) } d.append(t) } }
+async function doors(i, me){ tiles(null); let x = {}; for(let n = 0; n < 5; n++){ try{ const r = await fetch(FN + i, {signal:AbortSignal.timeout(6000)}); if(r.ok){ x = await r.json(); break } }catch(e){} await wait(400) } if(me === turn) tiles(x) } // the offer may still be saving: ask again
+function run(){ const q = new URLSearchParams(location.hash.slice(1)), k = q.has('go') ? 'go' : q.has('skip') ? 'skip' : 'check', f = $('f'), i = q.get('i') || '', me = ++turn; f.className = k; $('d').textContent = '';
+  f.children[0].textContent = {go:'ACCEPT', skip:'SKIP', check:'CHECK'}[k]; f.children[1].textContent = q.has('x') ? 'TEST ONLY · not a real answer' : q.get('m') || 'Look at it yourself'; if(k === 'go' && /^[0-9a-f-]{36}$/.test(i)) doors(i, me) }
 window.addEventListener('hashchange', run); run();
 </script></body></html>

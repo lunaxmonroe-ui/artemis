@@ -25,11 +25,20 @@ const area = async (o: string) => { if (!/^[A-Z0-9]{2,4}$/.test(o) || areas.has(
 const within = <T>(p: Promise<T>, ms: number) => Promise.race([p.catch(() => undefined), new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);
 
 const out = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
-// ?v= changes every hour, so Safari never sits on an old copy of the page for long
-const reply = (word: string, line: string, say: string, more = {}, pics = "") => out({ say, url: SITE + "next/flash.html?v=" + Math.floor(Date.now() / 36e5) + "#" + word + "&m=" + encodeURIComponent(line) + pics, ...more });
+// a new ?v= each time, so Safari never reuses an old copy of the page. Kept short and with the id first: Shortcuts cuts long links, and opens any web address it sees inside one
+const reply = (word: string, line: string, say: string, more = {}, pics = "") => out({ say, url: SITE + "next/flash.html?v=" + Date.now().toString(36) + "#" + word + pics + "&m=" + encodeURIComponent(line), ...more });
+
+// GET ?i=<offer id>, from the green page: both doors of a yes from the last 10 minutes. Her own photos by a link that runs out in 10 minutes, else Street View. The id can't be guessed, and is the only way in
+const pictures = async (id: string) => { const send = (o: unknown, status = 200) => { const r = out(o, status); r.headers.set("Access-Control-Allow-Origin", new URL(SITE).origin); return r };
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return send({}, 404);
+  try { const o = (await rows("offers?select=user_id,answer&ok=is.true&id=eq." + id + "&created_at=gte." + new Date(Date.now() - 6e5).toISOString()))[0], P = o?.answer?.pics; if (!P) return send({}, 404);
+    const g = (await rows("offer_setup?select=gkey&user_id=eq." + o.user_id))[0]?.gkey, one = async (v: any) => !v ? "" : v.path ? await sign(v.path).catch(() => "") : g ? "https://maps.googleapis.com/maps/api/streetview?size=400x500&location=" + v.lat.toFixed(6) + "," + v.lon.toFixed(6) + "&heading=" + v.h + "&pitch=5&fov=" + v.f + "&source=outdoor&return_error_code=true&key=" + g : "";
+    const hidden = o.answer.drop?.hidden ? 1 : 0, [p, d] = await Promise.all([one(P.pickup), hidden ? "" : one(P.drop)]); return send({ p, d, s: hidden ? "" : o.answer.side || "", h: hidden })
+  } catch (e) { console.error("pictures", (e as Error).message); return send({}, 500) } };
 
 Deno.serve(async (req: Request) => {
   const t0 = performance.now(), cold = !ready;
+  if (req.method === "GET") return await pictures(new URL(req.url).searchParams.get("i") ?? "");
   if (req.method !== "POST") return out({ error: "POST only" }, 405);
   let b: any = null; try { const s = await req.text(); if (s.length < 20000) b = JSON.parse(s) } catch (_) { /* below */ }
   const key = String(b?.key ?? "").trim(); if (!/^art_[0-9a-f]{48}$/.test(key)) return reply("check", "Shortcut key missing", "Check it yourself. The Shortcut key is missing or wrong");
@@ -42,12 +51,10 @@ Deno.serve(async (req: Request) => {
     const ask = (go: boolean) => B.answer(lib, { text, me: lat && lon ? { lat, lon } : null, doors, jobs, waits: me.waits, ms: me.speed_ms, rules: me.rules, now: new Date(), ready: go });
     let a: any; try { if (ready && areas.has(out0)) B.setArea(lib, out0, areas.get(out0)); a = ask(ready) } catch (e) { console.error("answer", (e as Error).message); a = ask(false) }
     const t2 = performance.now(), word = a.ok ? "go" : a.ok === false ? "skip" : "check", line = [a.pay ? "£" + a.pay.toFixed(2) : "", a.min ? Math.round(a.min) + " min" : "", a.mi ? a.mi + " mi" : "", a.per_hour ? "£" + a.per_hour.toFixed(2) + "/hour" : "", a.ok ? "" : a.why].filter(Boolean).join(" · ");
-    const save = db("offers", { method: "POST", body: JSON.stringify({ user_id: me.user_id, ok: a.ok, answer: a, card: text.slice(0, 1000), took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("offers?created_at=lt." + new Date(Date.now() - 864e5).toISOString() + "&" + who, { method: "DELETE" })).catch(() => {});
+    // a yes can show both doors: the green page asks for them with this offer's id (pictures below)
+    const id = crypto.randomUUID(); let pics = ""; if (a.ok) try { const P = B.pics(lib, a, photos, ready); if (P.pickup || (P.drop && !a.drop?.hidden)) { a.pics = P; pics = "&i=" + id } } catch (e) { console.error("pics", (e as Error).message) }
+    const save = db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: a.ok, answer: a, card: text.slice(0, 1000), took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("offers?created_at=lt." + new Date(Date.now() - 864e5).toISOString() + "&" + who, { method: "DELETE" })).catch(() => {});
     (globalThis as any).EdgeRuntime?.waitUntil ? (globalThis as any).EdgeRuntime.waitUntil(save) : await save;
-    // a yes also shows both doors: her own photos by a link that runs out in 10 minutes, else Street View. Never worth more than 0.6 s, or losing the answer over
-    let pics = ""; if (a.ok) try { const P = B.pics(lib, a, photos, ready), sv = (v: any) => v && me.gkey ? "https://maps.googleapis.com/maps/api/streetview?size=400x500&location=" + v.lat.toFixed(6) + "," + v.lon.toFixed(6) + "&heading=" + v.h + "&pitch=5&fov=" + v.f + "&source=outdoor&return_error_code=true&key=" + me.gkey : "";
-      const [p, d] = await Promise.all([P.pickup, P.drop].map(async (v: any) => v?.path ? await within(sign(v.path), 600) ?? "" : sv(v))); if (p || d) pics = "&q=" + btoa(JSON.stringify({ p, d, s: a.side || "", h: a.drop?.hidden ? 1 : 0 })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); // coded: Shortcuts opens any web address it can see inside a link as a page of its own
-      console.log("pics", p ? "pickup" : "-", d ? "drop" : "-", me.gkey ? "key" : "no key") } catch (e) { console.error("pics", (e as Error).message) }
-    return reply(word, line, a.say, { ms: { cold, ready, load: Math.round(t1 - t0), think: Math.round(t2 - t1), pics: Math.round(performance.now() - t2) } }, pics);
+    return reply(word, line, a.say, { ms: { cold, ready, load: Math.round(t1 - t0), think: Math.round(t2 - t1) } }, pics);
   } catch (e) { console.error("offer", (e as Error).message); return reply("check", "Artemis had a problem", "Check it yourself. Artemis had a problem") }
 });
