@@ -13,13 +13,21 @@ O.inZone = (p, Z = O.ZONE) => { let c = false; for(let i = 0, j = Z.length - 1; 
 
 /* just outside it: flat, busy with food places and next to the zone, so a drop there still has another job at the end. Measured: mostly 36 or more shops within 400 m, under 20 m of climb in any 1 km from Holloway.
    Harringay Green Lanes; Clapton, Hackney, London Fields, Bethnal Green, Whitechapel; Bloomsbury, Fitzrovia, Holborn; and, picked by Luna from a map, Seven Sisters and South Tottenham; Homerton and Victoria Park; Marylebone. Crouch End, Highgate and Belsize Park are too steep, Gospel Oak too quiet, Wood Green a long ride back */
-O.BUFFER = [[[-0.1050,51.5705],[-0.1050,51.5850],[-0.0935,51.5850],[-0.0905,51.5748],[-0.1050,51.5705]],
-[[-0.0680,51.5560],[-0.0660,51.5575],[-0.0580,51.5605],[-0.0500,51.5580],[-0.0500,51.5400],[-0.0530,51.5340],[-0.0530,51.5185],[-0.0760,51.5185],[-0.0760,51.5200],[-0.0720,51.5215],[-0.0705,51.5260],[-0.0700,51.5360],[-0.0660,51.5460],[-0.0680,51.5560]],
-[[-0.1365,51.5300],[-0.1420,51.5315],[-0.1445,51.5285],[-0.1465,51.5245],[-0.1445,51.5188],[-0.1230,51.5180],[-0.1115,51.5180],[-0.1115,51.5190],[-0.1180,51.5240],[-0.1290,51.5262],[-0.1365,51.5300]],
-[[-0.0905,51.5748],[-0.0935,51.5850],[-0.0790,51.5885],[-0.0660,51.5885],[-0.0665,51.5770],[-0.0722,51.5660],[-0.0905,51.5748]],
-[[-0.0500,51.5580],[-0.0395,51.5515],[-0.0375,51.5310],[-0.0530,51.5305],[-0.0530,51.5340],[-0.0500,51.5400],[-0.0500,51.5580]],
-[[-0.1465,51.5245],[-0.1580,51.5252],[-0.1585,51.5185],[-0.1445,51.5188],[-0.1465,51.5245]]];
-O.zoneOf = p => O.inZone(p) ? true : O.BUFFER.some(Z => O.inZone(p, Z)) ? 'edge' : false; // 'edge' = just outside: counts as in the zone
+O.AREAS = [
+{id:'harringay', name:'Harringay', z:[[-0.1050,51.5705],[-0.1050,51.5850],[-0.0935,51.5850],[-0.0905,51.5748],[-0.1050,51.5705]]},
+{id:'hackney', name:'Hackney to Whitechapel', z:[[-0.0680,51.5560],[-0.0660,51.5575],[-0.0580,51.5605],[-0.0500,51.5580],[-0.0500,51.5400],[-0.0530,51.5340],[-0.0530,51.5185],[-0.0760,51.5185],[-0.0760,51.5200],[-0.0720,51.5215],[-0.0705,51.5260],[-0.0700,51.5360],[-0.0660,51.5460],[-0.0680,51.5560]]},
+{id:'holborn', name:'Bloomsbury to Holborn', z:[[-0.1365,51.5300],[-0.1420,51.5315],[-0.1445,51.5285],[-0.1465,51.5245],[-0.1445,51.5188],[-0.1230,51.5180],[-0.1115,51.5180],[-0.1115,51.5190],[-0.1180,51.5240],[-0.1290,51.5262],[-0.1365,51.5300]]},
+{id:'sevensisters', name:'Seven Sisters', z:[[-0.0905,51.5748],[-0.0935,51.5850],[-0.0790,51.5885],[-0.0660,51.5885],[-0.0665,51.5770],[-0.0722,51.5660],[-0.0905,51.5748]]},
+{id:'homerton', name:'Homerton', z:[[-0.0500,51.5580],[-0.0395,51.5515],[-0.0375,51.5310],[-0.0530,51.5305],[-0.0530,51.5340],[-0.0500,51.5400],[-0.0500,51.5580]]},
+{id:'marylebone', name:'Marylebone', z:[[-0.1465,51.5245],[-0.1580,51.5252],[-0.1585,51.5185],[-0.1445,51.5188],[-0.1465,51.5245]]}];
+O.zoneOf = (p, rules) => { const R = rules || {}; return O.inZone(p, R.zone || O.ZONE) ? true : O.AREAS.some(a => !(R.off || []).includes(a.id) && O.inZone(p, a.z)) ? 'edge' : false }; // 'edge' = just outside: counts as in the zone
+
+/* her own settings, from the phone or the cloud -> only what's usable and different from the usual. off: areas switched off. zone: moved corners, closed. climb 999 = any hill */
+O.crosses = Z => { const c = (a, b, p) => Math.sign((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])), n = Z.length - 1; for(let i = 0; i < n; i++) for(let j = i + 2; j < n; j++){ if(!i && j === n - 1) continue; const [a, b, d, e] = [Z[i], Z[i+1], Z[j], Z[j+1]]; if(c(a, b, d) !== c(a, b, e) && c(d, e, a) !== c(d, e, b)) return true } return false };
+O.LIMITS = {perHour:[6, 30, 0.5], minPay:[0, 15, 0.5], climb:[10, 60, 5]}; // least, most, step
+O.clean = r => { const o = {}; r = r && typeof r === 'object' ? r : {}; for(const [k, [lo, hi]] of Object.entries(O.LIMITS)){ const v = r[k]; if(typeof v === 'number' && ((v >= lo && v <= hi) || (k === 'climb' && v === 999)) && v !== O.RULES[k]) o[k] = v }
+  const off = Array.isArray(r.off) ? O.AREAS.map(a => a.id).filter(id => r.off.includes(id)) : []; if(off.length) o.off = off;
+  const Z = r.zone, n = Array.isArray(Z) ? Z.length : 0; if(n >= 4 && n <= 80 && Z.every(c => Array.isArray(c) && c.length === 2 && c[0] > -0.35 && c[0] < 0.1 && c[1] > 51.45 && c[1] < 51.66) && Z[0].join() === Z[n-1].join() && !O.crosses(Z) && JSON.stringify(Z) !== JSON.stringify(O.ZONE)) o.zone = Z; return o };
 
 /* the card's text -> {pay, min, mi, orders, hidden, pickups, drop}. Map labels round the card are ignored: names are only taken from under the "min total" line */
 const PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s+(\d[A-Z]{2})\b/i;
