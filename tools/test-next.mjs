@@ -6,10 +6,12 @@ const g = J('graph-next.json'), ad = J('addr.json'); R.load(g); const st = A.loa
 const M = (p, q) => Math.hypot((p.lon - q.lon) * 69200, (p.lat - q.lat) * 110540); let seed = 9; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 // routes finish on the address's own street
 const onMap = new Set(R.names().map(A.key)), rows = []; for(const [s, L] of Object.entries(ad.streets)) if(onMap.has(A.key(s))) for(const x of L) rows.push({street:s, num:x[0], lat:x[1], lon:x[2]});
-let right = 0, n = 800; for(let i = 0; i < n; i++){ const r = rows[Math.floor(rnd() * rows.length)], q = R.routes({lat:51.5556, lon:-0.117}, r, {ms:5.4, shift:true, mainSave:15, alts:0}); if(q && A.key(q[0].endName) === A.key(r.street)) right++ }
-ok(right / n > 0.99, `routes end on the right street: ${(100 * right / n).toFixed(1)}% of ${n}`);
-// on a job: never more than 15 s slower than the quickest way
-let slow = 0; for(let i = 0; i < 60; i++){ const a = {lat:51.54 + rnd() * .04, lon:-.13 + rnd() * .06}, b = {lat:51.54 + rnd() * .04, lon:-.13 + rnd() * .06}, q = R.routes(a, b, {ms:5.4, shift:true, mainSave:15, alts:3}); if(q && q[0].duration > Math.min(...q.map(x => x.duration)) + 15.5) slow++ } ok(!slow, 'on a job the pick is always within 15 s of the quickest');
+const wayOf = new Map(); for(const w of g.ways) if(w[2] >= 0 && !(w[1] & 1024)){ const k = A.key(g.names[w[2]]); (wayOf.get(k) || wayOf.set(k, []).get(k)).push(w) }
+const opened = r => (wayOf.get(A.key(r.street)) || []).some(w => w.some((v, i) => i > 2 && M({lon:g.nodes[2*v] / 1e6, lat:51 + g.nodes[2*v+1] / 1e6}, r) < 130)); // private roads and unmarked mews: the ride ends on the nearest checked street instead
+let right = 0, shutN = 0, n = 800; for(let i = 0; i < n; i++){ const r = rows[Math.floor(rnd() * rows.length)], q = R.routes({lat:51.5556, lon:-0.117}, r, {ms:5.4, shift:true, mainSave:15, alts:0}); if(!opened(r)) shutN++; else if(q && A.key(q[0].endName) === A.key(r.street)) right++ }
+ok(right / (n - shutN) > 0.99 && shutN < n * 0.06, `routes end on the right street: ${(100 * right / (n - shutN)).toFixed(1)}% of ${n - shutN} (${shutN} more are on private or unmarked roads)`);
+// on a job: never more than 2 minutes slower than the quickest way, and only to miss main-road lights
+let slow = 0; for(let i = 0; i < 60; i++){ const a = {lat:51.54 + rnd() * .04, lon:-.13 + rnd() * .06}, b = {lat:51.54 + rnd() * .04, lon:-.13 + rnd() * .06}, q = R.routes(a, b, {ms:5.4, shift:true, mainSave:0, alts:3, mainSig:30}); if(!q) continue; const f = q.reduce((x, y) => x.duration < y.duration ? x : y); if(q[0].duration > f.duration + 120.5 || (q[0].duration > f.duration + 15.5 && q[0].mainLights >= f.mainLights)) slow++ } ok(!slow, `on a job the pick is within 2 min of the quickest, and only slower to miss main-road lights (${slow})`);
 // Clissold Park: through it by day, round it when it's locked
 const west = {lat:51.5612, lon:-0.0925}, east = {lat:51.5617, lon:-0.0838}, day = R.routes(west, east, {ms:5.4, shift:true, mainSave:15, alts:0})[0], night = R.routes(west, east, {ms:5.4, shift:true, mainSave:15, alts:0, shut:true})[0];
 ok(!night.shutPark, `locked parks avoided at night (${Math.round(day.distance)} m by day${day.shutPark ? ' through the park' : ''}, ${Math.round(night.distance)} m at 5am)`);
@@ -26,8 +28,8 @@ const share = f => { let y = 0, n = 0; for(const x of shops){ const s = R.spot({
 const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(told > 90, `look around, street known: right road ${told.toFixed(1)}% of ${shops.length}`); ok(guessed > 78, `look around, street not given: right road ${guessed.toFixed(1)}%`);
 // Hills: slower up than down, flat unchanged, and the numbers are sane
 { const H = J('height.json'); const a = {lat:51.5655, lon:-0.1349}, b = {lat:51.5712, lon:-0.1438}, o = {ms:6, shift:true, mainSave:0, alts:0}; // Archway up to Highgate
-  const flat = R.routes(a, b, o)[0].duration; R.heights(H); const up = R.routes(a, b, o)[0].duration, down = R.routes(b, a, o)[0].duration;
-  ok(up > flat * 1.15 && up < flat * 3, `Highgate Hill: up ${Math.round(up)} s, without hills ${Math.round(flat)} s`); ok(down < up * 0.85, `and quicker down: ${Math.round(down)} s`); R.heights(null) }
+  const flat = R.routes(a, b, o)[0].duration; R.heights(H); const U = R.routes(a, b, o)[0], D = R.routes(b, a, o)[0], up = U.duration, vu = U.distance / up, vd = D.distance / D.duration; // the legal way down is longer, so compare speeds
+  ok(up > flat * 1.15 && up < flat * 3, `Highgate Hill: up ${Math.round(up)} s, without hills ${Math.round(flat)} s`); ok(vd > vu * 1.15, `and faster down: ${(vd * 3.6).toFixed(1)} km/h against ${(vu * 3.6).toFixed(1)}`); R.heights(null) }
 // Look around: which side of the street a house is on, with that house itself hidden from the data
 { const all = Object.entries(J('addr.json').streets).flatMap(([s, L]) => L.filter(x => /^\d+[a-z]?$/i.test(x[0])).map(x => [s, x])); let right = 0, wrong = 0, n = 0;
   for(let i = 0; i < all.length; i += 31){ const [s, x] = all[i], t = {lat:x[1], lon:x[2]}, q = R.spot({...t, street:s}); if(!q || q.d < 5 || q.d > 30) continue; n++;

@@ -400,7 +400,7 @@ function build(path, from, to, ms){
     const e = p.e, b = G.bits[e], isWalk = (b & E_WALK) !== 0, t0 = i === 0 ? path.startAt || 0 : 0, t1 = i === n - 1 ? path.endAt ?? 1 : 1;
     const ac = t0 > 0 ? along(e, t0) : [G.lon[p.a], G.lat[p.a]], bc = t1 < 1 ? along(e, t1) : [G.lon[p.b], G.lat[p.b]], len = G.len[e] * Math.max(0, t1 - t0);
     let sec = edgeSec(e, ms) * Math.max(0, t1 - t0), stop = 0;
-    if(i === 0){ const d = hav(from.lon, from.lat, ac[0], ac[1]); if(d > 3){ dist0 += d; dur += d / ms } }
+    if(i === 0){ const d = hav(from.lon, from.lat, ac[0], ac[1]); if(d > 3){ dist0 += d; dur += d > 30 ? d * 1.25 / WALK_MS : d / ms } }
     if(pe >= 0) stop += turnSec(pe, e, {});
     if(i > 0){ const v = p.a; if(G.sig[v] && since > SIG_GAP && !(pe >= 0 && (G.bits[pe] & E_WALK))) { stop += SIGNAL_S; if(pe >= 0 && G.cls[pe] === 0) mainLights++ } if(G.sig[v]) since = 0; if(G.bar[v]) stop += BARRIER_S }
     since += len; sec += stop; push(ac); push(bc);

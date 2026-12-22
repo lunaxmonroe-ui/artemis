@@ -11,7 +11,7 @@ const trips = [
   ['Seven Sisters to Stoke Newington', {lat:51.5822, lon:-0.0749}, {lat:51.5617, lon:-0.0738}],
 ];
 for(const [name, a, b] of trips) for(const shift of [true, false]){
-  t = Date.now(); const rs = R.routes(a, b, {shift, ms:6, alts:3}); const ms = Date.now() - t;
+  t = Date.now(); const rs = R.routes(a, b, {shift, ms:6, alts:3, mainSave:0, mainSig:shift ? 30 : 0}); const ms = Date.now() - t;
   ok(rs && rs.length >= 2, `${name} (${shift ? 'Shift' : 'quiet'}): ${rs ? rs.length : 0} routes in ${ms} ms`);
   if(!rs) continue;
   const p = rs[0], st = p.legs[0].steps, quick = Math.min(...rs.map(r => r.duration));
@@ -19,7 +19,8 @@ for(const [name, a, b] of trips) for(const shift of [true, false]){
   ok(p.primary && st[0].maneuver.type === 'depart' && st[st.length-1].maneuver.type === 'arrive', '  first route is the pick, with depart/arrive');
   ok(st.filter(s => s.distance < 15 && s.maneuver.type !== 'arrive').length <= 2, '  no strings of tiny turns');
   ok(p.distance / p.duration > 3 && p.distance / p.duration < 7, `  sensible speed ${(p.distance / p.duration * 3.6).toFixed(1)} km/h`);
-  if(shift) ok(rs.every(r => !(r.mainPct < p.mainPct && r.duration - quick < 120)), `  2-min rule: no quieter route within 2 min of the quickest (${p.mainPct}% main)`);
+  const wait = r => r.duration + r.mainLights * 20;
+  if(shift) ok(p.duration - quick <= 120.5 && rs.slice(1).every(r => r.duration - quick > 120 || r.kind === 'alt' || wait(r) >= wait(p) - 0.5), `  2-min rule: fewest main-road lights within 2 min of the quickest (${p.mainPct}% main, ${p.mainLights} lights)`);
   ok(rs.every((r, i) => rs.every((q, j) => i === j || q.geometry.coordinates.length !== r.geometry.coordinates.length || q.distance !== r.distance)), '  no duplicate routes');
 }
 

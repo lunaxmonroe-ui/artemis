@@ -453,18 +453,18 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612221900"></script>
-<script src="coord.js?v=202612221900"></script>
-<script src="address.js?v=202612221900"></script>
-<script src="names.js?v=202612221900"></script>
-<script src="doors.js?v=202612221900"></script>
-<script src="aim.js?v=202612221900"></script>
-<script src="shift.js?v=202612221900"></script>
-<script src="photo.js?v=202612221900"></script>
+<script src="router.js?v=202612222100"></script>
+<script src="coord.js?v=202612222100"></script>
+<script src="address.js?v=202612222100"></script>
+<script src="names.js?v=202612222100"></script>
+<script src="doors.js?v=202612222100"></script>
+<script src="aim.js?v=202612222100"></script>
+<script src="shift.js?v=202612222100"></script>
+<script src="photo.js?v=202612222100"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612221900';
+const VERSION = '202612222100';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2625,8 +2625,8 @@ function showChoices(routes, mode){
     const paint = () => {
       $('rsList').innerHTML = routes.map((r, i) => {
         const mins = Math.max(1, Math.round(r.duration / 60)), eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
-        const tags = (r === quietest ? '<span class="tg" style="background:#1d4ed8;color:#fff">Quietest</span>' : '') + (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r !== fastest && r !== flattest && r !== quietest ? '<span class="tg">Alternative</span>' : '');
-        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}${r.side ? `<span class="tg${r.side === 'left' ? ' sl' : ''}">${sideTxt(r)}</span>` : ''}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% on main roads') : (mode === 'bike' ? ' · ' + (mainFail ? 'main roads: tap to retry' : 'checking main roads…') : '')}</small>${profileSvg(r.hills.prof)}</button>`;
+        const tags = (r === quietest ? '<span class="tg" style="background:#1d4ed8;color:#fff">Quietest</span>' : '') + (r === fastest ? '<span class="tg f">Fastest</span>' : '') + (r === flattest ? '<span class="tg h">Flattest</span>' : '') + (r.kind === 'lights' ? '<span class="tg f">Fewest lights</span>' : r.kind === 'main' ? '<span class="tg">Main road</span>' : r !== fastest && r !== flattest && r !== quietest ? '<span class="tg">Alternative</span>' : '');
+        return `<button class="ropt${i === sel ? ' on' : ''}" data-r="${i}">${tags}${r.side ? `<span class="tg${r.side === 'left' ? ' sl' : ''}">${sideTxt(r)}</span>` : ''}<br><b>${mins} min</b> · ${esc(fmtDist(r.distance))} · ↑ ${r.hills.climb == null ? '?' : r.hills.climb + ' m'}<small>Arrive ${eta}${r.mainPct != null ? ' · ' + (r.mainPct < 3 ? 'no main roads' : r.mainPct + '% main roads') + (r.mainLights ? `, ${r.mainLights} light${r.mainLights === 1 ? '' : 's'}` : '') : (mode === 'bike' ? ' · ' + (mainFail ? 'main roads: tap to retry' : 'checking main roads…') : '')}</small>${profileSvg(r.hills.prof)}</button>`;
       }).join('');
       $('rsList').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { touched = true; sel = +b.dataset.r; paint() });
       map.getSource('route')?.setData({type:'Feature', geometry:routes[sel].geometry, properties:{}});
