@@ -465,20 +465,20 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612241700"></script>
-<script src="speeds.js?v=202612241700"></script>
-<script src="coord.js?v=202612241700"></script>
-<script src="address.js?v=202612241700"></script>
-<script src="names.js?v=202612241700"></script>
-<script src="doors.js?v=202612241700"></script>
-<script src="aim.js?v=202612241700"></script>
-<script src="shift.js?v=202612241700"></script>
-<script src="photo.js?v=202612241700"></script>
-<script src="offer.js?v=202612241700"></script>
+<script src="router.js?v=202612241800"></script>
+<script src="speeds.js?v=202612241800"></script>
+<script src="coord.js?v=202612241800"></script>
+<script src="address.js?v=202612241800"></script>
+<script src="names.js?v=202612241800"></script>
+<script src="doors.js?v=202612241800"></script>
+<script src="aim.js?v=202612241800"></script>
+<script src="shift.js?v=202612241800"></script>
+<script src="photo.js?v=202612241800"></script>
+<script src="offer.js?v=202612241800"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612241700';
+const VERSION = '202612241800';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -4619,7 +4619,7 @@ setInterval(() => { try{ dlTrace() }catch(e){} }, 5000);
 const ASK_FADE = 40000;
 const JOBQ = ['picked','deliver','snap'];
 let askCur = null, askWait = [];
-const ASK_IC = {snap:'🚪', way:'📍', which:'📍', park:'🅿️', sign:'☁️', pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪', faster:'⚡'};
+const ASK_IC = {took:'£', snap:'🚪', way:'📍', which:'📍', park:'🅿️', sign:'☁️', pick:'🛍️', picked:'🛍️', deliver:'📦', door:'🚪', faster:'⚡'};
 function askShow(a){ // a = {kind, title, sub, btns:[{t, cls, fn}], until: () => still relevant?}
   if(askCur && JOBQ.includes(askCur.kind) && !JOBQ.includes(a.kind) && a.kind !== 'undo' && a.kind !== 'stale') return a.gone || a.kind === 'park' ? undefined : askPark(a); // nothing covers "Delivered" or "Save door": parking and the rest wait their turn
   if(askCur && askCur.kind !== a.kind && !askCur.gone) askPark(askCur);
@@ -4637,13 +4637,13 @@ function askDone(kind){
   askWait = askWait.filter(x => x.kind !== kind);
   askWait = askWait.filter(x => !x.until || x.until());
   if(!askCur && !kind){ const nx = askWait.pop(); if(nx) askShow(nx) }
-  if(askCur && askCur.kind === kind){ askCur = null; clearTimeout(askShow.t); $('ask').classList.remove('show'); const nx = askWait.pop(); if(nx) setTimeout(() => askShow(nx), 400) }
+  if(askCur && askCur.kind === kind){ askCur = null; clearTimeout(askShow.t); $('ask').classList.remove('show'); const nx = askWait.pop(); if(nx) setTimeout(() => askCur ? askCur.kind !== nx.kind && askPark(nx) : askShow(nx), 400) } // the button just tapped may have put up its own, like Undo: that goes first
   askDots();
 }
 function askDots(){
   askWait = askWait.filter(a => !a.until || a.until());
   const el = $('askDots'); if(!el) return;
-  el.innerHTML = askWait.map((a, i) => `<button data-i="${i}" aria-label="${esc(a.title)}">${ASK_IC[a.kind] || '•'}</button>`).join('');
+  el.innerHTML = askWait.map((a, i) => `<button data-i="${i}" aria-label="${esc(a.title)}">${ASK_IC[a.kind.split(' ')[0]] || '•'}</button>`).join('');
   el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const a = askWait[+b.dataset.i]; if(a) askShow(a) });
 }
 function stoppedFor(ms){ // standing still (GPS hasn't moved more than ~5 m) for ms
@@ -5683,6 +5683,12 @@ function offerGo(o, name, at, drop){
 let busyOn = false; const busyNow = () => { const q = ofNext && ofNext.o.answer.drop, d = q && q.lat ? q : ['pickup', 'drop', 'door'].includes(flow.stage) && flow.drop && !flow.drop.rough ? flow.drop : null; return d && CO.ok(d) ? {lat:+(+d.lat).toFixed(5), lon:+(+d.lon).toFixed(5)} : null };
 async function busySend(){ const b = busyNow(), sig = b ? JSON.stringify(b) : ''; if(busyOn || sig === S.get('busySig', '') || !navigator.onLine) return; busyOn = true; let ok = false;
   try{ const tok = await sbToken(); if(tok) ok = (await sbFetch('/rest/v1/offer_setup?user_id=not.is.null', {method:'PATCH', keepalive:true, headers:{Prefer:'return=minimal'}, body:JSON.stringify({busy:b && {...b, at:new Date().toISOString()}})}, tok)).ok; if(ok) S.set('busySig', sig) }catch(e){} finally{ busyOn = false } if(ok) busySend() } // changed again meanwhile
+/* "Did you take it?": waits for an answer. It shrinks to a £ dot so it isn't over the map, comes back after the drop, and is kept in case the iPhone closes Artemis meanwhile. The same card scanned twice asks once */
+const ofOpen = () => S.get('ofAsk', []).filter(o => Date.now() - Date.parse(o.created_at) < 60 * 60000), ofSame = o => (o.answer.pay || '') + (o.answer.pickup?.name || '');
+function ofTook(o){ const k = ofSame(o), free = () => ['idle', 'done'].includes(flow.stage), end = () => S.set('ofAsk', ofOpen().filter(x => ofSame(x) !== k)); S.set('ofAsk', [...ofOpen().filter(x => ofSame(x) !== k), o]);
+  askShow({kind:'took ' + k, ms:45000, title:free() ? 'Did you take it?' : 'Did you take the next job?', sub:[o.answer.pickup?.name, o.answer.pay ? '£' + (+o.answer.pay).toFixed(2) : ''].filter(Boolean).join(' · '), until:() => ofOpen().some(x => ofSame(x) === k),
+    btns:[{t:free() ? 'Yes, load it' : 'Yes, do it next', cls:'y', fn:() => { end(); if(free()) return offerStart(o).catch(() => toast('Couldn’t load it. Paste or scan the address')); ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext); busySend() }}, {t:'No', fn:end}]}) }
+setTimeout(() => { for(const o of ofOpen()) ofTook(o) }, 1200);
 async function offerCheck(){
   if(ofBusy || document.visibilityState !== 'visible') return; ofBusy = true;
   busySend(); rulesSync(); try{ if(ofNext && Date.now() - ofNext.at > 60 * 60000){ ofNext = null; S.set('ofNext', null) }
@@ -5693,8 +5699,7 @@ async function offerCheck(){
     const close = o && o.answer && o.answer.code === 'call'; // a close one: she decided in Uber, so ask before loading it
     if(o && (o.ok || close) && !o.used_at && Date.now() - Date.parse(o.created_at) < OF_FRESH && S.get('ofLast', '') !== o.id){ S.set('ofLast', o.id);
       sbFetch('/rest/v1/offers?id=eq.' + o.id, {method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({used_at:new Date().toISOString()})}, tok).catch(() => {});
-      if(['idle', 'done'].includes(flow.stage)){ if(!close) await offerStart(o); else askShow({kind:'offer', gone:true, ms:45000, title:'Did you take it?', sub:[o.answer.pickup?.name, o.answer.pay ? '£' + (+o.answer.pay).toFixed(2) : ''].filter(Boolean).join(' · '), btns:[{t:'Yes, load it', cls:'y', fn:() => { offerStart(o).catch(() => toast('Couldn’t load it. Paste or scan the address')) }}, {t:'No'}]}) }
-      else askShow({kind:'offer', gone:true, ms:25000, title:'Did you take the next job?', sub:o.answer.pickup?.name || '', btns:[{t:'Yes, do it next', cls:'y', fn:() => { ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext); busySend() }}, {t:'No'}]}) }
+      if(!close && ['idle', 'done'].includes(flow.stage)) await offerStart(o); else ofTook(o) }
     const now = ofSetup(), sig = JSON.stringify(now); if(sig !== '{}' && sig !== ofSent){ const u = await sbFetch('/rest/v1/offer_setup?user_id=not.is.null', {method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({...now, updated_at:new Date().toISOString()})}, tok); if(u.ok) ofSent = sig }
   }catch(e){ try{ rlog('error', 'offer: ' + (e.message || e)) }catch(x){} } finally{ ofBusy = false } }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') offerCheck() }); setTimeout(offerCheck, 1500); setInterval(() => { if(ofNext) offerCheck() }, 4000); setInterval(offerCheck, 20000);
