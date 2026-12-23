@@ -36,7 +36,7 @@ const pictures = async (id: string) => { const send = (o: unknown, status = 200)
   try { const o = (await rows("offers?select=user_id,answer&" + SHOWN + "&id=eq." + id + "&created_at=gte." + new Date(Date.now() - 6e5).toISOString()))[0], P = o?.answer?.pics; if (!P) return send({}, 404);
     const [set, day] = await Promise.all([rows("offer_setup?select=gkey&user_id=eq." + o.user_id), rows("offers?select=id&" + SHOWN + "&user_id=eq." + o.user_id + "&created_at=gte." + new Date(Date.now() - 864e5).toISOString() + "&limit=" + (YES_DAY + 1))]);
     const g = day.length > YES_DAY ? null : set[0]?.gkey, one = async (v: any) => !v ? "" : v.path ? await sign(v.path).catch(() => "") : g ? "https://maps.googleapis.com/maps/api/streetview?size=400x500&location=" + v.lat.toFixed(6) + "," + v.lon.toFixed(6) + "&heading=" + v.h + "&pitch=5&fov=" + v.f + "&source=outdoor&return_error_code=true&key=" + g : "";
-    const hidden = o.answer.drop?.hidden ? 1 : 0, [p, d] = await Promise.all([one(P.pickup), hidden ? "" : one(P.drop)]); return send({ p, d, s: hidden ? "" : o.answer.side || "", h: hidden, n: P.drop?.near ? 1 : 0, u: o.answer.pickup?.lat ? 0 : 1 })
+    const hidden = o.answer.drop?.hidden ? 1 : 0, [p, d] = await Promise.all([one(P.pickup), hidden ? "" : one(P.drop)]); return send({ p, d, s: hidden ? "" : o.answer.side || "", h: hidden, n: P.drop?.near ? 1 : 0, l: P.pickup?.maybe ? 1 : 0, u: o.answer.pickup?.lat || P.pickup ? 0 : 1 })
   } catch (e) { console.error("pictures", (e as Error).message); return send({}, 500) } };
 
 Deno.serve(async (req: Request) => {
