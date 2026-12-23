@@ -3,6 +3,9 @@ import {createRequire} from 'node:module'; import {readFileSync} from 'node:fs';
 const R = createRequire(import.meta.url)('../next/router.js');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if(!c) fails++ };
 let t = Date.now(); R.load(JSON.parse(readFileSync(new URL('../pack/graph-next.json', import.meta.url)))); ok(Date.now() - t < 3000, `graph loads (${Date.now() - t} ms)`);
+// about 1 km past every edge of the six postcodes she works (NW1 reaches the furthest west and south)
+{ const spots = {'Lisson Grove NW1 6':[51.5255, -.1685], 'Maida Vale, west of NW1':[51.5270, -.1800], 'Paddington, west of NW1':[51.5180, -.1760], 'Oxford Circus, south of NW1':[51.5152, -.1419], 'Old Street, south of N1':[51.5255, -.0875], 'Victoria Park, east of E8':[51.5390, -.0400], 'Harringay, north of N4':[51.5900, -.1000]};
+  const out = Object.entries(spots).filter(([, [lat, lon]]) => !R.covers({lat, lon})).map(x => x[0]); ok(!out.length, `map reaches past N7, N1, N4, N5, NW1 and E8${out.length ? ': missing ' + out.join(', ') : ''}`) }
 const trips = [
   ['Bounds Green to Holloway', {lat:51.607, lon:-0.125}, {lat:51.55267, lon:-0.12290}],
   ['Holloway Rd to Manse Rd', {lat:51.5536, lon:-0.1146}, {lat:51.55726, lon:-0.06956}],

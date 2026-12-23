@@ -5,7 +5,8 @@ import {writeFileSync, mkdirSync, existsSync} from 'node:fs';
 import {BIKE, whyNot, oneWay, barrierShut, turnRule} from './cycle-rules.mjs';
 
 const CELL = 0.04;
-const AREA = {w:-0.170, s:51.515, e:-0.035, n:51.618}; // same area as the zone pack
+const MAIN_AREA = {w:-0.170, s:51.515, e:-0.035, n:51.618}; // same area as the zone pack: what pack/graph.json (the main app) covers
+const AREA = {w:-0.188, s:51.509, e:-0.035, n:51.618};      // what's fetched, and what pack/graph-next.json covers: about 1 km past the edges of N7, N1, N4, N5, NW1 and E8 (NW1 runs right up to the old west edge)
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const PAD = 0.003;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -161,6 +162,7 @@ const nm = t => { const s = t.name || t.ref || ''; if(!s) return -1; let i = nam
 let skipped = 0;
 for(const w of ways.values()){
   const t = w.tags || {}; if(!usable(t)){ skipped++; continue }
+  if(!(w.nodes || []).some(id => { const c = nodes.get(id); return c && c[0] > MAIN_AREA.w - PAD && c[0] < MAIN_AREA.e + PAD && c[1] > MAIN_AREA.s - PAD && c[1] < MAIN_AREA.n + PAD })) continue; // the wider strip is only for the test app
   const ids = (w.nodes || []).map(nid);
   // split where a node is missing (outside every cell): keep the joined-up pieces
   let run = [];
@@ -182,7 +184,7 @@ for(const [k, f, v, o] of bans){
   for(const a of adj(fw)) for(const b of adj(tw)) if(a !== b || /u_turn/.test(k)) res.push([/^only/.test(k) ? 1 : 0, a, V, b]);
 }
 mkdirSync('pack', {recursive:true});
-const out = {v:1, built:new Date().toISOString(), area:AREA, scale:1e6, lat0:51, nodes:N, ways:W, names, sig, bar, blk, res};
+const out = {v:1, built:new Date().toISOString(), area:MAIN_AREA, scale:1e6, lat0:51, nodes:N, ways:W, names, sig, bar, blk, res};
 writeFileSync('pack/graph.json', JSON.stringify(out));
 console.log(`done: ${W.length} ways, ${N.length / 2} nodes, ${names.length} names, ${sig.length} signals, ${bar.length} walk barriers, ${blk.length} locked gates, ${res.length} banned turns, ${W.filter(w => w[1] & 256).length} ways shut at night, ${skipped} ways skipped`);
 
@@ -233,4 +235,7 @@ try{
   console.log(`\ntest app: ${W2.length} ways, ${N2.length / 2} nodes, ${blk2.length} barriers shut to bikes, ${res2.length} banned turns, ${areas.length} parks, ${water.length} canal pieces`);
   for(const k of Object.keys(why).sort()) console.log(`  ${k}: ${why[k]} (${km[k].toFixed(1)} km)`);
   const bc = {}; for(const [, t] of barriers){ const k = t.barrier + (barrierShut(t) ? ' shut' : ' open'); bc[k] = (bc[k] || 0) + 1 } console.log('  barriers', JSON.stringify(bc));
+  // barriers shut to bikes on a way that's otherwise fine to ride: worth a look, one could be a modal filter that's tagged badly
+  { const on = new Map(); for(const w of ways.values()) if(!whyNot(w.tags || {})) for(const id of w.nodes || []) if(barriers.has(id) && barrierShut(barriers.get(id))) on.set(id, w.tags);
+    console.log(`  ${on.size} shut barriers on rideable ways:`); for(const [id, t] of on){ const c = nodes.get(id); console.log(`    ${c[1].toFixed(5)},${c[0].toFixed(5)} ${t.name || t.highway} ${JSON.stringify(barriers.get(id))}`) } }
 }catch(e){ console.log('test app: ' + e.message + ', keeping last week\'s graph-next.json') }
