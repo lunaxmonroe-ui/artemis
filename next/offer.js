@@ -31,18 +31,22 @@ O.clean = r => { const o = {}; r = r && typeof r === 'object' ? r : {}; for(cons
 
 /* the card's text -> {pay, min, mi, orders, hidden, pickups, drop}. Map labels round the card are ignored: names are only taken from under the "min total" line */
 const PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s+(\d[A-Z]{2})\b/i;
-const fixPc = s => s.replace(/\b([A-Z]{1,2})[Il]([A-Z\d]?\s+\d[A-Z]{2})\b/g, (m, a, b) => a + '1' + b); // W1F often comes out as WIF
+const fixPc = s => s.replace(/\b([A-Z]{1,2}[\dIl][A-Z\d]?\s+)O([A-Z]{2})\b/g, (m, a, b) => a + '0' + b).replace(/\b([A-Z]{1,2})[Il]([A-Z\d]?\s+\d[A-Z]{2})\b/g, (m, a, b) => a + '1' + b); // W1F often comes out as WIF, N1 0XY as NI OXY
+const NOTE = /^\W*(?:\S{1,2}\s+)?(?:must verify (?:id|age)|(?:id|age) (?:check|verification)\b.*|return[- ]eligible(?: delivery)?)\W*$/i; // Uber's notes under a restaurant, not another restaurant
 O.read = text => {
   const L = String(text || '').split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join('\n');
   const T = /(?:([\dIl|]{1,2})?\s*(h(?:rs?|ours?)?)\b\.?\s*)?(?:(\d{1,3})\s*mins?\b\.?)?\s*\(?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, timed = l => { const m = T.exec(l); return m && (m[2] || m[3]) ? m : null }, at = L.findIndex(timed), t = at >= 0 ? timed(L[at]) : null, num = s => +s.replace(',', '.');
   const pays = [...(at >= 0 ? L.slice(0, at).join('\n') : all).matchAll(/£\s*(\d{1,3}[.,]\d\d)(?!\d)/g)], n = /\bdelivery\s*\((\d)\)/i.exec(all);
   const hrs = t && t[2] ? +String(t[1] || '').replace(/[Il|]/g, '1') || NaN : 0, mi = t ? num(t[4]) : null; let min = t ? hrs * 60 + +(t[3] || 0) : null; if(!(min > 0) || min < mi * 3) min = null; // an hour it can't read, or faster than 20 mph: misread, so never an answer
-  const o = {pay:pays.length ? num(pays[pays.length - 1][1]) : null, min, mi, orders:n ? +n[1] : 1, hidden:0, pickups:[], drop:''}; // the last £ before the minutes: a banner above the card can have one too
+  const whole = at > 0 && !pays.length ? /^\W*£\s*(\d{1,2})$/.exec(L[at-1]) : null; // "£3" on its own line right above the minutes. If the pence were missed it only ever counts as less
+  const o = {pay:pays.length ? num(pays[pays.length - 1][1]) : whole ? +whole[1] || null : null, min, mi, orders:n ? +n[1] : 1, hidden:0, pickups:[], drop:''}; // the last £ before the minutes: a banner above the card can have one too
   if(at < 0) return o;
   const end = L.findIndex((l, i) => i > at && /^confirm$/i.test(l)), B = (end < 0 ? L.slice(at + 1) : L.slice(at + 1, end)).filter(l => { const h = /^(\d) drop.?offs?$/i.exec(l); if(h) o.hidden = +h[1]; return !h && !/^\W*.{0,2}$/.test(l) || /^\d[A-Z]{2}$/i.test(l) });
+  const single = !n && !o.hidden && L.slice(0, at).some(l => /\bdelivery$/i.test(l)); // "Delivery" with no (2) after it, and no hidden drop-off: one restaurant, even if its name takes two lines
   let from = -1, to = -1; for(let i = 0; i < B.length; i++){ if(!B[i].includes(',')) continue; for(let j = i; j < Math.min(B.length, i + 4); j++) if(PC.test(fixPc(B.slice(i, j + 1).join(' ')))){ from = i; to = j; break } if(from >= 0) break }
   if(from >= 0){ const s = fixPc(B.slice(from, to + 1).join(' ')), m = PC.exec(s); o.drop = s.slice(0, m.index + m[0].length) }
-  o.pickups = (from >= 0 ? B.slice(0, from) : B.slice(0, o.orders)).filter(l => /[a-z]{2}/i.test(l));
+  const names = [], noted = B.some(l => NOTE.test(l)); let fresh = true; for(const l of from >= 0 ? B.slice(0, from) : B){ if(NOTE.test(l)){ fresh = true; continue } if(!/[a-z]{2}/i.test(l) || (from < 0 && l.includes(','))) continue; if(!fresh && names.length && (single || noted)) names[names.length-1] += ' ' + l; else names.push(l); fresh = false } // a note ends a restaurant's name
+  o.pickups = from >= 0 ? names : names.slice(0, o.orders);
   if(o.orders < o.pickups.length) o.orders = o.pickups.length; if(o.hidden) o.orders = Math.max(o.orders, o.hidden + 1);
   return o };
 

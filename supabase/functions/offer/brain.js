@@ -20,7 +20,7 @@ B.nameWays = name => { const s = String(name).replace(/[®™©]/g, '').replace(
 /* the branch on the card: "McDonald's® - Seven Sisters" or "Sam's Chicken (Holloway)" is the one on that road, whichever is nearer */
 const road = s => pkKey(s).replace(/ (rd|street|st|lane|avenue|ave)$/, '');
 B.branch = (name, L) => { const s = String(name), tags = [...s.matchAll(/\(([^)]+)\)/g)].map(m => m[1]).concat(s.split(/\s+[-–|]\s+/).slice(1).map(v => v.replace(/\(.*/, ''))).map(road).filter(t => t.length >= 4 && t !== 'london');
-  const T = tags.length ? L.filter(p => tags.some(t => road(p.street) === t || (p.mine && (' ' + pkKey(p.name) + ' ').includes(' ' + t + ' ')))) : []; return T.length ? T.map(p => ({...p, named:true})) : L };
+  const T = tags.length ? L.filter(p => tags.some(t => road(p.street) === t || (road(p.street).length >= 4 && t.endsWith(' ' + road(p.street))) || (p.mine && (' ' + pkKey(p.name) + ' ').includes(' ' + t + ' ')))) : []; return T.length ? T.map(p => ({...p, named:true})) : L };
 
 /* where the pickup is: [{name, lat, lon, mine}], nearest first. Her own saved doors and past pickups come before the map's */
 B.pickups = ({N}, name, me, doors, jobs) => { const ways = B.nameWays(name), keys = ways.map(pkKey), out = [], add = p => { if(!okAt(p)) return; const o = out.find(o => M(o, p) < 40); if(!o) out.push(p); else if(!o.street) o.street = p.street }, done = () => B.branch(name, out);
