@@ -107,11 +107,15 @@ function makeSegs(){
   const segOf = new Int32Array(m).fill(-1), first = [], last = [], L = [];
   const walk = e0 => { const s = first.length; let l = 0, e = e0, z = e0; while(e >= 0 && segOf[e] < 0){ segOf[e] = s; l += len[e]; z = e; e = nx[e] } first.push(e0); last.push(z); L.push(l) };
   for(let e = 0; e < m; e++) if(pv[e] < 0) walk(e); for(let e = 0; e < m; e++) if(segOf[e] < 0) walk(e); // then the rings
-  G.nx = nx; G.segOf = segOf; G.segA = Int32Array.from(first); G.segZ = Int32Array.from(last); G.segL = Float32Array.from(L); G.segN = first.length; G.keys = null;
+  G.nx = nx; G.segOf = segOf; G.segA = Int32Array.from(first); G.segZ = Int32Array.from(last); G.segL = Float32Array.from(L); G.segN = first.length;
 }
 const c5 = (lon, lat) => (Math.round((lon + 1) * 1e5) * 1e5 + Math.round((lat - 51) * 1e5)).toString(36); // a corner, to about a metre
 const segKey = s => { const a = G.from[G.segA[s]], b = G.to[G.segZ[s]]; return c5(G.lon[a], G.lat[a]) + '-' + c5(G.lon[b], G.lat[b]) + '-' + Math.round(G.segL[s]).toString(36) };
-const segBy = k => { if(!G.keys){ G.keys = new Map(); for(let s = 0; s < G.segN; s++) G.keys.set(segKey(s), s) } return G.keys.get(k) ?? -1 };
+const segBy = k => { // from the key straight to the corner it starts at: no list of every street (that took a phone over a second)
+  const x = parseInt(String(k).split('-')[0], 36); if(!(x > 0)) return -1; const lat = x % 1e5 / 1e5 + 51, lon = Math.floor(x / 1e5) / 1e5 - 1, seen = new Set();
+  for(const a of [-1e-5, 1e-5]) for(const b of [-1e-5, 1e-5]){ const c = Math.floor((lon + a) / G.GS) + ':' + Math.floor((lat + b) / G.GS); if(seen.has(c)) continue; seen.add(c);
+    for(const v of G.grid.get(c) || []){ if(Math.abs(G.lon[v] - lon) > 1e-5 || Math.abs(G.lat[v] - lat) > 1e-5) continue; for(let e = G.off[v]; e < G.off[v+1]; e++){ const q = G.segOf[e]; if(G.segA[q] === e && segKey(q) === k) return q } } }
+  return -1 };
 const segBack = s => { const a = G.from[G.segA[s]], b = G.to[G.segZ[s]], w = G.way[G.segA[s]]; for(let e = G.off[b]; e < G.off[b+1]; e++){ const q = G.segOf[e]; if(q !== s && G.to[G.segZ[q]] === a && Math.abs(G.segL[q] - G.segL[s]) < 2) return q } return -1 }; // the same street the other way, if you can ride it
 R.segOf = e => e >= 0 ? segKey(G.segOf[e]) : '';
 R.segLine = s => { const out = [[G.lon[G.from[G.segA[s]]], G.lat[G.from[G.segA[s]]]]]; for(let e = G.segA[s], z = G.segZ[s];; e = G.nx[e]){ out.push([G.lon[G.to[e]], G.lat[G.to[e]]]); if(e === z) break } return out };
@@ -320,7 +324,7 @@ R.setLinks = function(L){ if(!G) return; const keep = G.virtList.filter(v => !v.
 R.setBlocks = function(L){ if(!G) return; G.blocks = []; G.bs = null; for(const b of L || []){ let s = segBy(b.seg); if(s < 0){ const q = R.segAt(b.p); s = q ? q.s : -1 } if(s < 0 || G.blocks.length > 65000) continue; // the street was redrawn: go by the spot
     G.bs = G.bs || new Uint16Array(G.segN); G.blocks.push(b.p); G.bs[s] = G.blocks.length; const k = segBack(s); if(k >= 0) G.bs[k] = G.blocks.length } };
 /* the street at a spot (a finger on the map) */
-R.segAt = p => { if(!G) return null; const x = edgesNear({lon:p[0], lat:p[1]}, 25).filter(x => !(G.bits[x[0]] & E_X)).sort((a, b) => a[2] - b[2])[0]; if(!x) return null; const s = G.segOf[x[0]], i = G.from[x[0]], j = G.to[x[0]];
+R.segAt = (p, r = 25) => { if(!G) return null; const x = edgesNear({lon:p[0], lat:p[1]}, r).filter(x => !(G.bits[x[0]] & E_X)).sort((a, b) => a[2] - b[2])[0]; if(!x) return null; const s = G.segOf[x[0]], i = G.from[x[0]], j = G.to[x[0]];
   return {s, seg:segKey(s), name:G.name[x[0]] >= 0 ? G.names[G.name[x[0]]] : '', p:[G.lon[i] + (G.lon[j] - G.lon[i]) * x[1], G.lat[i] + (G.lat[j] - G.lat[i]) * x[1]]} };
 /* the street just ahead on a route, `at` metres along it: this one, or the next if the junction is under `skip` metres away. p = halfway along what's left of it */
 R.segAhead = function(r, at, skip = 15){ if(!G || !r || !r.edges) return null; const c = r.geometry.coordinates, E = r.edges; let d = hav(...c[0], ...(E[0] >= 0 ? along(E[0], r.startAt || 0) : c[0])); d = d > 3 ? d : 0; // the ride from where you stood to the road

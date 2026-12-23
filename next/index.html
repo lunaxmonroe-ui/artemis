@@ -234,6 +234,7 @@ body.following #locBtn{display:none}
 #navBot{border-radius:20px 20px 0 0;box-shadow:0 -2px 16px rgba(0,0,0,.14);padding:14px 16px calc(var(--sb) + 14px)}
 #navSum{font-size:17px;font-weight:500;color:#5e5e5e;line-height:1.25}#navSum b{display:block;font-size:26px;font-weight:700;color:#000;line-height:1.1}
 #endBtn{height:44px;border-radius:22px;background:#f0f0f0;color:#000;font-weight:600;box-shadow:none;font-size:16px}
+#blkBtn{flex:0 0 auto;height:56px;min-width:118px;padding:0 14px 0 10px;border:0;border-radius:28px;background:#b3261e;color:#fff;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}#blkBtn.undo{background:#000;padding:0}#blkBtn svg,.btn.big svg{width:24px;height:24px;flex:none}.btn.big{min-height:60px;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;flex:1}
 #navXtra{display:none;margin-top:12px}#navBot.full #navXtra{display:block}
 .nb{border:0;border-radius:12px;background:#f0f0f0;font-weight:600;min-height:48px}.nb svg{width:22px;height:22px}
 #nextBtn{margin-top:10px;width:100%;background:#000!important}
@@ -421,6 +422,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
   <div class="nrow">
     <div id="spd" class="hide" aria-label="Speed"><b id="spdN">0</b><small>mph</small></div>
     <div id="navSum"></div>
+    <button id="blkBtn" aria-label="The street ahead is blocked: find another way"></button>
     <button id="endBtn">End</button>
   </div>
   <div id="navJob"></div>
@@ -463,19 +465,20 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612240700"></script>
-<script src="coord.js?v=202612240700"></script>
-<script src="address.js?v=202612240700"></script>
-<script src="names.js?v=202612240700"></script>
-<script src="doors.js?v=202612240700"></script>
-<script src="aim.js?v=202612240700"></script>
-<script src="shift.js?v=202612240700"></script>
-<script src="photo.js?v=202612240700"></script>
-<script src="offer.js?v=202612240700"></script>
+<script src="router.js?v=202612241100"></script>
+<script src="speeds.js?v=202612241100"></script>
+<script src="coord.js?v=202612241100"></script>
+<script src="address.js?v=202612241100"></script>
+<script src="names.js?v=202612241100"></script>
+<script src="doors.js?v=202612241100"></script>
+<script src="aim.js?v=202612241100"></script>
+<script src="shift.js?v=202612241100"></script>
+<script src="photo.js?v=202612241100"></script>
+<script src="offer.js?v=202612241100"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612240700';
+const VERSION = '202612241100';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -496,7 +499,7 @@ const CO = window.ArtemisCoord; // every pin, saved door and cached lookup goes 
 const LONDON = {minLon:-0.30, minLat:51.47, maxLon:0.05, maxLat:51.66};
 const HUB = {lat:51.555, lon:-0.115}; // address and restaurant search is centred here, wherever the map is showing
 const PC_ONLY = /^\s*[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\s*$/i; // a postcode on its own is never a place to ride to
-const CATS = ['Home','Work','Restaurant','Café','Waiting spot','Toilet','Water','Bike bay','Shortcut','Shelter','Other'];
+const CATS = ['Home','Work','Restaurant','Café','Waiting spot','Toilet','Water','Bike bay','Shelter','Other'];
 let favs = S.get('favs', []), notes = S.get('notes', []);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 function toast(t, ms=2600){ const el=$('toast'); el.textContent=t; el.classList.remove('hide'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.add('hide'), ms) }
@@ -521,12 +524,13 @@ const idb = (name, store, slow) => ({db:null, rest:0,
   async run(mode, f){ const d = await this.open(); if(!d) return null; return this.timed(new Promise(ok => { try{ const t = d.transaction(store, mode), q = f(t.objectStore(store)); t.oncomplete = () => ok({v:q.result}); t.onerror = t.onabort = () => ok(null) }catch(e){ this.db = null; ok(null) } }), slow) }}); // a connection Safari has dropped throws: open a new one next time
 const OVC = {...idb('artemis-ovp', 'q', 3000),
   async get(k, any){ const r = await this.run('readonly', o => o.get(k)), v = r && r.v; return v && (any || Date.now() - v.t < 864e6) ? v.d : null },
-  async put(k, d){ await this.run('readwrite', o => o.put({t:Date.now(), d}, k)) }};
+  async put(k, d){ await this.run('readwrite', o => o.put({t:Date.now(), d}, k)) }, async del(k){ await this.run('readwrite', o => o.delete(k)) }};
 /* the weekly lists (addresses, places). A new week's list is fetched, and until it's here the last one is used: no signal never means no addresses */
-async function packKeep(name, k, url, prev){
-  const last = S.get('packLast', {})[name] || prev, d = await OVC.get(k).catch(() => null), mark = () => { const m = S.get('packLast', {}); if(m[name] !== k){ m[name] = k; S.set('packLast', m) } }; if(d){ mark(); return d }
-  const net = (async () => { const r = await fetch(url); if(!r.ok) throw new Error(name + ' ' + r.status); const j = await r.json(); OVC.put(k, j).then(() => OVC.get(k)).then(v => { if(v) mark() }).catch(() => {}); return j })(); // used straight away: keeping it can take its time
-  const old = last ? await OVC.get(last, true).catch(() => null) : null; if(old){ net.catch(() => {}); return old } return net;
+async function packKeep(name, k, url, prev, big){ // big: kept as one piece of text, which the phone stores and reads much faster, and only one week of it
+  const get = async (x, any) => { const v = await OVC.get(x, any).catch(() => null); try{ return typeof v === 'string' ? JSON.parse(v) : v }catch(e){ return null } };
+  const last = S.get('packLast', {})[name] || prev, d = await get(k), mark = () => { const m = S.get('packLast', {}); if(m[name] !== k){ if(big && m[name]) OVC.del(m[name]).catch(() => {}); m[name] = k; S.set('packLast', m) } }; if(d){ mark(); return d }
+  const net = (async () => { const r = await fetch(url); if(!r.ok) throw new Error(name + ' ' + r.status); const t = big ? await r.text() : null, j = big ? JSON.parse(t) : await r.json(); OVC.put(k, big ? t : j).then(() => OVC.get(k)).then(v => { if(v) mark() }).catch(() => {}); return j })(); // used straight away: keeping it can take its time
+  const old = last ? await get(last, true) : null; if(old){ net.catch(() => {}); return old } return net;
 }
 async function overpass(q, waitMs = 25000, why = '', most = 9){
   const hit = await OVC.get(q).catch(() => null); if(hit) return hit;
@@ -728,6 +732,12 @@ map.on('load', async () => {
   map.addLayer({id:'m-fav-l', type:'symbol', source:'mine', minzoom:13, filter:['==',['get','k'],'fav'],
     layout:{'text-field':['get','t'],'text-font':FB,'text-size':13,'text-offset':[0,1.6],'text-anchor':'top'},
     paint:{'text-color':'#0b6b36',...halo}});
+  // blocked streets and your own shortcuts
+  map.addSource('over', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addLayer({id:'ov-link', type:'line', source:'over', filter:['==',['get','k'],'link'], layout:{'line-cap':'round'}, paint:{'line-color':'#0a6b35','line-width':5,'line-dasharray':[0.2,1.8]}});
+  map.addLayer({id:'ov-dot', type:'circle', source:'over', minzoom:12, filter:['in',['get','k'],['literal',['blockP','linkP']]], paint:{'circle-radius':['interpolate',['linear'],['zoom'],12,6,17,13],'circle-color':['match',['get','k'],'blockP','#b3261e','#0a6b35'],'circle-stroke-color':'#fff','circle-stroke-width':2.5}});
+  map.addLayer({id:'ov-bar', type:'symbol', source:'over', minzoom:14, filter:['==',['get','k'],'blockP'], layout:{'text-field':'–','text-font':FB,'text-size':['interpolate',['linear'],['zoom'],14,16,17,30],'text-allow-overlap':true,'text-ignore-placement':true}, paint:{'text-color':'#fff','text-halo-color':'#fff','text-halo-width':1}});
+  drawOver();
   drawMine();
   loadDetail();
   initLayers();
@@ -1843,7 +1853,9 @@ async function reverse(lat, lon){
 /* tap: open saved spot / note / drop a pin.  long-press: save a favourite there */
 map.on('click', async e => {
   if(longFired){ longFired = false; return }
+  if(linkFrom) return linkEnd(e.lngLat);
   if(!$('dcBar').classList.contains('hide') || !$('zeBar').classList.contains('hide')) return; // confirming a door: map taps do nothing
+  { const o = map.getLayer('ov-dot') && map.queryRenderedFeatures([[e.point.x-16, e.point.y-16],[e.point.x+16, e.point.y+16]], {layers:['ov-dot']}).find(f => f.properties.id); if(o) return overOpen(o.properties.id) }
   if(choosing){ // tap a grey option to pick it; tap the pink route, a door or anywhere else to look around
     const B = [[e.point.x-12, e.point.y-12],[e.point.x+12, e.point.y+12]];
     const onSel = map.queryRenderedFeatures(B, {layers:['route-line','route-case']}).length;
@@ -1908,13 +1920,13 @@ async function openSave(at){
   let base = favs.find(f => dist(f, at) < 8);
   const guess = base ? null : (dest && dist(dest, at) < 8 ? dest : await reverse(at.lat, at.lon));
   let cat = base ? base.cat : 'Other';
-  modal(`<h3>${base ? 'Edit saved spot' : 'Save a spot'}</h3>
+  modal(`${!base && AR && AR.ready() && SP ? `<div class="row" id="fOver" style="margin:0 0 14px"><button class="btn big" id="fBlk">${LINE.block}Blocked</button><button class="btn big" id="fLnk">${LINE.link}Shortcut</button></div>` : ''}<h3>${base ? 'Edit saved spot' : 'Save a spot'}</h3>
     <label for="fName">Name</label><input id="fName" maxlength="60">
     <label>Type</label><div class="chips" id="fCats">${CATS.map(c => `<button class="chip${c===cat?' on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     <div class="row"><button class="btn p" id="fOk">Save</button>${base ? '<button class="btn" id="fDel" style="color:#b3261e">Delete</button>' : ''}<button class="btn" id="fCancel">Cancel</button></div>`);
   $('fName').value = base ? base.name : (guess.title === 'Dropped pin' ? '' : guess.title);
   $('fCats').onclick = e => { const b = e.target.closest('.chip'); if(!b) return; cat = b.dataset.c; $('fCats').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)) };
-  $('fCancel').onclick = closeModal;
+  $('fCancel').onclick = closeModal; if($('fBlk')){ $('fBlk').onclick = () => { closeModal(); blockAt(at) }; $('fLnk').onclick = () => { closeModal(); linkStart(at) } }
   $('fOk').onclick = () => {
     const name = $('fName').value.trim() || cat;
     if(base){ Object.assign(base, {name, cat}) } else { favs.push({id:uid(), lat:at.lat, lon:at.lon, name, cat, pc:guess.pc||'', num:guess.num||''}) }
@@ -2210,20 +2222,21 @@ function loadGraph(){
   if(Date.now() - arFail < 60000) return Promise.resolve(false);
   arLoad = (async () => {
     try{
-      const r = await fetch('../pack/graph-next.json?w=' + Math.floor(Date.now() / 864e5), {cache:'no-cache'}); if(!r.ok) throw new Error('graph ' + r.status);
-      AR.load(await r.json()); learnRides(); loadHeights(); return true;
+      const wk = Math.floor((Date.now() - 2808e5) / 6048e5); // rebuilt on Sundays before 6. Kept on the phone, so directions still work out with no signal
+      AR.load(await packKeep('graph', 'pack:graph1:' + wk, '../pack/graph-next.json?w=1.' + wk, 'pack:graph1:' + (wk - 1), true)); learnRides(); loadHeights(); overApply(); speedsOn(); return true;
     }catch(e){ arFail = Date.now(); try{ rlog('error', 'own routes: map not loaded') }catch(x){} return false }
     finally{ arLoad = null }
   })();
   return arLoad;
 }
-/* council parks open by 8am and lock around dusk: no routes through them outside that */
-function parksShut(){ const d = new Date(), h = d.getHours() + d.getMinutes() / 60, dusk = [16.2, 17, 18, 19.8, 20.6, 21.2, 21.2, 20.5, 19.4, 18.3, 16.3, 15.9][d.getMonth()]; return h < 8 || h > dusk - 0.25 }
+/* council parks open by 8am and lock around dusk: no routes through them outside that, nor if it'd be dusk by the time you got there */
+const shutFrom = () => AR.sun(new Date()).set - 9e5; // 15 minutes before sunset
+function parksShut(){ return new Date().getHours() < 8 || Date.now() > shutFrom() }
 function sunUp(t = Date.now()){ const s = AR.sun(new Date(t)); return t > s.rise && t < s.set }
 const isDarkNow = () => !sunUp();
 /* canal towpaths and parks: 'auto' = only in daylight (and not in the last 15 minutes of it), 'on', 'off'. A park that's locked at this hour stays shut either way */
 const offroadOk = () => { const v = S.get('offroad', 'auto'); return v === 'on' || (v !== 'off' && sunUp() && sunUp(Date.now() + 9e5)) };
-const routeOpts = more => ({shift:true, ms:cruiseMs(), sig:quietHours() ? 4 : 10, mainSig:quietHours() ? 12 : 30, mainSave:0, dark:isDarkNow(), shut:parksShut(), offroad:offroadOk(), ...more}); // mainSig: what a light on an A or B road counts as when choosing
+const routeOpts = more => ({shift:true, ms:cruiseMs(), sig:quietHours() ? 4 : 10, mainSig:quietHours() ? 12 : 30, mainSave:0, dark:isDarkNow(), shut:parksShut(), offroad:offroadOk(), win:SP ? SP.win(Date.now()) : 2, dusk:(shutFrom() - Date.now()) / 1000, allHours:S.get('offroad', 'auto') === 'on', ...more}); // mainSig: what a light on an A or B road counts as when choosing
 /* hills: ground heights for the zone, kept on the phone (the land doesn't change) */
 let heightsT = null;
 function loadHeights(){ return heightsT || (heightsT = (async () => { const k = 'pack:height1'; try{ let d = await OVC.get(k).catch(() => null); if(!d){ const r = await fetch('../pack/height.json?v=1'); if(!r.ok) throw 0; d = await r.json(); OVC.put(k, d) } AR.heights(d); return true }catch(e){ heightsT = null; return false } })()) }
@@ -2260,20 +2273,23 @@ function rideRecTick(){
   if(!rideRec || rideRec.t0 !== nav.t0) rideRec = {t0:nav.t0, pts:[]};
   const L = rideRec.pts[rideRec.pts.length-1];
   if(L && dist({lon:L[0], lat:L[1]}, me) < 4) return;
-  rideRec.pts.push([+me.lon.toFixed(6), +me.lat.toFixed(6), Date.now()]);
-  if(rideRec.pts.length > 3000) rideRec.pts.splice(0, rideRec.pts.length - 3000);
+  rideRec.pts.push([+me.lon.toFixed(6), +me.lat.toFixed(6), me.t]);
+  if(rideRec.pts.length > 6000) rideRec.pts.splice(0, rideRec.pts.length - 6000);
+  if(Date.now() - rideKept > 30000) rideKeep();
 }
-setInterval(() => { try{ rideRecTick() }catch(e){} }, 4000);
-function rideSave(){
-  const rr = rideRec; rideRec = null;
+let rideKept = 0; const rideKeep = () => { rideKept = Date.now(); if(rideRec && rideRec.pts.length > 4) SPD.run('readwrite', o => o.put(rideRec, 'cur')).catch(() => {}) }; // in case Safari closes the page mid-ride
+document.addEventListener('visibilitychange', () => { if(document.hidden) rideKeep() });
+setInterval(() => { try{ rideRecTick() }catch(e){} }, 2000);
+function rideSave(rr = rideRec){
+  if(rr === rideRec) rideRec = null; SPD.run('readwrite', o => o.delete('cur')).catch(() => {});
   if(!rr || rr.pts.length < 5) return;
   let m = 0; for(let i = 1; i < rr.pts.length; i++) m += dist({lon:rr.pts[i-1][0], lat:rr.pts[i-1][1]}, {lon:rr.pts[i][0], lat:rr.pts[i][1]});
   if(m < 250) return;
-  const all = S.get(RIDES_KEY, []); all.push({t:rr.t0, m:Math.round(m), p:rr.pts.map(q => [+q[0].toFixed(5), +q[1].toFixed(5), Math.round((q[2] - rr.t0) / 1000)])});
+  const all = S.get(RIDES_KEY, []); all.push({t:rr.t0, m:Math.round(m), p:rr.pts.map(q => [+q[0].toFixed(5), +q[1].toFixed(5), +((q[2] - rr.t0) / 1000).toFixed(1)])});
   while(all.length > 60) all.shift();
   // (was n > 5: the first rides were never saved, so nothing was learned)
   let ok = false; for(let n = all.length; n > 0 && !ok; n = n > 10 ? n - 10 : n - 1){ try{ localStorage.setItem('artemis.' + RIDES_KEY, JSON.stringify(all.slice(-n))); ok = true }catch(e){} }
-  learnRides();
+  learnRides(); speedsLearn();
 }
 /* Artemis learns from: rides with directions on (on the phone), the GPS traces of your past drops (from your drop history),
    your Google Maps Timeline (imported once, sparse points), and the streets you keep riding round. Nothing needs you to ride with it on. */
@@ -2288,6 +2304,71 @@ function learnRides(){
     if(AR.learnAvoid) AR.learnAvoid(S.get(AVOID_KEY, []));
   }catch(e){}
 }
+/* ---------- your speed on each street, by time of day (speeds.js) ----------
+   Worked out once per ride, when it's over. Kept on the phone, with a copy in the cloud for a cleared or second phone */
+const SP = window.ArtemisSpeeds || null, SPD = idb('artemis-speeds', 's', 4000);
+let spd = null, spdBusy = false, spdLoad = null; // spd: Map of 'window:street' -> row, null until the phone's storage has answered
+const spdKeep = () => SPD.run('readwrite', o => o.put([...spd.values()], 'rows')).catch(() => null), spdApply = () => { if(AR && AR.ready() && spd) AR.setSpeeds([...spd.values()]) };
+function speedsOn(){ return spdLoad || (spdLoad = (async () => {
+  try{ if(!SP) return; const r = await SPD.run('readonly', o => o.get('rows')); if(!r) return; spd = new Map((r.v || []).map(x => [x.win + ':' + x.seg, x])); spdApply();
+    const c = await SPD.run('readonly', o => o.get('cur')), rr = c && c.v; if(rr && rr.pts && (!rideRec || rideRec.t0 !== rr.t0)) rideSave(rr); // a ride that was cut short
+    setTimeout(async () => { await speedsSync(); speedsLearn() }, 3000);
+  }finally{ if(!spd) spdLoad = null } })()) }
+setInterval(() => { if(AR && AR.ready() && !spd) speedsOn() }, 60000);
+async function speedsLearn(){ // rides and drops not counted yet, one at a time so the map stays smooth
+  if(!SP || !spd || spdBusy || !AR.ready()) return; spdBusy = true;
+  try{ const seen = S.get('spdSeen', []), span = p => [p[0][2], p[p.length-1][2]], old = () => seen.map(([a, b]) => [[0, 0, a], [0, 0, b]]), pts = (L, k) => S.get(k, []).map(r => r.p.map(q => [q[0], q[1], r.t + q[2] * 1000])).filter(p => p.length > 4);
+    let n = 0; const go = async (p, ride) => { if(!SP.once([p], old()).length) return; const [a, b] = span(p); seen.push([Math.round(a), Math.round(b)]); const T = AR.times(p); if(T.length){ SP.add(spd, T); n++ } await new Promise(ok => setTimeout(ok, 40)) };
+    for(const p of pts(0, RIDES_KEY)) await go(p); if(S.get('spdPull', 0)) for(const p of pts(0, DROPTR_KEY)) await go(p); // drops only once the cloud copy is in: they may be in it already
+    if(!n){ S.set('spdSeen', seen.slice(-600)); return } spdApply(); if(await spdKeep()) S.set('spdSeen', seen.slice(-600)); speedsSync();
+  }catch(e){ try{ rlog('error', 'street speeds: ' + (e.message || e)) }catch(x){} } finally{ spdBusy = false } }
+let spdSyncing = false;
+async function speedsSync(){ if(!spd || spdSyncing || !navigator.onLine) return; spdSyncing = true;
+  try{ const tok = await sbToken(); if(!tok) return;
+    if(Date.now() - S.get('spdPull', 0) > 864e5){ const L = []; for(let at = 0; ; at += 1000){ const r = await sbFetch('/rest/v1/street_speeds?select=seg,win,metres,seconds,passes,updated_at&order=seg,win&limit=1000&offset=' + at, {}, tok); if(!r.ok) return rlog('error', 'street speeds read ' + r.status); const x = await r.json(); L.push(...x); if(x.length < 1000) break }
+      const rows = L.map(SP.fromRow); if(!S.get('spdPull', 0) && rows.length && !S.get('spdSeen', []).length){ const to = Math.max(...rows.map(r => r.at)); S.set('spdSeen', S.get(DROPTR_KEY, []).filter(d => d.t < to && d.p.length > 1).map(d => [d.t + d.p[0][2] * 1000, d.t + d.p[d.p.length-1][2] * 1000])) } // a cleared phone: those drops are in the cloud's numbers
+      if(SP.merge(spd, rows).length){ spdApply(); await spdKeep() } S.set('spdPull', Date.now()) }
+    const from = S.get('spdUp', 0), L = [...spd.values()].filter(r => r.at > from).sort((a, b) => a.at - b.at);
+    for(let i = 0; i < L.length; i += 500){ const r = await sbFetch('/rest/v1/street_speeds?on_conflict=user_id,seg,win', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(L.slice(i, i + 500).map(SP.toRow))}, tok); if(!r.ok) return rlog('error', 'street speeds ' + r.status) }
+    if(L.length) S.set('spdUp', L[L.length-1].at);
+  }catch(e){} finally{ spdSyncing = false } }
+/* ---------- your shortcuts and blocked streets ---------- */
+let over = S.get('over1', []), overSig = '', overBusy = false, overPullT = 0, linkFrom = null;
+const overLive = () => SP ? SP.live(over) : [];
+function overApply(){ const L = overLive(); overSig = L.map(x => x.id).join(); drawOver(); if(!AR || !AR.ready()) return; AR.setBlocks(L.filter(x => x.kind === 'block').map(x => ({p:x.a, seg:x.seg}))); AR.setLinks(L.filter(x => x.kind === 'link')) }
+function overPut(x, o){ Object.assign(x, o, {t:Date.now()}); if(!over.includes(x)) over.push(x); S.set('over1', over); overApply(); setTimeout(overSync, 6000) } // a moment to change your mind first
+function drawOver(){ const src = map.getSource('over'); if(!src) return; const f = [];
+  for(const x of overLive()){ if(x.b) f.push({type:'Feature', geometry:{type:'LineString', coordinates:[x.a, x.b]}, properties:{k:'link', id:x.id}}); f.push({type:'Feature', geometry:{type:'Point', coordinates:x.b ? [(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2] : x.a}, properties:{k:x.kind + 'P', id:x.id}}) }
+  if(linkFrom) f.push({type:'Feature', geometry:{type:'Point', coordinates:linkFrom}, properties:{k:'linkP', id:''}}); src.setData({type:'FeatureCollection', features:f}) }
+async function overSync(){ if(!SP || overBusy || !navigator.onLine) return; overBusy = true;
+  try{ const tok = await sbToken(); if(!tok) return;
+    if(Date.now() - overPullT > 600000){ const r = await sbFetch('/rest/v1/street_overrides?select=*&order=changed_at.desc&limit=1000', {}, tok); if(!r.ok) return rlog('error', 'blocked streets read ' + r.status); over = SP.overMerge(over, await r.json()); overPullT = Date.now(); S.set('over1', over); if(overSig !== overLive().map(x => x.id).join()) overApply() }
+    const L = over.filter(x => x.up !== x.t).map(x => [x, x.t]); if(!L.length) return; const r = await sbFetch('/rest/v1/street_overrides?on_conflict=user_id,client_id', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(L.map(([x]) => SP.overRow(x)))}, tok);
+    if(r.ok){ L.forEach(([x, t]) => { x.up = t }); S.set('over1', over) } else rlog('error', 'blocked streets ' + r.status);
+  }catch(e){} finally{ overBusy = false } }
+setTimeout(overSync, 8000); setInterval(() => { overSync(); if(overSig !== overLive().map(x => x.id).join()) overApply() }, 60000); // a block that has run out comes off by itself
+/* a new route from here, straight away, after a street is blocked or freed */
+async function overRoute(){ if(!nav || !me || nav.arrived || nav.mode !== 'bike') return; for(let i = 0; nav && nav.rerouting && i < 20; i++) await new Promise(ok => setTimeout(ok, 250)); if(!nav) return; const n = nav; n.rerouting = true;
+  try{ const r = await routeFromHere([me, dest.door || dest]); if(nav === n && r){ n.alts = []; clearAlts(); setNavRoute(r); refreshAlts(true) } }catch(e){} finally{ n.rerouting = false } if(nav === n) try{ navTick() }catch(e){} }
+/* Blocked, while riding: the street just ahead on your route. The same button is Undo for 5 seconds */
+let blkNow = null, blkT = null;
+const blkBtn = on => { const b = $('blkBtn'); b.classList.toggle('undo', on); b.innerHTML = on ? 'Undo' : LINE.block + 'Blocked' };
+async function blockAhead(){
+  if(blkNow){ const x = blkNow; blkNow = null; clearTimeout(blkT); blkBtn(false); overPut(x, {del:Date.now()}); speak('Unblocked'); return overRoute() }
+  if(!nav || !me || !AR || !AR.ready() || !SP) return toast("Can't block a street until the map has loaded"); const at = progressOn(nav.route, me, nav.at).at; let x = nav.route.edges ? AR.segAhead(nav.route, at) : null;
+  if(!x){ const c = nav.route.geometry.coordinates, cum = routeCum(nav.route), i = cum.findIndex(v => v > at + 25); if(i > 0) x = AR.segAt(c[i]) } if(!x) return toast("Couldn't tell which street is ahead. Hold the map on it instead", 3500);
+  blkNow = {id:uid(), kind:'block', a:x.p.map(v => +v.toFixed(6)), seg:x.seg, name:x.name || '', until:SP.till4()}; overPut(blkNow, {}); blkBtn(true); navigator.vibrate?.(40); clearTimeout(blkT); blkT = setTimeout(() => { blkNow = null; blkBtn(false) }, 5000);
+  speak((x.name ? x.name + ' blocked' : 'Blocked') + ', rerouting'); rlog('reroute', {lat:CO.r6(me.lat), lon:CO.r6(me.lon), off:0, mode:nav.mode, own:false, blocked:x.name || true}); overRoute() }
+$('blkBtn').onclick = blockAhead;
+/* holding the map: block that street, or start a shortcut (then tap its other end) */
+function blockAt(at){ const x = AR.segAt([at.lon, at.lat], Math.max(25, Math.min(80, 22 * 78271 * Math.cos(at.lat * Math.PI / 180) / 2 ** map.getZoom()))); /* a fingertip's width */ if(!x) return toast('No street there. Hold right on the street', 3000); overPut({id:uid(), kind:'block', a:x.p.map(v => +v.toFixed(6)), seg:x.seg, name:x.name || '', until:SP.till4()}, {}); toast((x.name || 'That street') + ' blocked for today', 3000); overRoute() }
+function linkStart(at){
+  linkFrom = [+at.lon.toFixed(6), +at.lat.toFixed(6)]; follow = false; $('locBtn').classList.remove('on'); drawOver(); /* the map holds still while you pick */ askShow({kind:'link', title:'Tap the other end of the shortcut', sub:'Artemis will use it both ways', ms:60000, gone:true, until:() => !!linkFrom, btns:[{t:'Cancel', fn:() => { linkFrom = null; drawOver() }}]}) }
+function linkEnd(at){ const a = linkFrom, b = [+at.lng.toFixed(6), +at.lat.toFixed(6)], m = dist({lon:a[0], lat:a[1]}, {lon:b[0], lat:b[1]}); if(m > 1000) return toast('Too far apart: 1 km at most', 3000); if(!AR.canLink(a, b)) return toast('Both ends need to be on a street. Tap again', 3000); linkFrom = null; askDone('link'); $('ask').classList.remove('show'); overPut({id:uid(), kind:'link', a, b, until:0}, {}); toast('Shortcut saved', 2500); overRoute() }
+function overOpen(id){ const x = over.find(o => o.id === id); if(!x) return; const day = new Date(x.until).toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}), when = !x.until ? 'until you clear it' : x.until <= SP.till4() ? 'for the rest of today' : 'until ' + day;
+  modal(`<h3>${x.kind === 'link' ? 'Your shortcut' : esc(x.name || 'Street') + ' is blocked'}</h3><p style="margin:0 0 12px">${x.kind === 'link' ? 'Used both ways' : 'Blocked ' + when}</p>${x.kind === 'block' ? '<div class="row"><button class="btn" id="ovW">1 week</button><button class="btn" id="ovF">Until I clear it</button></div>' : ''}<div class="row"><button class="btn p" id="ovX">${x.kind === 'link' ? 'Remove shortcut' : 'Unblock now'}</button><button class="btn" id="ovC">Close</button></div>`);
+  $('ovC').onclick = closeModal; $('ovX').onclick = () => { closeModal(); overPut(x, {del:Date.now()}); toast('Removed'); overRoute() };
+  if($('ovW')){ $('ovW').onclick = () => { closeModal(); overPut(x, {until:Date.now() + 7 * 864e5}); toast('Blocked for a week') }; $('ovF').onclick = () => { closeModal(); overPut(x, {until:0}); toast('Blocked until you clear it') } } }
 /* past drops' GPS traces from your drop history (once a day) */
 async function pullDropTraces(force){
   try{
@@ -2300,7 +2381,7 @@ async function pullDropTraces(force){
       const t0 = Date.parse(j.picked_up_at || j.created_at); if(!t0) continue;
       out.push({t:t0, p:tr.filter(q => Array.isArray(q) && q.length >= 3).map(q => [+q[0], +q[1], +q[2]])}) }
     try{ S.set(DROPTR_KEY, out) }catch(e){ S.set(DROPTR_KEY, out.slice(0, 150)) }
-    S.set('droptrT', Date.now()); learnRides(); return out.length;
+    S.set('droptrT', Date.now()); learnRides(); speedsLearn(); return out.length;
   }catch(e){ return 0 }
 }
 setTimeout(() => pullDropTraces(), 8000);
@@ -2336,6 +2417,7 @@ function openLearn(){
   modal(`<h3>What Artemis has learned</h3>
     <p style="margin:0 0 8px">${st ? `${st.ridden} streets you ride · ${st.timed || 0} timed at your speed · ${st.shortcuts} shortcuts · ${st.avoided || 0} you ride round` : 'Map not loaded yet'}</p>
     <p style="margin:0 0 10px;color:#59645e;font-size:13px">From ${rides.length} rides with directions on, ${dr.length} past drops, ${tl.length} Google Timeline trips and ${av.length} times you left the route. Your way shows as its own labelled route, next to Artemis's.</p>
+    ${spd && spd.size ? '<p style="margin:0 0 10px">' + SP.sums(spd).map(w => `${esc(w.name)}: ${w.streets ? w.streets + ' streets, ' + (w.kmh * 0.621371).toFixed(1) + ' mph' : 'nothing yet'}`).join('<br>') + '</p>' : ''}
     <label for="tlFile">Google Maps Timeline</label>
     <p style="margin:0 0 6px;font-size:13px;color:#59645e">On your iPhone: Settings › Apps › Google Maps (or Google Maps › You › Settings › Location & privacy) › <b>Export Timeline data</b>, save it to Files, then pick it here.</p>
     <input type="file" id="tlFile" accept=".json,application/json">
@@ -2576,7 +2658,7 @@ function fasterAsk(cands){
   if(!nav || !nav.route.local || nav.arrived || nav.near) return;
   if(Date.now() - (nav.fasterNo || 0) < 5 * 60000) return;
   const left = remSec(nav.route);
-  const best = cands.filter(r => r !== nav.route && !r.shortcuts && !(r.side === 'right' && nav.route.side === 'left') && distToLine(me, r.geometry.coordinates.slice(0, 8)) < 60 && !nearCopy(r, nav.route)).sort((a, b) => a.duration - b.duration)[0];
+  const best = cands.filter(r => r !== nav.route && !r.unproven && !(r.side === 'right' && nav.route.side === 'left') && distToLine(me, r.geometry.coordinates.slice(0, 8)) < 60 && !nearCopy(r, nav.route)).sort((a, b) => a.duration - b.duration)[0];
   if(!best || left - best.duration < (best.mainPct > nav.route.mainPct ? 180 : 120)) return; // you're on the way round the lights: no nagging you back to the main road
   const mins = Math.round((left - best.duration) / 60);
   if(!nav.alts.includes(best)) nav.alts = [best, ...nav.alts].slice(0, MAX_ALTS);
@@ -5411,6 +5493,7 @@ function popSignIn(){ if(dlSess || !dlQueue.length || Date.now() - S.get('signAs
 /* the card itself: under the arrival time while riding, above Paste and Scan when not */
 const LI = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const LINE = {
+  block:LI('<circle cx="12" cy="12" r="8.500"/><path d="M7.500 12h9" stroke-width="3"/>'), link:LI('<circle cx="6" cy="18" r="2.200"/><circle cx="18" cy="6" r="2.200"/><path d="M8 16 16 8"/>'),
   eye:LI('<path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'),
   menu:LI('<path d="M4 7h16M4 12h16M4 17h16"/>'), loc:LI('<path d="M20 4 4 11l7 2 2 7z"/>'), paste:LI('<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h4"/>'),
   scan:LI('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 10h8M8 14h5"/>'),
@@ -5457,12 +5540,12 @@ jobEl.onclick = e => {
 /* a route's time label never sits on top of your arrow */
 function clearArrow(){ const a = nav && me && map.project([me.lon, me.lat]), hits = t => { const q = map.project(t.m.getLngLat()); return a && Math.abs(q.x - a.x) < 75 && q.y - a.y > -35 && q.y - a.y < 80 };
   if(altMarks.some(t => !t.sel && hits(t))) placeAlts(); for(const t of altMarks) t.el.style.visibility = hits(t) ? 'hidden' : '' } // move it along its route first, hide it only if there's no room
-setInterval(() => { try{ if(map.getLayer('b-fill')) plainMap(); clearArrow(); paintJob(); document.body.classList.toggle('following', follow && !!nav); adrift() }catch(e){} }, 1000);
+setInterval(() => { try{ if(map.getLayer('b-fill')) plainMap(); clearArrow(); $('blkBtn').classList.toggle('hide', !(nav && nav.mode === 'bike' && nav.route.local && !nav.arrived)); paintJob(); document.body.classList.toggle('following', follow && !!nav); adrift() }catch(e){} }, 1000);
 popJob(); setTimeout(popSignIn, 9000);
 
 /* plain line icons, and everything that left the screen goes in the menu */
 $('menuBtn').innerHTML = LINE.menu; $('locBtn').innerHTML = LINE.loc;
-$('navAdd').innerHTML = LINE.pin + 'Stop'; $('recSt').innerHTML = LINE.loc + 'Recentre'; $('waySt').innerHTML = LI('<path d="M12 5v14M5 12h14" stroke-width="2.600"/>') + 'Stop'; $('peek').querySelector('.tab').innerHTML = LINE.eye;
+blkBtn(false); $('navAdd').innerHTML = LINE.pin + 'Stop'; $('recSt').innerHTML = LINE.loc + 'Recentre'; $('waySt').innerHTML = LI('<path d="M12 5v14M5 12h14" stroke-width="2.600"/>') + 'Stop'; $('peek').querySelector('.tab').innerHTML = LINE.eye;
   for(const [k, d] of Object.entries({ml:'<path d="M20 12H4M10 6l-6 6 6 6"/>', mr:'<path d="M4 12h16M14 6l6 6-6 6"/>', tl:'<path d="M4 4v6h6"/><path d="M4.500 10a8 8 0 1 1-.5 4"/>', tr:'<path d="M20 4v6h-6"/><path d="M19.500 10a8 8 0 1 0 .5 4"/>', z:'<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21M10.500 8v5M8 10.500h5"/>'})) $('lkSet').querySelector(`[data-v="${k}"]`).innerHTML = LI(d); $('doorFab').innerHTML = LINE.door + 'Door'; $('navMore').innerHTML = LI('<path d="M6 12v.1M12 12v.1M18 12v.1" stroke-width="3.5"/>');
 $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.scan + 'Scan'; $('offerTab').innerHTML = LINE.coin + 'Offer'; $('navOffer').innerHTML = LINE.coin + 'Offer';
 { const M = {searchOpen:'search', offerBtn:'coin', dlHist:'list', holeList:'warn', shiftBtn:'clock', pinBtn:'pin', nearBtn:'bike', doorFab:'door', learnBtn:'learn'};
