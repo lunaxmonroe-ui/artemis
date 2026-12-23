@@ -50,8 +50,8 @@ O.read = text => {
   if(o.orders < o.pickups.length) o.orders = o.pickups.length; if(o.hidden) o.orders = Math.max(o.orders, o.hidden + 1);
   return o };
 
-/* minutes for the whole job. ride1, wait, ride2 in seconds. A double hides a stop, and a place not found can't be ridden to: then Uber's own minutes */
-O.minutes = ({ride1, wait, ride2, uber, orders = 1}) => orders === 1 && ride1 >= 0 && ride2 > 0 && wait >= 0 && ride1 != null && wait != null ? {min:(ride1 + wait + ride2) / 60, from:'route'} : uber > 0 ? {min:uber, from:'uber'} : {min:null, from:''};
+/* minutes for the whole job. ride1, wait, ride2 in seconds. A double hides a stop, and a place not found can't be ridden to: Uber's minutes alone */
+O.minutes = ({ride1, wait, ride2, uber, orders = 1}) => { const own = orders === 1 && ride1 >= 0 && ride2 > 0 && wait >= 0 && ride1 != null && wait != null ? (ride1 + wait + ride2) / 60 : null; return own != null && !(uber >= own) ? {min:own, from:'route'} : uber > 0 ? {min:uber, from:'uber'} : {min:null, from:''} }; // Uber's minutes, never fewer: its own times leave out finding the door and handing over. More only when the ride and the wait alone already take longer
 
 /* most metres gained within any 1 km of a route. c = [[lon, lat], ...], h = (lat, lon) => metres. null = not known */
 O.climb = (c, h, span = 1000) => { const S = []; let d = 0, best = 0;
