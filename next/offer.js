@@ -39,7 +39,8 @@ O.read = text => {
   const T = /(?:([\dIl|]{1,2})?\s*(h(?:rs?|ours?)?)\b\.?\s*)?(?:(\d{1,3})\s*mins?\b\.?)?\s*\(?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, timed = l => { const m = T.exec(l); return m && (m[2] || m[3]) ? m : null }, at = L.findIndex(timed), t = at >= 0 ? timed(L[at]) : null, num = s => +s.replace(',', '.');
   const pays = [...(at >= 0 ? L.slice(0, at).join('\n') : all).matchAll(/£\s*(\d{1,3}[.,]\d\d)(?!\d)/g)], n = /\bdelivery\s*\((\d)\)/i.exec(all);
   const hrs = t && t[2] ? +String(t[1] || '').replace(/[Il|]/g, '1') || NaN : 0, mi = t ? num(t[4]) : null; let min = t ? hrs * 60 + +(t[3] || 0) : null; if(!(min > 0) || min < mi * 3) min = null; // an hour it can't read, or faster than 20 mph: misread, so never an answer
-  const whole = at > 0 && !pays.length ? /^\W*£\s*(\d{1,2})$/.exec(L[at-1]) : null; // "£3" on its own line right above the minutes. If the pence were missed it only ever counts as less
+  let up = at - 1; while(up > 0 && up > at - 6 && !/[£\d]/.test(L[up]) && L[up].length <= 12 && !/\bdelivery\b/i.test(L[up])) up--; // scraps of map words from beside the card can land in between
+  const whole = at > 0 && !pays.length ? /^\W*£\s*(\d{1,2})$/.exec(L[up]) : null; // "£3" on its own line above the minutes. If the pence were missed it only ever counts as less
   const o = {pay:pays.length ? num(pays[pays.length - 1][1]) : whole ? +whole[1] || null : null, min, mi, orders:n ? +n[1] : 1, hidden:0, pickups:[], drop:''}; // the last £ before the minutes: a banner above the card can have one too
   if(at < 0) return o;
   const end = L.findIndex((l, i) => i > at && /^confirm$/i.test(l)), B = (end < 0 ? L.slice(at + 1) : L.slice(at + 1, end)).filter(l => { const h = /^\W*(\d) drop.?o[ft]{1,2}s?$/i.exec(l); if(h) o.hidden = +h[1]; return !h && !/^\W*.{0,2}$/.test(l) || /^\d[A-Z]{2}$/i.test(l) });
