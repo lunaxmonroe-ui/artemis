@@ -39,13 +39,14 @@ const LOOK = {'З':3, 'з':3, 'О':0, 'о':0, 'O':0, 'б':6, 'Ч':4}; // Russian
 O.seen = text => { const L = String(text || '').split(/\n+/).map(l => l.trim()), head = L.some(l => l.length < 22 && /(?:^|\s)delivery\s*(?:\(\d\))?$/i.test(l)), go = L.some(l => /^confirm\W*$/i.test(l)), o = O.read(text), t = o.mi != null; return t && (head || go || (o.pay && o.drop)) ? 'yes' : t || head && go ? 'part' : '' };
 O.read = text => {
   const L = String(text || '').replace(/£\s*[\dЗзОоOбЧ.,]+/g, m => m.replace(/[ЗзОоOбЧ]/g, c => LOOK[c])).split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join('\n');
-  const T = /(?:([\dIl|]{1,2})?\s*(h(?:rs?|ours?)?)\b\.?\s*)?(?:(\d{1,3})\s*mins?\b\.?)?\s*\(?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, timed = l => { const m = T.exec(l); return m && (m[2] || m[3]) ? m : null }, at = L.findIndex(timed), t = at >= 0 ? timed(L[at]) : null, num = s => +s.replace(',', '.');
+  const T = /(?:([\dIl|]{1,2})?\s*(h(?:rs?|ours?)?)\b\.?\s*)?(?:(\d{1,3})\s*mins?\b\.?)?\s*\(?\s*\+?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, timed = l => { const m = T.exec(l); return m && (m[2] || m[3]) ? m : null }, at = L.findIndex(timed), t = at >= 0 ? timed(L[at]) : null, num = s => +s.replace(',', '.');
   const pays = [...(at >= 0 ? L.slice(0, at).join('\n') : all).matchAll(/£\s*(\d{1,3}[.,]\d\d)(?!\d)/g)], n = /\bdelivery\s*\((\d)\)/i.exec(all);
   const hrs = t && t[2] ? +String(t[1] || '').replace(/[Il|]/g, '1') || NaN : 0, mi = t ? num(t[4]) : null; let min = t ? hrs * 60 + +(t[3] || 0) : null; if(!(min > 0) || min < mi * 3) min = null; // an hour it can't read, or faster than 20 mph: misread, so never an answer
   let up = at - 1; while(up > 0 && up > at - 6 && !/[£\d]/.test(L[up]) && L[up].length <= 12 && !/\bdelivery\b/i.test(L[up])) up--; // scraps of map words from beside the card can land in between
   const whole = at > 0 && !pays.length ? /^\W*£\s*(\d{1,2})$/.exec(L[up]) : null; // "£3" on its own line above the minutes. If the pence were missed it only ever counts as less
   const odd = at > 1 && !pays.length && !whole && /\bdelivery\s*(?:\(\d\))?$/i.test(L[up-1] || '') ? /^(?:\W{0,2}|[EeFf]\s?)(\d{1,2}[.,]\d\d)$/.exec(L[up]) : null; // the £ read as a dot or a letter: only right under the "Delivery" heading, where nothing but the pay goes
   const o = {pay:pays.length ? num(pays[pays.length - 1][1]) : whole ? +whole[1] || null : odd ? num(odd[1]) || null : null, min, mi, orders:n ? +n[1] : 1, hidden:0, pickups:[], drop:''}; // the last £ before the minutes: a banner above the card can have one too
+  if(L.slice(0, at < 0 ? L.length : at).some(l => /\badd a delivery\b/i.test(l))) o.extra = true; // "Add a delivery": pay, minutes and miles are all on top of the job she's on
   if(at < 0) return o;
   const end = L.findIndex((l, i) => i > at && /^confirm$/i.test(l)), B = (end < 0 ? L.slice(at + 1) : L.slice(at + 1, end)).filter(l => { const h = /^\W*(\d) drop.?o[ft]{1,2}s?$/i.exec(l); if(h) o.hidden = +h[1]; return !h && !/^\W*.{0,2}$/.test(l) || /^\d[A-Z]{2}$/i.test(l) });
   const single = !n && !o.hidden && L.slice(0, at).some(l => /\bdelivery$/i.test(l)); // "Delivery" with no (2) after it, and no hidden drop-off: one restaurant, even if its name takes two lines
@@ -75,11 +76,11 @@ O.climb = (c, h, span = 1000) => { const S = []; let d = 0, best = 0;
 const quid = v => '£' + (Number.isInteger(v) ? v : v.toFixed(2)), one = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, pence = v => { const p = Math.round(v * 100); return one(Math.floor(p / 100), 'pound') + (p % 100 > 9 ? ' ' + p % 100 : p % 100 ? ` and ${p % 100} pence` : '') };
 /* close ones are hers to decide: a bit under her rate in the zone (£10.50 to £12), or well over it outside (£15+). Shares of her rate, so they move with it. Never under her minimum or up a steep hill */
 O.CLOSE = 0.875; O.WORTH = 1.25;
-O.decide = ({pay, min, ride = null, mi = null, zone = null, climb = null, side = '', after = false}, rules) => { // after: timed from the end of the job she's on
-  const R = {...O.RULES, ...rules}, perHour = pay > 0 && min > 0 ? pay / min * 60 : null, heard = [pay > 0 ? pence(pay) : '', ride > 0 ? one(Math.max(1, Math.round(ride)), 'minute') + ' riding' : min > 0 ? one(Math.round(min), 'minute') : '', mi > 0 ? one(mi, 'mile') : '', after ? 'after this drop' : ''].filter(Boolean);
+O.decide = ({pay, min, ride = null, mi = null, zone = null, climb = null, side = '', after = false, extra = false}, rules) => { // after: timed from the end of the job she's on
+  const R = {...O.RULES, ...rules}, perHour = pay > 0 && min > 0 ? pay / min * 60 : null, heard = [extra ? 'Add-on' : '', pay > 0 ? pence(pay) : '', ride > 0 ? one(Math.max(1, Math.round(ride)), 'minute') + ' riding' : min > 0 ? one(Math.round(min), 'minute') : '', mi > 0 ? one(mi, 'mile') : '', after ? 'after this drop' : ''].filter(Boolean);
   const no = (code, why, ...say) => ({ok:false, perHour, code, why, say:'Skip. ' + say.join(', ')}), ask = (code, why, say) => ({ok:null, perHour, code, why, say:'Check it yourself. ' + say});
   if(!(pay > 0)) return ask('pay', "Couldn't read the pay", "I couldn't read the pay");
-  if(pay < R.minPay) return no('min', `Under your ${quid(R.minPay)} minimum`, ...heard, 'under your minimum');
+  if(pay < R.minPay && !extra) return no('min', `Under your ${quid(R.minPay)} minimum`, ...heard, 'under your minimum');
   if(!(min > 0)) return ask('time', "Couldn't read the time", "I couldn't read the time");
   const per10 = ride > 0 ? pay / ride * 10 : null, effort = per10 != null && per10 / R.ride <= perHour / R.perHour, part = Math.min(perHour / R.perHour, per10 == null ? Infinity : per10 / R.ride) + 1e-9; // part: how much of her rate it pays, on whichever of the two is worse
   const got = effort ? pence(Math.floor(per10 * 100 + 1e-6) / 100) + ' for 10 minutes riding' : one(Math.floor(perHour + 1e-9), 'pound') + ' an hour' + (ride > 0 ? ' with the wait' : ''), need = effort ? ride * R.ride / 10 : min * R.perHour / 60, span = effort ? `${Math.max(1, Math.round(ride))} min riding` : `${Math.round(min)} min`;
@@ -89,7 +90,7 @@ O.decide = ({pay, min, ride = null, mi = null, zone = null, climb = null, side =
   if(low || far || steep) return no(far ? 'zone' : steep ? 'hill' : 'rate', far ? 'The drop-off is outside your zone' : steep ? `Steep: ${Math.round(climb)} m up in 1 km` : `Needs £${need.toFixed(2)}+ for ${span}`,
     ...heard, ...(far ? ['outside zone'] : []), ...(steep ? ['steep hill'] : []), ...(low && !far && !steep ? ['only ' + got] : [])); // rounded down, so £11.90 is never called £12
   if(zone == null) return ask('zone', "Only if the drop-off is in your zone", [...heard, "I couldn't place the drop-off"].join(', '));
-  return {ok:true, perHour, code:'ok', why:`Your minimum is £${Math.max(R.minPay, need).toFixed(2)} for ${span}`, say:'Accept. ' + [...heard, zone === true ? 'in zone' : zone === 'edge' ? 'just outside zone' : '', side ? 'door on ' + side : ''].filter(Boolean).join(', ')} };
+  return {ok:true, perHour, code:'ok', why:`Your minimum is £${Math.max(extra ? 0 : R.minPay, need).toFixed(2)} for ${span}`, say:'Accept. ' + [...heard, zone === true ? 'in zone' : zone === 'edge' ? 'just outside zone' : '', side ? 'door on ' + side : ''].filter(Boolean).join(', ')} };
 /* what a job of this many of Uber's minutes has to pay, and the longest job a pay is worth, in the zone. share: how much of those minutes is riding */
 const rate = (R, share) => Math.max(R.perHour / 60, R.ride / 10 * share);
 O.needPay = (min, rules, share = 0) => { const R = {...O.RULES, ...rules}; return Math.max(R.minPay, min * rate(R, share)) };

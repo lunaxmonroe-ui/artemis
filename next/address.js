@@ -133,7 +133,7 @@ A.parseAll = function(text, typed){
   }
   const pcFor = h => { let best = null; for(const p of pcs){ const gap = p.i - h.j, dl = toks[p.i].li - toks[h.j].li; if(gap < 1 || gap > 14 || dl > 3) continue; if(!best || gap < best.gap) best = {...p, gap} } return best };
   const flatNear = (i, j) => { // "Flat 3" before or after the street, or a bare "3/24"
-    for(let q = Math.max(0, i - 6); q < Math.min(n - 1, j + 6); q++) if(FLAT.test(toks[q].raw) && Math.abs(toks[q].li - toks[i].li) <= 2 && !(q > i && pcs.some(p => p.i < q && p.i > j))){ const t = toks[q+1].raw; if(/^[A-Za-z]$/.test(t)) return {f:t.toUpperCase(), q:q+1}; if(q + 1 === i - 1 && !toks[q+1].cut && toks[q+1].li === toks[i].li && !/^(flat|flt|fiat)/i.test(toks[q].raw)) {} const v = asNum(t); if(v) return {f:v.num, q:q+1} } return null };
+    for(let q = Math.max(0, i - 6); q < Math.min(n - 1, j + 6); q++) if(FLAT.test(toks[q].raw) && Math.abs(toks[q].li - toks[i].li) <= 2 && !(q > i && pcs.some(p => p.i < q && p.i > j))){ const t = toks[q+1].raw; if(/^[A-Za-z]$/.test(t)) return {f:t.toUpperCase(), q:q+1}; if(q + 1 === i - 1 && !toks[q+1].cut && toks[q+1].li === toks[i].li && !/^(flat|flt|fiat)/i.test(toks[q].raw)) {} const v = asNum(t); if(v && !/-/.test(v.num)) return {f:v.num, q:q+1} } return null }; // "Unit 23-39" is a shop's unit, not somebody's flat
   const near = (s, c, r) => s.rows.some(x => M(x, c) < r) || D.lines(s.name).some(l => l.some(q => M({lon:q[0], lat:q[1]}, c) < r));
   for(const h of hits){
     const fl = flatNear(h.i, h.j); let num = null, at = h.i - 1;
@@ -152,7 +152,7 @@ A.parseAll = function(text, typed){
     const pc = pcFor(h), c = pc && A.centre(pc.pc), b = c ? h.b.slice().sort((x, y) => M(x, c) - M(y, c))[0] : h.b[0]; if(c && M(b, c) > 450) continue; if(!pc && h.b.length > 1) continue;
     if(!c && hits.some(x => !x.e && x.i > h.j && x.i - h.j <= 4 && (x.s.rows.length || D.lines(x.s.name).length) && !near(x.s, b, 600))) continue; // a block of that name, but nowhere near the street it's written with
     if(!BLOCKY.test(h.k) && h.k.length < 9) continue;
-    const fl = flatNear(h.i, h.j), p = h.i > 0 && !fl ? asNum(toks[h.i-1].raw, true) : null; // "12 Kestrel House" = flat 12
+    const fl = flatNear(h.i, h.j), p0 = h.i > 0 && !fl ? asNum(toks[h.i-1].raw, true) : null, p = p0 && !/-/.test(p0.num) ? p0 : null; // "12 Kestrel House" = flat 12
     let score = 3.5 - h.e * 1.2 + (pc ? (pc.real ? 4 : 1) : 0) + (fl || p ? 2 : 0) + (BLOCKY.test(h.k) ? 1.5 : -2) + Math.min(1.5, h.k.length * 0.06);
     const st = out.filter(o => o.num && o.j !== h.j && Math.abs(o.i - h.j) <= 6 && o.pc === (pc ? pc.pc : '')).sort((x, y) => y.score - x.score)[0]; if(st) score = Math.max(score, st.score + 0.5);
     out.push({num:st ? st.num : '', flat:fl ? fl.f : p ? p.num : '', street:st ? st.street : '', block:b.name, pc:pc ? pc.pc : b.pc, score, line:toks[h.i].li, i:h.i, j:h.j, e:h.e, at:b});
