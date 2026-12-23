@@ -1,2 +1,2 @@
 // The offer function: its code is server.ts, at one saved version. To update: push server.ts, put its commit here, deploy this file.
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/11ee78e5e18a5751254f61e5ae934038b17c4cb4/supabase/functions/offer/server.ts";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/ce6e07ae01c88f9312dec2857a7fde936a740bab/supabase/functions/offer/server.ts";
