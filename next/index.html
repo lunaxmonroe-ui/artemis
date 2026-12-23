@@ -463,19 +463,19 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612232000"></script>
-<script src="coord.js?v=202612232000"></script>
-<script src="address.js?v=202612232000"></script>
-<script src="names.js?v=202612232000"></script>
-<script src="doors.js?v=202612232000"></script>
-<script src="aim.js?v=202612232000"></script>
-<script src="shift.js?v=202612232000"></script>
-<script src="photo.js?v=202612232000"></script>
-<script src="offer.js?v=202612232000"></script>
+<script src="router.js?v=202612240300"></script>
+<script src="coord.js?v=202612240300"></script>
+<script src="address.js?v=202612240300"></script>
+<script src="names.js?v=202612240300"></script>
+<script src="doors.js?v=202612240300"></script>
+<script src="aim.js?v=202612240300"></script>
+<script src="shift.js?v=202612240300"></script>
+<script src="photo.js?v=202612240300"></script>
+<script src="offer.js?v=202612240300"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612232000';
+const VERSION = '202612240300';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -565,11 +565,11 @@ function packCell(id, idx){
 }
 /* elements for some loaders ('detail', 'hire', 'roads', 'food', 'surface', 'main', 'lanes') inside a box [w, s, e, n],
    in the same shape the public servers send; null when the box isn't fully inside the pack */
-async function packGet(kinds, box){
+async function packGet(kinds, box, edge){ // edge: a box partly past the pack's edge still gets the part inside (marked partial)
   kinds = [].concat(kinds); const [w, s, e, n] = box;
-  const idx = await packIndex(); if(!idx) return null; const mc = idx.mc || 0.02, ids = [];
-  for(let x = Math.floor(w / mc); x <= Math.floor(e / mc); x++) for(let y = Math.floor(s / mc); y <= Math.floor(n / mc); y++){ const id = x + '_' + y; if(!idx.set.has(id)) return null; ids.push(id) }
-  if(ids.length > 16) return null;
+  const idx = await packIndex(); if(!idx) return null; const mc = idx.mc || 0.02, ids = [], top = (lo, v) => Math.max(Math.floor(lo / mc), Math.ceil(v / mc - 1e-9) - 1); let gone = 0; // a box ending right on a cell's edge doesn't need the next cell
+  for(let x = Math.floor(w / mc); x <= top(w, e); x++) for(let y = Math.floor(s / mc); y <= top(s, n); y++){ const id = x + '_' + y; if(!idx.set.has(id)){ if(!edge) return null; gone++; continue } ids.push(id) }
+  if(!ids.length || ids.length > 16) return null;
   let cells; try{ cells = await Promise.all(ids.map(id => packCell(id, idx))) }catch(err){ return null }
   const inBox = (la, lo) => la >= s && la <= n && lo >= w && lo <= e, want = g => g.some(k => kinds.includes(k));
   const out = [], seen = new Set();
@@ -582,10 +582,14 @@ async function packGet(kinds, box){
       out.push({type:'way', id:el.id, tags:el.tags, geometry:el.geo.map(([lat, lon]) => ({lat, lon}))}) }
     if(kinds.includes('lanes')) for(const rl of c.r || []) out.push({type:'relation', id:rl.id, tags:rl.tags, members:rl.m.map(g => ({type:'way', geometry:g.map(([lat, lon]) => ({lat, lon}))}))});
   }
-  return {elements:out, pack:true};
+  return gone ? {elements:out, pack:true, partial:true} : {elements:out, pack:true};
 }
 /* the pack when it covers the box, otherwise the live servers */
-async function packOr(kinds, box, q, waitMs){ const d = await packGet(kinds, box).catch(() => null); return d || overpass(q, waitMs, 'outside zone pack') }
+/* edge = true: at the pack's edge (her commute end at New Southgate), one quick try of a live server for the whole box, and if
+   that's busy the part the pack has, straight away, instead of nothing after a long wait. The caller sees partial and tries again later */
+async function packOr(kinds, box, q, waitMs, edge){ const d = await packGet(kinds, box).catch(() => null); if(d) return d;
+  const part = edge ? await packGet(kinds, box, true).catch(() => null) : null; if(!part) return overpass(q, waitMs, 'outside zone pack');
+  try{ return await overpass(q, Math.min(waitMs, 8000), 'edge of zone pack', 1) }catch(e){ return part } }
 const boxAround = (p, m) => { const dy = m / 110540, dx = m / (Math.cos(p.lat * Math.PI / 180) * 111320); return [p.lon - dx, p.lat - dy, p.lon + dx, p.lat + dy] };
 /* the area to load map details for: the view plus a margin, but never more than ~1.4 km across
    (a tilted map's view reaches to the horizon, which made the requests far too big for the servers) */
@@ -863,7 +867,7 @@ nwr["amenity"="bicycle_rental"](${bb});
 );out center tags;`;
   detailBusy = true;
   try{
-    const d = await packOr('detail', box, q, 20000);
+    const d = await packOr('detail', box, q, 20000, true);
     for(const el of d.elements || []){
       const t = el.tags || {}; const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) continue;
       let k, label = '';
@@ -883,7 +887,7 @@ nwr["amenity"="bicycle_rental"](${bb});
       if(!k) continue;
       detailFeats.set(el.type+el.id, {type:'Feature', geometry:{type:'Point', coordinates:[lon,lat]}, properties:{k, t:label, lat, lon, pt: el.pt || '', net: el.net || '', ent: t.entrance || '', flats: t['addr:flats'] || ''}});
     }
-    fetched.push(box); worked('detail');
+    if(d.partial) failed('detail'); else { fetched.push(box); worked('detail') } // only the pack's part: shown now, the rest asked again later
     map.getSource('detail')?.setData({type:'FeatureCollection', features:[...detailFeats.values()]});
     if(dest && dest.door?.kind !== 'mine' && (!nav || nav.near)) updateDoor(dest);
     clearTimeout(guessT); guessT = setTimeout(guessAllDoors, 200);
@@ -3350,7 +3354,7 @@ async function openNearby(retry){
   renderNearby(at, {at, items:local, partial:true, loading:true});
   const q = `[out:json][timeout:20];nwr["amenity"="bicycle_rental"](around:2000,${at.lat},${at.lon});out center tags;`;
   try{
-    const d = await packOr('hire', boxAround(at, 2000), q, 15000);
+    const d = await packOr('hire', boxAround(at, 2000), q, 15000, true);
     const items = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null || t.amenity !== 'bicycle_rental') return null;
       return {lat, lon, d: dist(at, {lat, lon}),
         title: t.name || t.network || 'Bike hire',
@@ -3617,7 +3621,7 @@ async function loadLayers(){
   const q = `[out:json][timeout:25];${pts.length ? '(' + pts.join('') + ');out center tags;' : ''}${lines.length ? '(' + lines.join('') + ');out geom;' : ''}`;
   lBusy = true;
   try{
-    const d = await packOr(need.flatMap(g => g === 'roads' ? ['roads'] : [g]), box, q, 22000);
+    const d = await packOr(need.flatMap(g => g === 'roads' ? ['roads'] : [g]), box, q, 22000, true);
     for(const el of d.elements || []){
       const t = el.tags || {}, id = el.type + el.id;
       if(el.geometry && el.type === 'way'){
@@ -3643,7 +3647,7 @@ async function loadLayers(){
       }
       if(p) lyrFeats.set(id, {type:'Feature', geometry:{type:'Point', coordinates:[lon, lat]}, properties:p});
     }
-    for(const g of need) lFetched[g].push(box); worked('layers');
+    if(d.partial) failed('layers'); else { for(const g of need) lFetched[g].push(box); worked('layers') }
     map.getSource('lyr')?.setData({type:'FeatureCollection', features:[...lyrFeats.values()]});
     if(nav) prepHazards();
   }catch(err){ failed('layers') }
@@ -3681,7 +3685,7 @@ async function nearestBike(){
     c.push({title: lime ? 'Lime bay' : 'Forest bay', sub: (name && !/^(lime|forest)$/i.test(name) ? name + ' · ' : '') + 'Bay only, check the app for bikes', lat, lon}) };
   for(const f of detailFeats.values()) if(f.properties.k === 'hire') addBay(f.properties.lat, f.properties.lon, f.properties.net || '', String(f.properties.t).split('|')[0]);
   if(!c.some(x => dist(me, x) < 600)){
-    try{ const d = await packOr('hire', boxAround(me, 1500), `[out:json][timeout:15];nwr["amenity"="bicycle_rental"](around:1500,${me.lat},${me.lon});out center tags;`, 12000);
+    try{ const d = await packOr('hire', boxAround(me, 1500), `[out:json][timeout:15];nwr["amenity"="bicycle_rental"](around:1500,${me.lat},${me.lon});out center tags;`, 12000, true);
       for(const el of d.elements || []){ const t = el.tags || {}; addBay(el.lat ?? el.center?.lat, el.lon ?? el.center?.lon, String(t.network || t.operator || t.brand || t.name || '').toLowerCase(), t.name) } }catch(e){}
   }
   c.forEach(x => x.d = dist(me, x)); c.sort((a, b) => a.d - b.d);

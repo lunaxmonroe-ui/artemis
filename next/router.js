@@ -318,7 +318,8 @@ function ends(p, o){
   { const st = all.filter(x => !(G.bits[x[0]] & E_NIGHT)), n = Math.min(...all.map(x => x[2])); if(st.some(x => x[2] < n + 40)) all = st } // on a street rather than the towpath below it
   const key = streetKey(p.street); let L = [];
   if(key) L = all.filter(x => x[2] <= 110 && G.name[x[0]] >= 0 && G.nkey[G.name[x[0]]] === key && !(G.bits[x[0]] & E_STEPS));
-  if(L.length && !p.block){ const n = Math.min(...L.map(x => x[2])); L = L.filter(x => x[2] <= n + 10) } // the whole street is on offer: take the stretch outside the house
+  if(L.length && !p.block){ const n = Math.min(...L.map(x => x[2])); L = L.filter(x => x[2] <= n + 10); // the whole street is on offer: take the stretch outside the house
+    const by = L.filter(x => x[1] > 0.02 && x[1] < 0.98); if(by.length) L = by } // and the stretch the door is really alongside, not a stub just past it (it stopped 20 m on, with no side to tell)
   else { const n = all.length ? Math.min(...all.map(x => x[2])) : 0; L = all.filter(x => x[2] <= Math.max(n + 12, 45)) }
   return L.map(([e, t, d]) => ({e, t, d, walk:d * 1.25 / WALK_MS + (p.side && sideOn(e, p.side) === 'right' ? p.side.sec : 0)}));
 }
@@ -488,8 +489,9 @@ R.routes = function(from, to, o = {}){
   if(o.shift){
     // fastest, but main roads only when they save you at least 2 minutes:
     // the route with the least main road that's within 2 min of the quickest one
-    const quick = fast || quiet;
-    primary = [calm, quiet, fast].filter(Boolean).filter(r => r.duration - quick.duration < mainSave).sort((a, b) => a.mainPct - b.mainPct || a.duration - b.duration)[0] || quick;
+    // with the door wanted on the left, a way that ends with it on the right counts its extra seconds here too (a quiet way ending on the right used to win)
+    const quick = fast || quiet, cost = r => r.duration + (to.side && r.side === 'right' ? to.side.sec : 0);
+    primary = [calm, quiet, fast].filter(Boolean).filter(r => cost(r) - cost(quick) < mainSave).sort((a, b) => a.mainPct - b.mainPct || cost(a) - cost(b))[0] || quick;
   } else primary = quiet || fast;
   // round the lights on A and B roads: each counts as mainSig seconds when choosing, never in the time shown
   const extra = []; if(o.shift && o.mainSig){ const quick = fast || quiet; let r = run('fast', null, false, o.mainSig); if(r && r.duration > quick.duration + AROUND_S) r = run('fast', null, false, (o.mainSig + SIGNAL_S) / 2); if(r){ r.kind = 'lights'; extra.push(r) }
