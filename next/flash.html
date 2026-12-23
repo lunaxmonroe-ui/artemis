@@ -13,11 +13,11 @@ html,body{margin:0;height:100%;font-family:-apple-system,system-ui,Arial,sans-se
 <a id="f" href="./"><b></b><p></p><div id="d"></div></a>
 <script>
 /* The colour for the offer Shortcut: flash.html#go&i=<offer id>&m=<short line>, #call (close: her decision), #skip or #check. The answer comes from the Supabase function.
-   With a yes or a close one, i fetches both doors from it: p and d = pictures, s = side the drop-off door is on, h = drop-off hidden by Uber. Tap to open Artemis */
+   With a yes or a close one, i fetches both doors from it: p and d = pictures, s = side the drop-off door is on, h = drop-off hidden by Uber, n = the drop-off picture is only of its street, u = pickup not on the map. Tap to open Artemis */
 const FN = 'https://sztyavvfpilmhemvbdhk.supabase.co/functions/v1/offer?i=', $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms)); let turn = 0;
 const OK = /^https:\/\/(maps\.googleapis\.com\/maps\/api\/streetview\?|sztyavvfpilmhemvbdhk\.supabase\.co\/storage\/v1\/object\/sign\/door-photos\/)/; // pictures from these two places only
 function tiles(x){ const d = $('d'), pic = n => x && OK.test(x[n] || '') ? x[n] : ''; d.textContent = ''; const any = !x || pic('p') || pic('d'); $('f').classList.toggle('pics', !!any); if(!any) return;
-  for(const [n, name] of [['p', 'Pickup'], ['d', 'Drop-off']]){ const t = document.createElement('div'), s = document.createElement('span'), b = document.createElement('b'); s.textContent = !x || pic(n) ? '' : n === 'd' && x.h ? 'Hidden by Uber' : 'No picture'; b.textContent = name; t.append(s);
+  for(const [n, name] of [['p', 'Pickup'], ['d', 'Drop-off']]){ const t = document.createElement('div'), s = document.createElement('span'), b = document.createElement('b'); s.textContent = !x || pic(n) ? '' : n === 'd' && x.h ? 'Hidden by Uber' : n === 'p' && x.u ? 'Not on the map' : 'No picture'; b.textContent = x && x.n && n === 'd' && pic('d') ? 'Near the drop-off' : name; t.append(s);
     if(pic(n)){ const i = new Image(); i.alt = ''; i.onerror = () => { i.remove(); s.textContent = 'No picture' }; i.src = pic(n); t.append(i) } t.append(b);
     if(x && n === 'd' && (x.s === 'left' || x.s === 'right')){ const l = document.createElement('i'); l.className = x.s; l.textContent = 'DOOR ON ' + x.s.toUpperCase(); t.append(l) } d.append(t) } }
 async function doors(i, me){ tiles(null); let x = {}; for(let n = 0; n < 5; n++){ try{ const r = await fetch(FN + i, {signal:AbortSignal.timeout(6000)}); if(r.ok){ x = await r.json(); break } }catch(e){} await wait(400) } if(me === turn) tiles(x) } // the offer may still be saving: ask again
