@@ -43,7 +43,7 @@ B.opts = (R, now, ms) => { const p = Object.fromEntries(new Intl.DateTimeFormat(
 
 /* x: {text, me:{lat,lon}|null, doors:[saved_doors rows], jobs:[rows], waits, ms, rules, now, ready: the map is loaded} */
 B.answer = (lib, x) => { const {R, A, D, O} = lib, card = O.read(x.text), me = okAt(x.me) ? {lat:+x.me.lat, lon:+x.me.lon} : null, doors = []; D.merge(doors, x.doors || [], () => '', () => {}, {}, okAt); const jobs = x.jobs || [], own = O.clean(x.rules), rules = {...O.RULES, ...own};
-  let drop = null, door = null, side = '', zone = null, climb = null, ride1 = null, ride2 = null, pick = null, wait = card.pickups[0] ? B.wait(card.pickups[0], x.waits, jobs) : null;
+  let drop = null, door = null, side = '', zone = null, climb = null, ride1 = null, ride2 = null, metres = 0, pick = null, wait = card.pickups[0] ? B.wait(card.pickups[0], x.waits, jobs) : null;
   const now = x.now || new Date(), z = x.busy, age = z ? now - Date.parse(z.at) : NaN, busy = okAt(z) && age > -6e4 && age < 45 * 6e4 && (!me || M(me, z) < 8000) ? {lat:+z.lat, lon:+z.lon} : null, from = busy || me; // on a job: the new one starts where that one ends, not where she is now
   if(x.ready && card.pay && card.min){ const out = B.areaOf(lib, x.text), a = out && B.area === out ? A.parse(card.drop) : null, q = a && A.locate(a); if(out && !own.zone && !B.near.has(out)) zone = false; // a postcode area that never touches the zone or the area just outside it
     if(q && !q.ambiguous && okAt(q)){ drop = {title:[a.num, a.street].filter(Boolean).join(' ') || a.block || a.pc, lat:q.lat, lon:q.lon, pc:a.pc || q.pc || '', num:a.num || '', street:a.street || '', how:q.how};
@@ -51,11 +51,13 @@ B.answer = (lib, x) => { const {R, A, D, O} = lib, card = O.read(x.text), me = o
       zone = O.zoneOf(door ? D.at(door) : drop, own) }
     const to = door ? {...D.at(door), street:drop.street, block:true} : drop, o = B.opts(R, now, x.ms), one = (f, t) => { const L = R.covers(f) && R.covers(t) ? R.routes(f, t, o) : null; return L && L.length ? {L, r:R.pick(L, o)} : null };
     if(card.orders === 1 && card.pickups[0]){ const P = B.pickups(lib, card.pickups[0], from, doors, jobs), far = card.mi * 1609;
-      for(const p of P.slice(0, 5)){ const line = (from ? Math.min(M(from, p), me ? M(me, p) : Infinity) : 0) + (to ? M(p, to) : 0); if(to && far && (line > far * (p.named ? 1.5 : 1.15) + (p.named ? 800 : 250) || (me && !busy && !p.named && line * 1.7 + 700 < far))) continue; pick = p; break } // the branch has to fit Uber's own miles
+      const len = p => (from ? Math.min(M(from, p), me ? M(me, p) : Infinity) : 0) + (to ? M(p, to) : 0), five = P.slice(0, 5); if(to && far && from) five.sort((a, b) => (len(a) > far) - (len(b) > far)); // even in a straight line further than Uber's miles: only if no other branch fits
+      for(const p of five){ const line = len(p); if(to && far && (line > far * (p.named ? 1.5 : 1.15) + (p.named ? 800 : 250) || (me && !busy && !p.named && line * 1.7 + 700 < far))) continue; pick = p; break } // the branch has to fit Uber's own miles
       if(pick && to){ const b = one(pick, to); if(b){ let r = b.r; const mark = door ? D.sidePoint(door) : drop.how === 'exact' ? {lat:drop.lat, lon:drop.lon} : null;
           if(mark){ r.side = r.side || R.arriveSide(r, mark); if(r.side === 'right'){ const L = D.leftOnes([...b.L.map(v => { v.side = v.side || R.arriveSide(v, mark); return v }), ...(R.routes(pick, {...to, side:{lat:mark.lat, lon:mark.lon, sec:D.LOOP_S}}, o) || [])], r); if(L.length) r = R.pick(L, o) } side = r.side || '' }
-          ride2 = r.duration; climb = O.climb(r.geometry.coordinates, R.heightAt) } }
-      if(pick && from){ if(M(from, pick) < 60) ride1 = 0; else { const b = one(from, pick); if(b) ride1 = b.r.duration } } } }
+          ride2 = r.duration; metres = r.distance; climb = O.climb(r.geometry.coordinates, R.heightAt) } }
+      if(pick && from){ if(M(from, pick) < 60) ride1 = 0; else { const b = one(from, pick); if(b){ ride1 = b.r.duration; metres += b.r.distance } } }
+      if(pick && me && !busy && far && metres > far * 1.4 + 500){ ride1 = ride2 = climb = null; side = ''; pick = null } } } // much further than Uber says: the wrong branch, so Uber's own minutes
   // too far from her to be timed (an old offer scanned again somewhere else), but there's only one it can be: known by its branch or her own pickups, else just a likely one. The answer itself still goes by Uber's time
   const end = door ? D.at(door) : drop; let seen = pick, maybe = null; if(!pick && end && from && card.mi && card.orders === 1 && card.pickups[0]){ const L = B.pickups(lib, card.pickups[0], null, doors, jobs).filter(p => M(p, end) <= card.mi * 1609 * 1.15 + 250); if(L.length === 1){ if(L[0].named || L[0].mine) seen = L[0]; else maybe = L[0] } }
   const t = O.minutes({ride1, wait, ride2, uber:card.min, orders:card.orders}), v = O.decide({pay:card.pay, min:t.min, mi:card.mi, zone, climb, side, after:!!busy && t.from === 'route'}, rules);
