@@ -463,19 +463,19 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612240300"></script>
-<script src="coord.js?v=202612240300"></script>
-<script src="address.js?v=202612240300"></script>
-<script src="names.js?v=202612240300"></script>
-<script src="doors.js?v=202612240300"></script>
-<script src="aim.js?v=202612240300"></script>
-<script src="shift.js?v=202612240300"></script>
-<script src="photo.js?v=202612240300"></script>
-<script src="offer.js?v=202612240300"></script>
+<script src="router.js?v=202612240700"></script>
+<script src="coord.js?v=202612240700"></script>
+<script src="address.js?v=202612240700"></script>
+<script src="names.js?v=202612240700"></script>
+<script src="doors.js?v=202612240700"></script>
+<script src="aim.js?v=202612240700"></script>
+<script src="shift.js?v=202612240700"></script>
+<script src="photo.js?v=202612240700"></script>
+<script src="offer.js?v=202612240700"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612240300';
+const VERSION = '202612240700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -512,13 +512,20 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.k
 let ovpGood = 0;
 const ovpRest = {}; // server -> time it can be asked again (a busy server is left alone for a bit instead of being asked again straight away)
 /* answers from the map-detail servers are kept on the phone for 10 days, so an area loads once */
-const OVC = {db:null, open(){ if(this.db) return this.db; this.db = new Promise((ok, no) => { try{ const r = indexedDB.open('artemis-ovp', 1); r.onupgradeneeded = () => r.result.createObjectStore('q'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) }catch(e){ no(e) } }).catch(() => null); return this.db },
-  async get(k, any){ const db = await this.open(); if(!db) return null; return new Promise(ok => { try{ const r = db.transaction('q').objectStore('q').get(k); r.onsuccess = () => { const v = r.result; ok(v && (any || Date.now() - v.t < 864e6) ? v.d : null) }; r.onerror = () => ok(null) }catch(e){ ok(null) } }) },
-  async put(k, d){ const db = await this.open(); if(!db) return; return new Promise(ok => { try{ const t = db.transaction('q', 'readwrite'); t.oncomplete = t.onerror = t.onabort = () => ok(); t.objectStore('q').put({t:Date.now(), d}, k) }catch(e){ ok() } }) }};
+/* the phone's storage. Safari sometimes stops answering it altogether: no error, just silence, and search and door photos used to wait on it forever.
+   Now anything not back in time counts as "not kept", the network is used instead, and the storage gets a rest before it's opened again */
+const idb = (name, store, slow) => ({db:null, rest:0,
+  open(){ if(Date.now() < this.rest) return Promise.resolve(null); if(this.db) return this.db; const fresh = () => { if(this.db === t) this.db = null };
+    const t = this.db = this.timed(new Promise(ok => { try{ const r = indexedDB.open(name, 1); r.onupgradeneeded = () => r.result.createObjectStore(store); r.onsuccess = () => { r.result.onclose = fresh; ok(r.result) }; r.onerror = () => ok(null) }catch(e){ ok(null) } }), 2000); t.then(d => { if(!d) fresh() }); return t },
+  timed(q, ms){ return new Promise(ok => { const t = setTimeout(() => { this.db = null; this.rest = Date.now() + 30000; try{ rlog('error', 'phone storage not answering') }catch(e){} ok(null) }, ms); q.then(v => { clearTimeout(t); ok(v) }) }) },
+  async run(mode, f){ const d = await this.open(); if(!d) return null; return this.timed(new Promise(ok => { try{ const t = d.transaction(store, mode), q = f(t.objectStore(store)); t.oncomplete = () => ok({v:q.result}); t.onerror = t.onabort = () => ok(null) }catch(e){ this.db = null; ok(null) } }), slow) }}); // a connection Safari has dropped throws: open a new one next time
+const OVC = {...idb('artemis-ovp', 'q', 3000),
+  async get(k, any){ const r = await this.run('readonly', o => o.get(k)), v = r && r.v; return v && (any || Date.now() - v.t < 864e6) ? v.d : null },
+  async put(k, d){ await this.run('readwrite', o => o.put({t:Date.now(), d}, k)) }};
 /* the weekly lists (addresses, places). A new week's list is fetched, and until it's here the last one is used: no signal never means no addresses */
 async function packKeep(name, k, url, prev){
   const last = S.get('packLast', {})[name] || prev, d = await OVC.get(k).catch(() => null), mark = () => { const m = S.get('packLast', {}); if(m[name] !== k){ m[name] = k; S.set('packLast', m) } }; if(d){ mark(); return d }
-  const net = (async () => { const r = await fetch(url); if(!r.ok) throw new Error(name + ' ' + r.status); const j = await r.json(); await OVC.put(k, j); if(await OVC.get(k).catch(() => null)) mark(); return j })();
+  const net = (async () => { const r = await fetch(url); if(!r.ok) throw new Error(name + ' ' + r.status); const j = await r.json(); OVC.put(k, j).then(() => OVC.get(k)).then(v => { if(v) mark() }).catch(() => {}); return j })(); // used straight away: keeping it can take its time
   const old = last ? await OVC.get(last, true).catch(() => null) : null; if(old){ net.catch(() => {}); return old } return net;
 }
 async function overpass(q, waitMs = 25000, why = '', most = 9){
@@ -1153,7 +1160,8 @@ function addrPack(){
   if(!AD) return Promise.reject(new Error('address.js missing')); if(AD.ready()) return Promise.resolve(AD); if(addrP) return addrP;
   addrP = (async () => {
     const wk = Math.floor(Date.now() / 6048e5), k = 'pack:addr4:' + wk; const d = await packKeep('addr', k, '../pack/addr.json?w=4.' + wk, 'pack:addr4:' + (wk - 1));
-    await loadGraph(); const has = AR && AR.ready(); AD.load(d, has ? AR.names() : [], has ? AR.lines : null);
+    const g = loadGraph(), fill = () => { const has = AR && AR.ready(); AD.load(d, has ? AR.names() : [], has ? AR.lines : null); return has };
+    await within(g, 2500); if(!fill()) (async () => { for(let i = 0; i < 40 && !(await loadGraph().catch(() => false)); i++) await new Promise(ok => setTimeout(ok, 15000)); if(AR && AR.ready()){ fill(); learnt = ''; learnDoors() } })(); // the addresses are here: the street map (2 MB, new every day) can catch up
     Promise.resolve(packNameList()).then(() => { const had = new Set(NAMES_L.map(n => n.k + n.x[2].toFixed(3) + n.x[3].toFixed(3))); for(const [name, lat, lon, num, street, pc, kind] of d.places || []) if(!had.has(nameKey(name) + lat.toFixed(3) + lon.toFixed(3))) NAMES_L.push({x:[name, '', lat, lon, num, street, pc, kind, ''], k:nameKey(name), kb:''}) }).catch(() => {}); return AD;
   })();
   addrP.catch(() => { setTimeout(() => { addrP = null }, 15000) }); return addrP;
@@ -3042,10 +3050,9 @@ const viewKey = p => normAddr([p.title || '', p.flat ? 'flat ' + p.flat : ''].jo
 const viewFor = p => { const a = viewKey(p); return a.length < 3 ? null : views.find(v => v.a === a && dist(v, p) < (/\d/.test(a) ? 200 : 40)) || null };
 function viewSet(p, o){ let v = viewFor(p); if(!v){ v = {id:uid(), a:viewKey(p), lat:p.lat, lon:p.lon}; views.push(v) } Object.assign(v, o, {t:Date.now(), k:noteKey(p.pc, p.num), label:p.title || '', food:!!(p.food || p.pickup)}); setTimeout(() => photoSync(), 1200);
   while(views.length > 400){ const old = views.sort((x, y) => x.t - y.t).shift(); PIC.del(old.id) } S.set('views', views); peekSig = ''; peekP = null; return v }
-const PIC = {db:null, open(){ return this.db || (this.db = new Promise((ok, no) => { const q = indexedDB.open('artemis-photos', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => ok(q.result); q.onerror = () => { this.db = null; no(q.error) } })) },
-  async run(mode, f){ const d = await this.open(); return new Promise((ok, no) => { const t = d.transaction('p', mode), q = f(t.objectStore('p')); t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error) }) },
-  put(k, v){ return this.run('readwrite', o => o.put(v, k)) }, get(k){ return this.run('readonly', o => o.get(k)) }, del(k){ delete picUrl[k]; return this.run('readwrite', o => o.delete(k)).catch(() => {}) }};
-const picUrl = {}, picFor = async v => picUrl[v.id] || (await PIC.get(v.id).then(b => b || photoGet(v)).then(b => b ? (picUrl[v.id] = URL.createObjectURL(b)) : '').catch(() => ''));
+const PIC = {...idb('artemis-photos', 'p', 4000),
+  async put(k, v){ if(!await this.run('readwrite', o => o.put(v, k))) throw new Error('photo not kept') }, async get(k){ const r = await this.run('readonly', o => o.get(k)); return r ? r.v : undefined }, async del(k){ delete picUrl[k]; await this.run('readwrite', o => o.delete(k)) }};
+const picUrl = {}, picFor = async v => picUrl[v.id] || (await PIC.get(v.id).then(b => b || within(photoGet(v), 8000)).then(b => b ? (picUrl[v.id] = URL.createObjectURL(b)) : '').catch(() => ''));
 /* take one or choose one (a screenshot works too): shrunk to about 150 KB before it's kept */
 let picTo = null, picTo2 = false; // picTo2: snapped at the door, straight from the camera
 function askPic(p, snap){ picTo = p; picTo2 = !!snap; snap ? $('picFile').setAttribute('capture', 'environment') : $('picFile').removeAttribute('capture'); $('picFile').value = ''; $('picFile').click() }
@@ -5582,7 +5589,7 @@ async function offerDrop(o){ const d = o.answer.drop; if(!d || !d.text || d.hidd
 async function offerStart(o){
   const k = o.answer.pickup, name = k && k.name; let at = k && k.lat ? k : null; if(!at && name) at = (await within(nameSearch(name), 5000, []) || []).filter(x => !me || dist(me, x) < 6000)[0] || null;
   const drop = await offerDrop(o); if(!['idle', 'done'].includes(flow.stage)) return;
-  if(!at) return askShow({kind:'offer', gone:true, ms:25000, title:`Couldn’t find ${name || 'the pickup'} on the map`, sub:'Paste or scan its address from Uber', btns:[{t:'OK', cls:'y'}]});
+  if(!at) return askShow({kind:'offer', gone:true, ms:25000, title:`Couldn’t find ${name || 'the pickup'} on the map`, sub:'Paste or scan its address from Uber', pair:drop ? [{p:null, name:'Pickup', none:'Not on the map'}, {p:{...drop}, name:'Drop-off', side:o.answer.side}] : null, btns:[{t:'OK', cls:'y'}]});
   const pk = {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon}; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
   flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || ''}); goTo(flow.pickup);
   askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'Go', cls:'y'}, {t:'Routes', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true) }}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
