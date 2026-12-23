@@ -39,6 +39,9 @@ const pictures = async (id: string) => { const send = (o: unknown, status = 200)
     const hidden = o.answer.drop?.hidden ? 1 : 0, [p, d] = await Promise.all([one(P.pickup), hidden ? "" : one(P.drop)]); return send({ p, d, s: hidden ? "" : o.answer.side || "", h: hidden, n: P.drop?.near ? 1 : 0, l: P.pickup?.maybe ? 1 : 0, u: o.answer.pickup?.lat || P.pickup ? 0 : 1 })
   } catch (e) { console.error("pictures", (e as Error).message); return send({}, 500) } };
 
+// only an Uber offer's text is kept, never what was read off any other screen
+const O_seen = (t: string) => lib.O.seen(t) === "yes";
+
 Deno.serve(async (req: Request) => {
   const t0 = performance.now(), cold = !ready;
   if (req.method === "GET") return await pictures(new URL(req.url).searchParams.get("i") ?? "");
@@ -56,7 +59,7 @@ Deno.serve(async (req: Request) => {
     const t2 = performance.now(), yes = a.ok || a.code === "call", word = a.ok ? "go" : yes ? "call" : a.ok === false ? "skip" : "check", line = [a.pay ? "£" + a.pay.toFixed(2) : "", a.ride ? Math.max(1, Math.round(a.ride)) + " min riding" : a.min ? Math.round(a.min) + " min" : "", a.mi ? a.mi + " mi" : "", a.per_10 ? "£" + a.per_10.toFixed(2) + " per 10 min" : a.per_hour ? "£" + a.per_hour.toFixed(2) + "/hour" : "", a.ok ? "" : a.why].filter(Boolean).join(" · ");
     // a yes or a close one can show both doors: the green page asks for them with this offer's id (pictures below)
     const id = crypto.randomUUID(); let pics = ""; if (yes) try { const P = B.pics(lib, a, photos, ready); if (P.pickup || (P.drop && !a.drop?.hidden)) { a.pics = P; pics = "&i=" + id } } catch (e) { console.error("pics", (e as Error).message) }
-    const save = db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: a.ok, answer: a, card: text.slice(0, 1000), took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("offers?created_at=lt." + new Date(Date.now() - 864e5).toISOString() + "&" + who, { method: "DELETE" })).catch(() => {});
+    const keep = yes || O_seen(text), save = db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: a.ok, answer: keep ? a : { ok: a.ok, code: a.code, say: a.say }, card: keep ? text.slice(0, 1000) : null, took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("offers?created_at=lt." + new Date(Date.now() - 864e5).toISOString() + "&" + who, { method: "DELETE" })).catch(() => {});
     (globalThis as any).EdgeRuntime?.waitUntil ? (globalThis as any).EdgeRuntime.waitUntil(save) : await save;
     return reply(word, line, a.say, { ms: { cold, ready, load: Math.round(t1 - t0), think: Math.round(t2 - t1) } }, pics);
   } catch (e) { console.error("offer", (e as Error).message); return reply("check", "Artemis had a problem", "Check it yourself. Artemis had a problem") }

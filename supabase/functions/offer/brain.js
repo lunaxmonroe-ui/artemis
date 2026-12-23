@@ -42,7 +42,8 @@ B.opts = (R, now, ms) => { const p = Object.fromEntries(new Intl.DateTimeFormat(
   return {shift:true, ms:Math.max(3.5, Math.min(7.5, +ms || 6)), sig:late ? 4 : 10, mainSig:late ? 12 : 30, mainSave:0, alts:0, lean:true, dark:!up(t), shut:h < 8 || h > dusk - 0.25, offroad:up(t) && up(t + 9e5)} };
 
 /* x: {text, me:{lat,lon}|null, doors:[saved_doors rows], jobs:[rows], waits, ms, rules, now, ready: the map is loaded} */
-B.answer = (lib, x) => { const {R, A, D, O} = lib, card = O.read(x.text), me = okAt(x.me) ? {lat:+x.me.lat, lon:+x.me.lon} : null, doors = []; D.merge(doors, x.doors || [], () => '', () => {}, {}, okAt); const jobs = x.jobs || [], own = O.clean(x.rules), rules = {...O.RULES, ...own};
+B.answer = (lib, x) => { if(!lib.O.seen(x.text)) return {ok:null, code:'none', why:'No offer on the screen', say:"Check it yourself. I can't see an offer on the screen"};
+  const {R, A, D, O} = lib, card = O.read(x.text), me = okAt(x.me) ? {lat:+x.me.lat, lon:+x.me.lon} : null, doors = []; D.merge(doors, x.doors || [], () => '', () => {}, {}, okAt); const jobs = x.jobs || [], own = O.clean(x.rules), rules = {...O.RULES, ...own};
   let drop = null, door = null, side = '', zone = null, climb = null, ride1 = null, ride2 = null, metres = 0, pick = null, wait = card.pickups[0] ? B.wait(card.pickups[0], x.waits, jobs) : null;
   const now = x.now || new Date(), z = x.busy, age = z ? now - Date.parse(z.at) : NaN, busy = okAt(z) && age > -6e4 && age < 45 * 6e4 && (!me || M(me, z) < 8000) ? {lat:+z.lat, lon:+z.lon} : null, from = busy || me; // on a job: the new one starts where that one ends, not where she is now
   if(x.ready && card.pay && card.min){ const out = B.areaOf(lib, x.text), a = out && B.area === out ? A.parse(card.drop) : null, q = a && A.locate(a); if(out && !own.zone && !B.near.has(out)) zone = false; // a postcode area that never touches the zone or the area just outside it

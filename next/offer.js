@@ -34,8 +34,11 @@ O.clean = r => { const o = {}; r = r && typeof r === 'object' ? r : {}; for(cons
 const PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s+(\d[A-Z]{2})\b/i;
 const fixPc = s => s.replace(/\b([A-Z]{1,2}[\dIl][A-Z\d]?\s+)O([A-Z]{2})\b/g, (m, a, b) => a + '0' + b).replace(/\b([A-Z]{1,2})[Il]([A-Z\d]?\s+\d[A-Z]{2})\b/g, (m, a, b) => a + '1' + b); // W1F often comes out as WIF, N1 0XY as NI OXY
 const NOTE = /^\W*(?:\S{1,2}\s+)?(?:must verify (?:id|age)|(?:id|age) (?:check|verification)\b.*|return[- ]eligible(?: delivery)?|(?:drop.?o[ft]{1,2}|delivery) (?:photo|pin))\W*$/i; // Uber's notes under a restaurant, not another restaurant
+const LOOK = {'З':3, 'з':3, 'О':0, 'о':0, 'O':0, 'б':6, 'Ч':4}; // Russian letters the iPhone sometimes reads instead of a digit, only ever put right after a £
+/* is this an Uber offer at all? The floating button scans whatever is on the screen. 'yes': the minutes and miles, with Delivery, Confirm, or the pay and an address. 'part': some of a card. '': something else, whose text is never kept */
+O.seen = text => { const L = String(text || '').split(/\n+/).map(l => l.trim()), head = L.some(l => l.length < 22 && /(?:^|\s)delivery\s*(?:\(\d\))?$/i.test(l)), go = L.some(l => /^confirm\W*$/i.test(l)), o = O.read(text), t = o.mi != null; return t && (head || go || (o.pay && o.drop)) ? 'yes' : t || head && go ? 'part' : '' };
 O.read = text => {
-  const L = String(text || '').split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join('\n');
+  const L = String(text || '').replace(/£\s*[\dЗзОоOбЧ.,]+/g, m => m.replace(/[ЗзОоOбЧ]/g, c => LOOK[c])).split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join('\n');
   const T = /(?:([\dIl|]{1,2})?\s*(h(?:rs?|ours?)?)\b\.?\s*)?(?:(\d{1,3})\s*mins?\b\.?)?\s*\(?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, timed = l => { const m = T.exec(l); return m && (m[2] || m[3]) ? m : null }, at = L.findIndex(timed), t = at >= 0 ? timed(L[at]) : null, num = s => +s.replace(',', '.');
   const pays = [...(at >= 0 ? L.slice(0, at).join('\n') : all).matchAll(/£\s*(\d{1,3}[.,]\d\d)(?!\d)/g)], n = /\bdelivery\s*\((\d)\)/i.exec(all);
   const hrs = t && t[2] ? +String(t[1] || '').replace(/[Il|]/g, '1') || NaN : 0, mi = t ? num(t[4]) : null; let min = t ? hrs * 60 + +(t[3] || 0) : null; if(!(min > 0) || min < mi * 3) min = null; // an hour it can't read, or faster than 20 mph: misread, so never an answer
