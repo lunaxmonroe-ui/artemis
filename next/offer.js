@@ -3,7 +3,8 @@
 (function(root){
 'use strict';
 const O = {}, KX = 69200, KY = 110540;
-O.RULES = {perHour:12, minPay:3, climb:25}; // and the drop-off has to be in the zone or just outside it, however short the trip. climb: metres gained in the steepest 1 km. In the zone it's 24 or less on the rides tried; Dartmouth Park Hill and Crouch Hill are 26 or more
+O.RULES = {ride:3.5, perHour:12, minPay:3, climb:25}; // ride: £ for every 10 minutes of riding, to the pickup and on to the door. perHour: with the waiting as well, so a slow job doesn't slip through
+// and the drop-off has to be in the zone or just outside it, however short the trip. climb: metres gained in the steepest 1 km. In the zone it's 24 or less on the rides tried; Dartmouth Park Hill and Crouch Hill are 26 or more
 
 /* her work zone. North edge stops at the foot of Dartmouth Park Hill, Highgate Hill and Crouch Hill */
 O.ZONE = [[-0.1366,51.5664],[-0.1335,51.5668],[-0.1290,51.5695],[-0.1235,51.5718],[-0.1195,51.5718],[-0.1166,51.5703],[-0.1050,51.5705],[-0.0905,51.5748],[-0.0722,51.5660],[-0.0680,51.5560],[-0.0660,51.5460],
@@ -24,7 +25,7 @@ O.zoneOf = (p, rules) => { const R = rules || {}; return O.inZone(p, R.zone || O
 
 /* her own settings, from the phone or the cloud -> only what's usable and different from the usual. off: areas switched off. zone: moved corners, closed. climb 999 = any hill */
 O.crosses = Z => { const c = (a, b, p) => Math.sign((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])), n = Z.length - 1; for(let i = 0; i < n; i++) for(let j = i + 2; j < n; j++){ if(!i && j === n - 1) continue; const [a, b, d, e] = [Z[i], Z[i+1], Z[j], Z[j+1]]; if(c(a, b, d) !== c(a, b, e) && c(d, e, a) !== c(d, e, b)) return true } return false };
-O.LIMITS = {perHour:[6, 30, 0.5], minPay:[0, 15, 0.5], climb:[10, 60, 5]}; // least, most, step
+O.LIMITS = {ride:[1.5, 8, 0.25], perHour:[6, 30, 0.5], minPay:[0, 15, 0.5], climb:[10, 60, 5]}; // least, most, step
 O.clean = r => { const o = {}; r = r && typeof r === 'object' ? r : {}; for(const [k, [lo, hi]] of Object.entries(O.LIMITS)){ const v = r[k]; if(typeof v === 'number' && ((v >= lo && v <= hi) || (k === 'climb' && v === 999)) && v !== O.RULES[k]) o[k] = v }
   const off = Array.isArray(r.off) ? O.AREAS.map(a => a.id).filter(id => r.off.includes(id)) : []; if(off.length) o.off = off;
   const Z = r.zone, n = Array.isArray(Z) ? Z.length : 0; if(n >= 4 && n <= 80 && Z.every(c => Array.isArray(c) && c.length === 2 && c[0] > -0.35 && c[0] < 0.1 && c[1] > 51.45 && c[1] < 51.66) && Z[0].join() === Z[n-1].join() && !O.crosses(Z) && JSON.stringify(Z) !== JSON.stringify(O.ZONE)) o.zone = Z; return o };
@@ -53,6 +54,9 @@ O.read = text => {
 /* minutes for the whole job. ride1, wait, ride2 in seconds. A double hides a stop, and a place not found can't be ridden to: Uber's minutes alone */
 O.minutes = ({ride1, wait, ride2, uber, orders = 1}) => { const own = orders === 1 && ride1 >= 0 && ride2 > 0 && wait >= 0 && ride1 != null && wait != null ? (ride1 + wait + ride2) / 60 : null; return own != null && !(uber >= own) ? {min:own, from:'route'} : uber > 0 ? {min:uber, from:'uber'} : {min:null, from:''} }; // Uber's minutes, never fewer: its own times leave out finding the door and handing over. More only when the ride and the wait alone already take longer
 
+/* minutes of riding: its own routes when both ends are known, else Uber's miles. 6 minutes a mile at 6.11 m/s, from today's offers (5.3 to 6.6) */
+O.riding = ({ride1, ride2, mi, ms, orders = 1}) => orders === 1 && ride1 != null && ride1 >= 0 && ride2 > 0 ? (ride1 + ride2) / 60 : mi > 0 ? mi * 6 * 6.11 / (ms > 0 ? Math.max(3.5, Math.min(7.5, ms)) : 6.11) : null;
+
 /* most metres gained within any 1 km of a route. c = [[lon, lat], ...], h = (lat, lon) => metres. null = not known */
 O.climb = (c, h, span = 1000) => { const S = []; let d = 0, best = 0;
   for(let i = 1; i < c.length; i++){ const a = c[i-1], b = c[i], l = Math.hypot((b[0] - a[0]) * KX, (b[1] - a[1]) * KY), n = Math.max(1, Math.ceil(l / 25));
@@ -66,20 +70,24 @@ O.climb = (c, h, span = 1000) => { const S = []; let d = 0, best = 0;
 const quid = v => '£' + (Number.isInteger(v) ? v : v.toFixed(2)), one = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, pence = v => { const p = Math.round(v * 100); return one(Math.floor(p / 100), 'pound') + (p % 100 > 9 ? ' ' + p % 100 : p % 100 ? ` and ${p % 100} pence` : '') };
 /* close ones are hers to decide: a bit under her rate in the zone (£10.50 to £12), or well over it outside (£15+). Shares of her rate, so they move with it. Never under her minimum or up a steep hill */
 O.CLOSE = 0.875; O.WORTH = 1.25;
-O.decide = ({pay, min, mi = null, zone = null, climb = null, side = '', after = false}, rules) => { // after: timed from the end of the job she's on
-  const R = {...O.RULES, ...rules}, perHour = pay > 0 && min > 0 ? pay / min * 60 : null, heard = [pay > 0 ? pence(pay) : '', min > 0 ? one(Math.round(min), 'minute') : '', mi > 0 ? one(mi, 'mile') : '', after ? 'after this drop' : ''].filter(Boolean);
+O.decide = ({pay, min, ride = null, mi = null, zone = null, climb = null, side = '', after = false}, rules) => { // after: timed from the end of the job she's on
+  const R = {...O.RULES, ...rules}, perHour = pay > 0 && min > 0 ? pay / min * 60 : null, heard = [pay > 0 ? pence(pay) : '', ride > 0 ? one(Math.max(1, Math.round(ride)), 'minute') + ' riding' : min > 0 ? one(Math.round(min), 'minute') : '', mi > 0 ? one(mi, 'mile') : '', after ? 'after this drop' : ''].filter(Boolean);
   const no = (code, why, ...say) => ({ok:false, perHour, code, why, say:'Skip. ' + say.join(', ')}), ask = (code, why, say) => ({ok:null, perHour, code, why, say:'Check it yourself. ' + say});
   if(!(pay > 0)) return ask('pay', "Couldn't read the pay", "I couldn't read the pay");
   if(pay < R.minPay) return no('min', `Under your ${quid(R.minPay)} minimum`, ...heard, 'under your minimum');
   if(!(min > 0)) return ask('time', "Couldn't read the time", "I couldn't read the time");
-  const low = perHour < R.perHour - 1e-9, far = zone === false, steep = climb != null && climb > R.climb;
-  if(!steep && (far ? perHour >= R.perHour * O.WORTH - 1e-9 : low && perHour >= R.perHour * O.CLOSE - 1e-9)) return {ok:null, perHour, code:'call', why:far ? 'Good pay, outside your zone' + (climb == null ? '. Hills not checked' : '') : `Just under your ${quid(R.perHour)}/hour` + (zone == null ? '. Only if it’s in your zone' : ''),
-    say:'Your call. ' + [...heard, one(Math.floor(perHour + 1e-9), 'pound') + ' an hour', far ? 'outside zone' : zone == null ? "I couldn't place the drop-off" : '', !far && side ? 'door on ' + side : ''].filter(Boolean).join(', ')};
-  if(low || far || steep) return no(far ? 'zone' : steep ? 'hill' : 'rate', far ? 'The drop-off is outside your zone' : steep ? `Steep: ${Math.round(climb)} m up in 1 km` : `Needs £${(min * R.perHour / 60).toFixed(2)}+ for ${Math.round(min)} min`,
-    ...heard, ...(far ? ['outside zone'] : []), ...(steep ? ['steep hill'] : []), ...(low && !far && !steep ? [`only ${one(Math.floor(perHour + 1e-9), 'pound')} an hour`] : [])); // rounded down, so £11.90 is never called £12
+  const per10 = ride > 0 ? pay / ride * 10 : null, effort = per10 != null && per10 / R.ride <= perHour / R.perHour, part = Math.min(perHour / R.perHour, per10 == null ? Infinity : per10 / R.ride) + 1e-9; // part: how much of her rate it pays, on whichever of the two is worse
+  const got = effort ? pence(Math.floor(per10 * 100 + 1e-6) / 100) + ' for 10 minutes riding' : one(Math.floor(perHour + 1e-9), 'pound') + ' an hour' + (ride > 0 ? ' with the wait' : ''), need = effort ? ride * R.ride / 10 : min * R.perHour / 60, span = effort ? `${Math.max(1, Math.round(ride))} min riding` : `${Math.round(min)} min`;
+  const low = part < 1, far = zone === false, steep = climb != null && climb > R.climb;
+  if(!steep && (far ? part >= O.WORTH : low && part >= O.CLOSE)) return {ok:null, perHour, code:'call', why:far ? 'Good pay, outside your zone' + (climb == null ? '. Hills not checked' : '') : (effort ? `Just under your ${quid(R.ride)} for 10 min riding` : `Just under your ${quid(R.perHour)}/hour`) + (zone == null ? '. Only if it’s in your zone' : ''),
+    say:'Your call. ' + [...heard, got, far ? 'outside zone' : zone == null ? "I couldn't place the drop-off" : '', !far && side ? 'door on ' + side : ''].filter(Boolean).join(', ')};
+  if(low || far || steep) return no(far ? 'zone' : steep ? 'hill' : 'rate', far ? 'The drop-off is outside your zone' : steep ? `Steep: ${Math.round(climb)} m up in 1 km` : `Needs £${need.toFixed(2)}+ for ${span}`,
+    ...heard, ...(far ? ['outside zone'] : []), ...(steep ? ['steep hill'] : []), ...(low && !far && !steep ? ['only ' + got] : [])); // rounded down, so £11.90 is never called £12
   if(zone == null) return ask('zone', "Only if the drop-off is in your zone", [...heard, "I couldn't place the drop-off"].join(', '));
-  return {ok:true, perHour, code:'ok', why:`Your minimum is £${Math.max(R.minPay, min * R.perHour / 60).toFixed(2)} for ${Math.round(min)} min`, say:'Accept. ' + [...heard, zone === true ? 'in zone' : zone === 'edge' ? 'just outside zone' : '', side ? 'door on ' + side : ''].filter(Boolean).join(', ')} };
-/* the longest job this pay is worth, in the zone */
-O.maxMin = (pay, rules) => { const R = {...O.RULES, ...rules}; if(!(pay >= R.minPay)) return 0; return Math.floor(pay * 60 / R.perHour + 1e-9) };
+  return {ok:true, perHour, code:'ok', why:`Your minimum is £${Math.max(R.minPay, need).toFixed(2)} for ${span}`, say:'Accept. ' + [...heard, zone === true ? 'in zone' : zone === 'edge' ? 'just outside zone' : '', side ? 'door on ' + side : ''].filter(Boolean).join(', ')} };
+/* what a job of this many of Uber's minutes has to pay, and the longest job a pay is worth, in the zone. share: how much of those minutes is riding */
+const rate = (R, share) => Math.max(R.perHour / 60, R.ride / 10 * share);
+O.needPay = (min, rules, share = 0) => { const R = {...O.RULES, ...rules}; return Math.max(R.minPay, min * rate(R, share)) };
+O.maxMin = (pay, rules, share = 0) => { const R = {...O.RULES, ...rules}; if(!(pay >= R.minPay)) return 0; return Math.floor(pay / rate(R, share) + 1e-9) };
 if(typeof module !== 'undefined' && module.exports) module.exports = O; else root.ArtemisOffer = O;
 })(typeof window !== 'undefined' ? window : globalThis);

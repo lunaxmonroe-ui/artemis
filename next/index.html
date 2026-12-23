@@ -465,20 +465,20 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612241500"></script>
-<script src="speeds.js?v=202612241500"></script>
-<script src="coord.js?v=202612241500"></script>
-<script src="address.js?v=202612241500"></script>
-<script src="names.js?v=202612241500"></script>
-<script src="doors.js?v=202612241500"></script>
-<script src="aim.js?v=202612241500"></script>
-<script src="shift.js?v=202612241500"></script>
-<script src="photo.js?v=202612241500"></script>
-<script src="offer.js?v=202612241500"></script>
+<script src="router.js?v=202612241600"></script>
+<script src="speeds.js?v=202612241600"></script>
+<script src="coord.js?v=202612241600"></script>
+<script src="address.js?v=202612241600"></script>
+<script src="names.js?v=202612241600"></script>
+<script src="doors.js?v=202612241600"></script>
+<script src="aim.js?v=202612241600"></script>
+<script src="shift.js?v=202612241600"></script>
+<script src="photo.js?v=202612241600"></script>
+<script src="offer.js?v=202612241600"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612241500';
+const VERSION = '202612241600';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -4299,10 +4299,10 @@ $('waitGot').onclick = () => stopWait(true);
 $('waitX').onclick = () => stopWait(false);
 
 /* =====================================================================
-   OFFER CHECKER: the rules are in offer.js (£12 an hour, £3 at least, drop-off in your zone or just outside it)
+   OFFER CHECKER: the rules are in offer.js (£3.50 for 10 minutes riding, £12 an hour with the wait, £3 at least, drop-off in your zone or just outside it)
    ===================================================================== */
 /* Uber's miles per minute on her own jobs: 79 miles in 662 minutes (Shift log, Nov-Dec 2026), counting the ride to the pickup, the wait and the drop */
-const OFFER_MI = 79 / 661.5;
+const OFFER_MI = 79 / 661.5, OFFER_RIDE = 0.64; // the share of them she's riding: the middle one of 11 offers on 23 Dec 2026 (0.5 to 0.8), as only the minutes are typed in here
 /* 3 is £3, 5.4 is £5.40, and 540 with no point is £5.40 too (no offer is ever £100+) */
 function offerPay(t){ const v = parseFloat(t) || 0; return !t.includes('.') && v >= 100 ? v / 100 : v }
 let openRules = () => {}, offerKey = () => {}; // set further down, once the shift extras are in
@@ -4313,11 +4313,11 @@ function openOffer(){
     <div id="ofRes" aria-live="polite"></div>
     <label for="ofMin">Uber's minutes (optional)</label><input id="ofMin" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 22">
     <div class="row"><button class="btn p" id="ofTook">Took it</button><button class="btn" id="ofSkip">Skipped</button><button class="btn" id="ofC">Close</button></div>`);
-  const run = () => { const min = +$('ofMin').value, pay = offerPay($('ofPay').value), r = $('ofRes'), most = OF.maxMin(pay, ofRules), mi = m => (m * OFFER_MI).toFixed(1);
+  const run = () => { const min = +$('ofMin').value, pay = offerPay($('ofPay').value), r = $('ofRes'), most = OF.maxMin(pay, ofRules, OFFER_RIDE), mi = m => (m * OFFER_MI).toFixed(1);
     r.className = '';
     if(!(pay > 0)){ r.innerHTML = '<small>3 is £3. For £5.40, type 5.4 or 540</small>'; return }
     if(!most){ r.className = 'no'; r.innerHTML = `<p>Skip it</p><small>£${pay.toFixed(2)} is under your £${(ofRules.minPay ?? OF.RULES.minPay).toFixed(2).replace(".00", "")} minimum</small>`; return }
-    let v = ''; if(min > 0){ const o = OF.decide({pay, min, zone:zoneOk}, ofRules); r.className = o.ok ? 'yes' : o.code === 'call' ? 'call' : o.ok === false ? 'no' : ''; v = `<p>${o.ok ? 'Take it' : o.code === 'call' ? 'Your call' : o.ok === false ? 'Skip it' : 'Take it if it’s in your zone'}</p><small>${esc(o.why)} · £${o.perHour.toFixed(2)}/hour</small>` }
+    let v = ''; if(min > 0){ const o = OF.decide({pay, min, ride:min * OFFER_RIDE, zone:zoneOk}, ofRules); r.className = o.ok ? 'yes' : o.code === 'call' ? 'call' : o.ok === false ? 'no' : ''; v = `<p>${o.ok ? 'Take it' : o.code === 'call' ? 'Your call' : o.ok === false ? 'Skip it' : 'Take it if it’s in your zone'}</p><small>${esc(o.why)} · £${(pay / min / OFFER_RIDE * 10).toFixed(2)} per 10 min riding</small>` }
     r.innerHTML = `${v}<div class="of2"><span><small>£${pay.toFixed(2)}: up to</small><b>${most} min</b></span><span><small>About</small><b>${mi(most)} miles</b></span></div>${zoneOk == null ? '<small>Only for drops in your zone or the yellow areas next to it</small>' : ''}` };
   $('ofMin').oninput = () => { const el = $('ofMin'); el.value = el.value.replace(/\D/g, '').slice(0, 3); run() };
   $('ofPay').oninput = () => { const el = $('ofPay'), v = el.value.replace(/,/g, '.').replace(/[^\d.]/g, '').replace(/^(\d*\.?\d{0,2}).*$/, (m, x) => m.includes('.') ? x : m.slice(0, 4)); if(v !== el.value) el.value = v; run() };
@@ -4345,13 +4345,13 @@ $('offerBtn').onclick = $('offerTab').onclick = $('navOffer').onclick = openOffe
    SHIFT MODE: live timer and running £/hour
    ===================================================================== */
 let shift = S.get('shift', null), shiftI = null;
-const CHEAT = [15, 20, 25, 30, 35].map(m => `${m}′ £${Math.max(3, m / 5)}`).join(' · ') + ' · tap to check';
+const cheat = () => [15, 20, 25, 30, 35].map(m => `${m}′ £${+(Math.ceil(OF.needPay(m, ofRules, OFFER_RIDE) * 10 - 1e-6) / 10).toFixed(1)}`).join(' · ') + ' · tap to check';
 const hms = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` };
 function shiftTotals(){ const pay = shift.jobs.reduce((a, j) => a + j.pay, 0), hrs = (Date.now() - shift.start) / 3600000; return {pay, hrs, perHour: hrs > 0.02 ? pay / hrs : 0} }
 function paintShift(){
   if(!shift){ $('shiftChip').classList.add('hide'); $('shiftBtn').classList.remove('on'); $('shiftBtn').textContent = 'Shift'; return }
   const t = shiftTotals();
-  $('shiftChip').innerHTML = `⏱ ${hms(Date.now() - shift.start)} · £${t.pay.toFixed(2)} · £${t.perHour.toFixed(2)}/h · ${shift.jobs.length} job${shift.jobs.length === 1 ? '' : 's'}<div style="font-size:13px;font-weight:600;color:#9fe3b8;margin-top:2px">${CHEAT}</div>`;
+  $('shiftChip').innerHTML = `⏱ ${hms(Date.now() - shift.start)} · £${t.pay.toFixed(2)} · £${t.perHour.toFixed(2)}/h · ${shift.jobs.length} job${shift.jobs.length === 1 ? '' : 's'}<div style="font-size:13px;font-weight:600;color:#9fe3b8;margin-top:2px">${cheat()}</div>`;
   $('shiftChip').classList.toggle('hide', !!nav); $('shiftBtn').classList.add('on'); $('shiftBtn').textContent = 'Shift';
 }
 function startShift(){ shift = {start:Date.now(), jobs:[]}; S.set('shift', shift); clearInterval(shiftI); shiftI = setInterval(paintShift, 1000); paintShift(); toast('Shift started') }
@@ -5642,10 +5642,10 @@ offerKey = async () => {
     $('okOut').innerHTML = `<input id="okV" readonly value="${key}"><p class="sub">Shown once. Paste it into your Shortcut and don’t share it.</p>`; b.disabled = false; b.textContent = 'Copy key';
     b.onclick = async () => { try{ await navigator.clipboard.writeText(key); b.textContent = 'Copied' }catch(e){ $('okV').select() } } } };
 /* Offer rules: what the Shortcut and the £ button go by. Kept on the phone and in offer_setup.rules, so every Artemis she's signed in to and the Shortcut agree */
-const ruleSay = {perHour:v => '£' + v.toFixed(2), minPay:v => v ? '£' + v.toFixed(2) : 'Any', climb:v => v === 999 ? 'Any' : v + ' m'};
+const ruleSay = {ride:v => '£' + v.toFixed(2), perHour:v => '£' + v.toFixed(2), minPay:v => v ? '£' + v.toFixed(2) : 'Any', climb:v => v === 999 ? 'Any' : v + ' m'};
 openRules = (d = {...OF.RULES, ...ofRules}) => {
   d.off = [...(d.off || [])]; const line = (k, name, sub) => `<div class="rule"><span>${name}<small>${sub}</small></span><button data-k="${k}" data-d="-1" aria-label="${name}, less">−</button><b id="ru_${k}"></b><button data-k="${k}" data-d="1" aria-label="${name}, more">+</button></div>`;
-  modal(`<h3>Offer rules</h3>${line('perHour', 'Pay per hour', 'At least this')}${line('minPay', 'Smallest offer', 'Skip anything under')}${line('climb', 'Steepest hill', 'Climb in 1 km. 25 skips Highgate Hill')}
+  modal(`<h3>Offer rules</h3>${line('ride', 'Pay per 10 min riding', 'To the pickup and on to the door')}${line('perHour', 'Pay per hour', 'With the waiting as well')}${line('minPay', 'Smallest offer', 'Skip anything under')}${line('climb', 'Steepest hill', 'Climb in 1 km. 25 skips Highgate Hill')}
     <p style="font-weight:700;margin:14px 0 6px">Count drops next to your zone</p><div class="chips" id="ruAreas">${OF.AREAS.map(a => `<button class="chip" data-a="${a.id}">${a.name}</button>`).join('')}</div>
     <div class="row"><button class="btn" id="ruZone">Move zone edge</button><button class="btn" id="ruReset">Original rules</button></div><div class="row"><button class="btn p" id="ruSave">Save</button><button class="btn" id="ruNo">Cancel</button></div>`);
   const paint = () => { for(const k of Object.keys(ruleSay)) $('ru_' + k).textContent = ruleSay[k](d[k]); $('ruAreas').querySelectorAll('[data-a]').forEach(b => { const on = !d.off.includes(b.dataset.a); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) }) }; paint();
