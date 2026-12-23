@@ -83,7 +83,7 @@ D.turnsBack = c => { const S = []; let left = 0; for(let i = c.length - 1; i > 0
   return S.some((s, i) => { let m = 0; for(let j = i + 1; j < S.length && m < 45; j++){ if(Math.abs(turn(s.b, S[j].b)) > 155) return true; m += S[j].len } return false }) };
 /* the ways that bring you in with the door on your left for at most `max` seconds more than the one you'd ride anyway */
 D.LOOP_S = 90;
-D.leftOnes = (L, best, max = D.LOOP_S) => L.filter(r => r.side === 'left' && !r.shortcuts && r.duration <= best.duration + max && !D.turnsBack(r.geometry.coordinates));
+D.leftOnes = (L, best, max = D.LOOP_S) => L.filter(r => r.side === 'left' && !r.unproven && r.duration <= best.duration + max && !D.turnsBack(r.geometry.coordinates));
 /* a spot well inside the door's side of the road, so a GPS fix a few metres out can't flip it */
 D.sidePoint = m => { if(!has(m.brg) || !m.side) return null; const a = (m.brg + (m.side === 'left' ? 270 : 90)) * Math.PI / 180; return {lat:+m.eLat + 12 * Math.cos(a) / KY, lon:+m.eLon + 12 * Math.sin(a) / kx(+m.eLat)} };
 /* the side it's on for the way you're really riding: only when you're on its own road, going along it. '' = can't tell */
