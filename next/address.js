@@ -115,6 +115,7 @@ A.parse = function(text, typed){ const L = A.parseAll(text, typed); return L[0] 
 /* every address that could be in this text, best first: {num, flat, street, block, name, pc, score, line}. typed: she wrote the building's name herself, so it's never swapped for a similar one */
 A.parseAll = function(text, typed){
   if(!D) return [];
+  text = String(text || '').replace(/\bbuilding name\s*[:;]\s*/gi, '').replace(/\bf[li1]at\s*\/\s*unit\s*\/\s*floor\s*[:;]?\s*(?:(?:flat|unit|apartment|apt)\s+)?/gi, 'Flat '); // the labels on Uber's drop-off screen
   const lines = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.replace(/[|•·®©™_*~]+/g, ' ').trim()).filter(Boolean), toks = [];
   lines.forEach((l, li) => { for(const m of l.matchAll(/[A-Za-z0-9][A-Za-z0-9'.]*(?:[-–][A-Za-z0-9']+)*|[,;:]/g)){ const raw = m[0]; if(/^[,;:]$/.test(raw)){ if(toks.length) toks[toks.length-1].cut = true } else toks.push({raw:raw.replace(/\.+$/, ''), li, cut:false}) } });
   const n = toks.length, pcs = [], out = [];
@@ -169,6 +170,9 @@ A.parseAll = function(text, typed){
   for(const o of keep) if(!o.block) for(let q = Math.max(1, o.i - 8); q < Math.min(n, o.i); q++){ if(!BLOCKY.test(toks[q].raw.toLowerCase()) || toks[o.i].li - toks[q].li > 2) continue;
     let b = q; while(b > 0 && q - b < 3 && toks[b-1].li === toks[q].li && !toks[b-1].cut && /^[A-Z][A-Za-z'’-]+$/.test(toks[b-1].raw) && !FLAT.test(toks[b-1].raw)) b--;
     if(b < q && !/^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(toks[q-1].raw)){ o.name = toks.slice(b, q + 1).map(t => t.raw).join(' '); if(!o.flat){ const f = flatNear(b, q); if(f) o.flat = f.f } } }
+  // "6 Gough Street / Flat 26 Ipswich House": the building named after the flat
+  for(const o of keep) if(!o.block && !o.name && o.flat) for(let q = o.j + 1; q < Math.min(n - 2, o.j + 7); q++){ if(!FLAT.test(toks[q].raw) || toks[q+1].raw.toUpperCase() !== String(o.flat).toUpperCase()) continue;
+    const w = []; for(let e = q + 2; e < Math.min(n, q + 6) && toks[e].li - toks[q].li <= 1 && /^[A-Z][A-Za-z'’-]+$/.test(toks[e].raw); e++){ w.push(toks[e].raw); if(BLOCKY.test(toks[e].raw.toLowerCase())) break } if(w.length > 1 && BLOCKY.test(w[w.length-1].toLowerCase())) o.name = w.join(' '); break }
   // "Flat 22 Didbin House" and nothing else on screen: a building that isn't on the map, with no street or postcode. Kept, so the check card shows it and only the postcode needs adding
   if(!keep.length) for(let q = 0; q + 2 < n; q++){ if(!FLAT.test(toks[q].raw)) continue; const t = toks[q+1].raw, v = asNum(t, true), fl = v ? v.num : /^[A-Za-z]$/.test(t) ? t.toUpperCase() : ''; if(!fl) continue;
     const w = []; for(let e = q + 2; e < n && w.length < 4 && toks[e].li - toks[q+1].li <= 1; e++){ const r = toks[e].raw; if(!/^[A-Za-z][A-Za-z'’-]+$/.test(r) || SKIP.has(r.toLowerCase())) break; w.push(r); if(BLOCKY.test(r.toLowerCase()) || toks[e].cut) break }
@@ -187,10 +191,14 @@ function areaAt(lines, li){
   return '' }
 /* which end the screen files this address under: Uber's lists say "Pick-up +1 order" or "Drop-off · 1 order" above each one. '' if no heading */
 const HEAD = /^\W*(?:(pick[\s-]?up|collect(?:ion)?)|(drop[\s-]?off|deliver(?:y)?(?: to)?))\b/i;
+/* the "Expected by 18:38" Uber puts under this address's own heading -> '18:38', or '' */
+A.byIn = function(text, a){ const L = String(text || '').split(/\n+/).map(l => l.trim()).filter(Boolean), head = l => HEAD.test(l) && !/\bby\b|\bin store\b/i.test(l), at = whereIn(L, a), T = l => { const m = /\bexpected\s*(?:by|at)?\W*([\dOo]{1,2})\s*[:.]\s*([\dOo]{2})\s*([ap])?/i.exec(l); if(!m) return ''; let h = +m[1].replace(/o/gi, '0'); const n = +m[2].replace(/o/gi, '0'); if(m[3]) h = h % 12 + (/p/i.test(m[3]) ? 12 : 0); return h < 24 && n < 60 ? String(h).padStart(2, '0') + ':' + String(n).padStart(2, '0') : '' };
+  if(at >= 0) for(let i = at; i >= Math.max(0, at - 8); i--){ const t = T(L[i]); if(t) return t; if(head(L[i])) return '' }
+  const all = [...new Set(L.map(T).filter(Boolean))]; return all.length === 1 && L.filter(head).length < 2 ? all[0] : '' }; // one stop on its own screen
+const whereIn = (L, a) => { const flat = x => x.toUpperCase().replace(/[^A-Z0-9]/g, ''), st = a.street ? key(a.street) : '', bk = a.block ? key(a.block) : '', pc = a.pc ? flat(a.pc) : '';
+  return L.findIndex(l => { const k = key(l); return (st && k.includes(st)) || (bk && k.includes(bk)) || (pc && flat(l).replace(/(?<=[A-Z])I(?=\d|[A-Z]?\d)/g, '1').includes(pc)) }) };
 A.roleIn = function(text, a){
-  const L = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.trim()).filter(Boolean), flat = x => x.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const st = a.street ? key(a.street) : '', bk = a.block ? key(a.block) : '', pc = a.pc ? flat(a.pc) : '';
-  const at = L.findIndex(l => { const k = key(l); return (st && k.includes(st)) || (bk && k.includes(bk)) || (pc && flat(l).replace(/(?<=[A-Z])I(?=\d|[A-Z]?\d)/g, '1').includes(pc)) }); if(at < 0) return '';
+  const L = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.trim()).filter(Boolean), at = whereIn(L, a); if(at < 0) return '';
   for(let i = at; i >= Math.max(0, at - 8); i--){ const m = L[i].match(HEAD); if(m && !/\bby\b|\bin store\b/i.test(L[i])) return m[1] ? 'pickup' : 'drop' }
   return '' };
 A.text = a => [a.flat && 'Flat ' + a.flat, a.block || a.name, a.num && a.street ? a.num + ' ' + a.street : a.block ? '' : a.street, a.pc || a.area].filter(Boolean).join(', ');
