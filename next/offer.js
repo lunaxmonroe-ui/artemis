@@ -48,7 +48,7 @@ O.clean = r => { const o = {}; r = r && typeof r === 'object' ? r : {}; for(cons
 /* the card's text -> {pay, min, mi, orders, hidden, pickups, drop}. Map labels round the card are ignored: names are only taken from under the "min total" line */
 const PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s+(\d[A-Z]{2})\b/i;
 const fixPc = s => s.replace(/\b([A-Z]{1,2}[\dIl][A-Z\d]?\s+)O([A-Z]{2})\b/g, (m, a, b) => a + '0' + b).replace(/\b([A-Z]{1,2})[Il]([A-Z\d]?\s+\d[A-Z]{2})\b/g, (m, a, b) => a + '1' + b); // W1F often comes out as WIF, N1 0XY as NI OXY
-const NOTE = /^\W*(?:\S{1,2}\s+)?(?:must verify (?:id|age)|(?:id|age) (?:check|verification)\b.*|return[- ]eligible(?: delivery)?|(?:drop.?o[ft]{1,2}|delivery) (?:photo|pin))\W*$/i; // Uber's notes under a restaurant, not another restaurant
+const NOTE = /^\W*(?:\S{1,2}\s+)?(?:must verify\b.{0,4}|(?:id|age) (?:check|verification)\b.*|return[- ]eligible(?: delivery)?|(?:drop.?o[ft]{1,2}|delivery) (?:photo|pin))\W*$/i; // Uber's notes under a restaurant, not another restaurant
 const LOOK = {'З':3, 'з':3, 'О':0, 'о':0, 'O':0, 'б':6, 'Ч':4}; // Russian letters the iPhone sometimes reads instead of a digit, only ever put right after a £
 /* is this an Uber offer at all? The floating button scans whatever is on the screen. 'yes': the minutes and miles, with Delivery, Confirm, or the pay and an address. 'part': some of a card. '': something else, whose text is never kept */
 O.seen = text => { const L = String(text || '').split(/\n+/).map(l => l.trim()), head = L.some(l => l.length < 22 && /(?:^|\s)delivery\s*(?:\(\d\))?$/i.test(l)), go = L.some(l => /^confirm\W*$/i.test(l)), o = O.read(text), t = o.mi != null; return t && (head || go || (o.pay && o.drop && !o.part)) ? 'yes' : t || head && go ? 'part' : '' };
