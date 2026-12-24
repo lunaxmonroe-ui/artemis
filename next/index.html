@@ -403,7 +403,7 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="dcX" class="hide" style="position:fixed;left:50%;top:42%;width:56px;height:56px;margin:-28px 0 0 -28px;z-index:8;pointer-events:none"><svg viewBox="0 0 56 56" width="56" height="56" style="display:block" fill="none" stroke-linecap="round"><g stroke="#fff" stroke-width="6"><path d="M28 3v19M28 34v19M3 28h19M34 28h19"/></g><g stroke="#FF1A8C" stroke-width="3"><path d="M28 3v19M28 34v19M3 28h19M34 28h19"/></g><circle cx="28" cy="28" r="2.5" fill="#FF1A8C" stroke="#fff" stroke-width="1"/></svg></div>
 <div id="zeBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 16px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px"><b>Drag the green dots to move your zone</b><div class="row"><button class="btn p" id="zeSave">Save</button><button class="btn" id="zeUndo">Undo</button><button class="btn" id="zeNo">Cancel</button></div></div>
 <div id="dcBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
-  <b>Slide the map until the cross is on the door</b><div id="dcMoved" style="font-size:15px;color:#5e5e5e;margin-top:2px"></div>
+  <b id="dcFor">Slide the map until the cross is on the door</b><div id="dcMoved" style="font-size:15px;color:#5e5e5e;margin-top:2px"></div>
   <div class="row" style="margin-top:8px"><button class="btn p" id="dcSave">Save door here</button><button class="btn" id="dcNo">Cancel</button></div>
 </div>
 <div id="tipBar" class="hide" style="position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 84px);z-index:9;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:12px">
@@ -465,20 +465,20 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612261600"></script>
-<script src="speeds.js?v=202612261600"></script>
-<script src="coord.js?v=202612261600"></script>
-<script src="address.js?v=202612261600"></script>
-<script src="names.js?v=202612261600"></script>
-<script src="doors.js?v=202612261600"></script>
-<script src="aim.js?v=202612261600"></script>
-<script src="shift.js?v=202612261600"></script>
-<script src="photo.js?v=202612261600"></script>
-<script src="offer.js?v=202612261600"></script>
+<script src="router.js?v=202612261700"></script>
+<script src="speeds.js?v=202612261700"></script>
+<script src="coord.js?v=202612261700"></script>
+<script src="address.js?v=202612261700"></script>
+<script src="names.js?v=202612261700"></script>
+<script src="doors.js?v=202612261700"></script>
+<script src="aim.js?v=202612261700"></script>
+<script src="shift.js?v=202612261700"></script>
+<script src="photo.js?v=202612261700"></script>
+<script src="offer.js?v=202612261700"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612261600';
+const VERSION = '202612261700';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1299,7 +1299,7 @@ async function smartSearch(raw, given, at){
   if(!a || !(a.num || a.block || a.pc || (a.name && a.flat))){ if(!given && A.options(text, me || HUB).length){ toast('Pick the right one', 3000); $('q').value = text; suggest(text); return false } return last() }
   const p = await resolvePlace(a, at); if(!p) return last(); if(p.rough && a.num){ const d = !given && doorTyped(text, true); if(d){ showPlace(d, true); return true } }
   if(p.ambiguous){ toast(`There's more than one ${a.street} in London. Add the postcode`, 5000); $('q').value = text; suggest(text); return false }
-  showPlace(p, true); if(p.rough || p.near){ try{ rlog('miss', {kind:p.rough ? 'postcode centre only' : p.est || 'nearest part of the street', off:p.off, area:areaOf(p.pc)}) }catch(e){} }
+  showPlace(p, true); if(p.rough || p.near){ try{ lostAdd(p); rlog('miss', {kind:p.rough ? 'postcode centre only' : p.est || 'nearest part of the street', off:p.off, area:areaOf(p.pc)}) }catch(e){} }
   return p.rough ? 'rough' : true;
 }
 /* the shop with this name at this postcode, or null */
@@ -1366,17 +1366,17 @@ async function oldSearch(raw){
     try{ const centre = await centreP, e = await within(interpAddr(num, streetM[2].trim(), centre), 9000);
       if(e && addrOk({lat:e.lat, lon:e.lon, pc:e.pc, num, street:e.street}, want, centre)){
         showPlace({title:`${num.toUpperCase()} ${e.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], `Estimated ${e.est}`, pc].filter(Boolean).join(' · '), lat:e.lat, lon:e.lon, pc: pc || e.pc, num, street:e.street, est:e.est}, true);
-        try{ rlog('miss', {kind:'estimated ' + e.est, area:areaOf(pc || e.street)}) }catch(x){}
+        try{ lostAdd({title:`${num.toUpperCase()} ${e.street}`, lat:e.lat, lon:e.lon, pc:pc || e.pc, num, street:e.street, near:true, off:99}); rlog('miss', {kind:'estimated ' + e.est, area:areaOf(pc || e.street)}) }catch(x){}
         return true } }catch(e){}
   }
   if(pc){
     const c = await centreP;
-    if(c){ try{ rlog('miss', {kind:'postcode centre only', area:areaOf(pc)}) }catch(e){}
+    if(c){ try{ lostAdd({title: streetM ? `${num} ${streetM[2]}` : blockM ? blockM[1] : '', lat:c.lat, lon:c.lon, pc, num, flat, street: streetM ? streetM[2] : '', rough:true}); rlog('miss', {kind:'postcode centre only', area:areaOf(pc)}) }catch(e){}
       showPlace({title: streetM ? `${num} ${streetM[2]}` : pc, sub: (sub ? sub+' · ' : '')+'House not found yet', lat:c.lat, lon:c.lon, pc, num, street: streetM ? streetM[2] : '', rough:true}, true);
             return 'rough' }
   }
   if(!nameOnly && !streetM){ const r = await byName(); if(r !== null) return r }
-  try{ rlog('miss', {kind:'not found', area:areaOf(text)}) }catch(e){}
+  try{ lostAdd(null, text); rlog('miss', {kind:'not found', area:areaOf(text)}) }catch(e){}
   toast("Couldn't find that address. Try the postcode on its own.");
   return false;
 }
@@ -1985,7 +1985,7 @@ const offTxt = () => { const v = S.get('offroad', 'auto'); return 'Canal and par
 $('menuBtn').onclick = () => {
   const favList = favs.length ? favs.slice().sort((a,b) => CATS.indexOf(a.cat)-CATS.indexOf(b.cat)).map(f => `<div class="li"><span class="dot"></span><div>${esc(f.name)}<small>${esc(f.cat)}</small></div><button class="ib" data-go="${f.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No saved spots yet. Press and hold the map, or tap the pin button, to save one.</p>';
   const noteList = notes.length ? notes.map(n => `<div class="li"><span class="dot" style="background:#e0b400"></span><div>${esc(n.label)}<small>${esc(n.text.slice(0,60))}</small></div><button class="ib" data-go="${n.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No notes yet.</p>';
-  modal(`<div class="tools">${TOOLS.map(([id, ic, name]) => `<button class="tool${id === 'shiftBtn' && shift ? ' on' : ''}" data-tool="${id}">${ic}${name}</button>`).join('')}</div>${trip.stops.length ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="tripM">Your trip · ${trip.stops.length} stop${trip.stops.length === 1 ? '' : 's'}</button></div>` : ''}<div class="row" style="margin-top:0"><button class="btn${keepAwake ? ' p' : ''}" id="awakeBtn">Keep screen on: ${keepAwake ? 'On' : 'Off'}</button></div>
+  modal(`<div class="tools">${TOOLS.map(([id, ic, name]) => `<button class="tool${id === 'shiftBtn' && shift ? ' on' : ''}" data-tool="${id}">${ic}${name}</button>`).join('')}</div>${trip.stops.length ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="tripM">Your trip · ${trip.stops.length} stop${trip.stops.length === 1 ? '' : 's'}</button></div>` : ''}${(n => n ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="lostM">Couldn't find · ${n}</button></div>` : '')(lostList().length)}<div class="row" style="margin-top:0"><button class="btn${keepAwake ? ' p' : ''}" id="awakeBtn">Keep screen on: ${keepAwake ? 'On' : 'Off'}</button></div>
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Routes</h3><div class="chips" id="rpChips"><button class="chip${routePref() === 'quiet' ? ' on' : ''}" data-rp="quiet">Quiet: avoid main roads</button><button class="chip${routePref() === 'fast' ? ' on' : ''}" data-rp="fast">Fastest</button></div>
     <div class="row"><button class="btn${S.get('leftIn', true) ? ' p' : ''}" id="leftBtn">Door on your left: ${S.get('leftIn', true) ? 'On' : 'Off'}</button></div>
@@ -2001,7 +2001,7 @@ $('menuBtn').onclick = () => {
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
   $('mClose').onclick = closeModal; $('ofKeyBtn').onclick = offerKey; $('ofRuBtn').onclick = () => openRules();
   $('mbox').querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { closeModal(); $(b.dataset.tool).click() });
-  if($('tripM')) $('tripM').onclick = openTrip;
+  if($('tripM')) $('tripM').onclick = openTrip; if($('lostM')) $('lostM').onclick = openLost;
   $('mbxBtn').onclick = () => mbxSetup();
   $('rpChips').onclick = e => { const b = e.target.closest('[data-rp]'); if(!b) return; S.set('p.routePref', b.dataset.rp); $('rpChips').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); toast(b.dataset.rp === 'quiet' ? 'Routes will avoid main roads' : 'Routes will be the fastest') };
   $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', false); S.set('zoneOn', on); zoneShow(on); $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
@@ -3399,6 +3399,7 @@ function confirmDoor(p, pt, onPut = null){
   aimEnd?.(); const was = {follow, pitch:map.getPitch()}, from = {lat:pt.lat, lon:pt.lon};
   follow = false; $('locBtn').classList.remove('on'); document.body.classList.add('aiming'); clearTimeout(pressT);
   $('dcX').classList.remove('hide'); $('dcBar').classList.remove('hide');
+  $('dcFor').textContent = 'Slide the map until the cross is on the door' + (onPut && p.title && /\d/.test(p.title) ? ' of ' + p.title : '');
   let touched = false; const moved = () => { const d = dist(from, aimAt()); $('dcMoved').textContent = !touched || d < 0.5 ? 'Not moved yet' : `Moved ${d < 10 ? d.toFixed(1) : Math.round(d)} m` }, mine = e => { if(e.originalEvent) touched = true; moved() };
   map.on('move', mine); moved(); aimTo(from, Math.max(map.getZoom(), 19));
   const done = aimEnd = () => { aimEnd = null; map.off('move', mine); map.stop(); $('dcX').classList.add('hide'); $('dcBar').classList.add('hide'); document.body.classList.remove('aiming');
@@ -4416,9 +4417,9 @@ function openShift(){
       shift.jobs.map(j => `- ${new Date(j.t).toTimeString().slice(0,5)} ${j.pickup || 'job'} £${j.pay.toFixed(2)}${j.miles ? ' (' + j.miles + ' mi' + (j.min ? ', ' + j.min + ' min' : '') + ')' : j.min ? ' (' + j.min + ' min)' : ''}`).join('\n');
     shift = null; S.set('shift', null); clearInterval(shiftI); paintShift();
     modal(`<h3>Shift done</h3><p style="white-space:pre-wrap;font-size:14px">${esc(txt)}</p><p style="color:var(--mut);font-size:13px">Copy this and paste it to Claude to add it to your Shift log workbook.</p>
-      <div class="row"><button class="btn p" id="seCopy">Copy summary</button><button class="btn" id="seC">Close</button></div>`);
+      ${lostList().length ? `<div class="row"><button class="btn p" id="seLost">Couldn't find · ${lostList().length}</button></div>` : ''}<div class="row"><button class="btn p" id="seCopy">Copy summary</button><button class="btn" id="seC">Close</button></div>`);
     $('seCopy').onclick = async () => { try{ await navigator.clipboard.writeText(txt); toast('Copied') }catch(e){ toast("Couldn't copy") } };
-    $('seC').onclick = closeModal;
+    $('seC').onclick = closeModal; if($('seLost')) $('seLost').onclick = openLost;
   };
 }
 $('shiftBtn').onclick = openShift; $('shiftChip').onclick = openOffer;
@@ -5266,7 +5267,7 @@ if(flow.stage === 'pickup' && Date.now() - (flow.t || 0) > 3 * 3600000) flow = {
 if(dlJob && !['drop','door'].includes(flow.stage)) flow = {stage:'drop', t:Date.now(), pickup: dlJob.restaurant ? {title:dlJob.restaurant, lat:dlJob.pkDoor.lat, lon:dlJob.pkDoor.lon, pickup:dlJob.restaurant} : null, drop:null};
 let soft = null; // a takeaway you've been standing at with nothing pasted yet: only used once a drop is pasted
 const placeOf = p => p ? Object.fromEntries(['title','sub','lat','lon','pc','num','street','flat','food','pickup','rough','est','like','block','near','off','via','how','src','by'].filter(k => p[k] != null && p[k] !== '').map(k => [k, p[k]])) : null;
-const flowSave = () => { S.set('flow', flow); setTimeout(() => { try{ busySend() }catch(e){} }, 0) };
+const flowSave = () => { S.set('flow', flow); try{ lostAdd(flow.drop); lostAdd(flow.dr2) }catch(e){} setTimeout(() => { try{ busySend() }catch(e){} }, 0) };
 function stage(s, o){ Object.assign(flow, o || {}, {stage:s, t:Date.now()}); flowSave(); navigator.vibrate?.(30); paintJob(); try{ popJob() }catch(e){ console.warn('flow', e) } }
 const gpsOk = (ms = 6000) => me && Date.now() - me.t < ms;
 const riding = () => (me.speed || 0) > 2 || dlRideN > 0;
@@ -5481,6 +5482,23 @@ function saveHere(){ const p = flow.drop; if(!p) return popJob();
   if(!gpsOk(20000) || (me.acc || 99) > 30){ toast('GPS is too rough right now. Try again in a moment'); return setTimeout(popJob, 500) }
   if(dest && dist(dest, p) < 5) saveDoor(dest, me.lat, me.lon); else saveDoor(p, me.lat, me.lon); peekSig = ''; peekP = null; peekNear = false;
   askShow({kind:'snap', keep:true, title:'Door saved', sub:'Take a photo so you see this exact door next time', until:() => ['drop','door'].includes(flow.stage), btns:[{t:'Take photo', cls:'y', fn:() => { askPic(p); setTimeout(popJob, 600) }}, {t:'Not now', fn:() => setTimeout(popJob, 600)}]}) }
+
+/* addresses it couldn't find, or only roughly: kept on this phone for 30 days so the right door can be marked after the shift. One drops off by itself once its door is saved */
+const LOST_OFF = 40; // metres: a pin this unsure counts as not found
+const lostKey = p => noteKey(p.pc, p.num) || normAddr([p.title, p.pc].filter(Boolean).join(' '));
+function lostList(){ return S.get('lost', []).filter(x => Date.now() - x.t < 30 * 864e5 && !(x.p && doorKnown(x.p))) }
+function lostAdd(p, text){
+  let x; if(p){ if(!(p.rough || (p.near && p.off >= LOST_OFF)) || p.food || p.pickup || !(p.num || p.block || BLD.test(p.title || '')) || !p.title || doorKnown(p)) return; x = {k:lostKey(p), title:p.title, p:placeOf(p)} }
+  else { const t = String(text || '').trim().slice(0, 120); if(!addrLike(t)) return; x = {k:normAddr(t), title:t, p:null} }
+  const L = S.get('lost', []), old = L.find(o => o.k === x.k); if(old && Date.now() - old.t < 6e4) return; // the same job being saved again
+  S.set('lost', [{...x, id:old ? old.id : uid(), t:Date.now()}, ...lostList().filter(o => o.k !== x.k)].slice(0, 40)) }
+const lostDrop = id => S.set('lost', lostList().filter(x => x.id !== id));
+function openLost(){ const L = lostList(), day = t => { const d = new Date(t), n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return (n === 0 ? 'Today' : n === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', {day:'numeric', month:'short'})) + ' ' + d.toTimeString().slice(0, 5) };
+  modal(`<h3>Couldn't find</h3><p class="sub" style="margin:0 0 6px">${L.length ? 'Tap one, slide the map to its door and save. Next time Artemis goes straight there.' : 'Nothing left to mark'}</p>${L.map(x => `<div style="display:flex;align-items:center"><button class="wy" data-lo="${x.id}"><span><b>${esc(x.title)}</b><small>${esc([day(x.t), x.p && x.p.pc, x.p ? '' : 'Check the address'].filter(Boolean).join(' · '))}</small></span></button><button class="ib" data-lx="${x.id}" aria-label="Remove ${esc(x.title)}">✕</button></div>`).join('')}<div class="row"><button class="btn" id="loC">Close</button></div>`);
+  $('loC').onclick = closeModal; $('mbox').querySelectorAll('[data-lx]').forEach(b => b.onclick = () => { lostDrop(b.dataset.lx); openLost() });
+  $('mbox').querySelectorAll('[data-lo]').forEach(b => b.onclick = () => { const x = L.find(o => o.id === b.dataset.lo); closeModal();
+    if(!x.p){ $('q').value = x.title; $('q').focus(); return suggest(x.title) } // not even roughly known: fix the wording first
+    confirmDoor(x.p, loggedDoor(x.p) || x.p, at => { if(!saveDoor(x.p, at.lat, at.lon, true)) return; lostDrop(x.id); toast('Door saved: ' + x.title, 3000); if(lostList().length) openLost() }) }) }
 
 /* what GPS says: every 2 s */
 function flowTick(){
