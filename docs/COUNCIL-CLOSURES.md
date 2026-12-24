@@ -1,0 +1,285 @@
+# Council closures on the moped map
+
+Written by tools/build-filters.mjs each time the map is built. Where a council and the public map (OpenStreetMap) disagree, the stricter one is used and listed here.
+
+No official data found for Camden, Westminster, Tower Hamlets, Barnet or Enfield: those use the public map only. None of the four councils below states an open licence for these maps.
+
+| Council | Fetched | Already on the map | Filters added | Closures and School Streets added or changed | School Streets with no times (shut all day) | Turns banned | One-ways changed | Not used |
+|---|---|---|---|---|---|---|---|---|
+| Hackney | 2026-12-24 | 123 | 40 | 41 | 31 | 0 | 0 | 20 |
+| Islington | 2026-12-24 | 52 | 6 | 31 | 0 | 0 | 0 | 3 |
+| Haringey | 2026-12-24 | 47 | 6 | 25 | 0 | 0 | 0 | 0 |
+| City of London | 2026-12-24 | 118 | 7 | 28 | 0 | 36 | 22 | 0 |
+
+## Hackney
+
+- **Queensbridge Primary School (consultation stage): Albion Drive** (51.539432, -0.070903): Albion Drive: open all day on the public map, now shut all day, as no times are given
+- **William Patten Primary School (SS9): Lancell Street / Dumont Road / Dynevor Road** (51.560885, -0.075456): Dynevor Road: the public map has other times or misses part of it, now shut at the council’s times
+- **Morningside Primary: Chatham Place** (51.546483, -0.050737): Ram Place, Chatham Place: the public map has other times or misses part of it, now shut at the council’s times
+- **Northwold Primary School: Geldeston Road** (51.562218, -0.063778): Geldeston Road: open all day on the public map, now shut all day, as no times are given
+- **Jubilee Primary School: Filey Avenue** (51.566497, -0.066186): Filey Avenue: open all day on the public map, now shut all day, as no times are given
+- **Rushmore Primary: Elderfield Road & Rushmore Road** (51.554666, -0.046816): Rushmore Road: the public map has other times or misses part of it, now shut at the council’s times
+- **St John of Jerusalem Church of England Primary School: Kingshold Road** (51.540006, -0.049902): Kingshold Road: open all day on the public map, now shut all day, as no times are given
+- **Parkwood Primary School: Queen's Drive & Somerfield Road** (51.564984, -0.099267): Princess Crescent, Queen's Drive, Somerfield Road: open all day on the public map, now shut all day, as no times are given
+- **Orchard Primary School: Holcroft Road** (51.540619, -0.048978): Holcroft Road, Balcorne Street: open all day on the public map, now shut all day, as no times are given
+- **Holy Trinity CofE School: Roseberry Pl** (51.544534, -0.074513): Roseberry Place: open all day on the public map, now shut all day, as no times are given
+- **Holmleigh Primary School (formerly Sir Thomas Abney School): Fairholt Street, Fairholt Close** (51.569895, -0.081052): Fairholt Road: open all day on the public map, now shut all day, as no times are given
+- **The Olive School: St John's Church Road, Clapton Square, Sutton Place, Halidon Close** (51.550178, -0.052076): a side road, Halidon Close: the public map has other times or misses part of it, now shut at the council’s times
+- **Kingsmead Primary School: Kingsmead Way** (51.552562, -0.03342): Lindisfarne Way, a side road, Edwin's Mead, Jarrow Way, Offa's Mead, Kingsmead Way, Penda's Mead, Oswald's Mead: the public map has other times or misses part of it, now shut at the council’s times
+- **Springfield Primary School: Castlewood Road** (51.576211, -0.065066): Castlewood Road: open all day on the public map, now shut all day, as no times are given
+- **Simon Marks: Kyverdale Road** (51.566202, -0.068344): Kyverdale Road, Filey Avenue: open all day on the public map, now shut all day, as no times are given
+- **St John and St James: Isabella Road and Mehetabel Road** (51.547786, -0.049559): Mehetabel Road: the public map has other times or misses part of it, now shut at the council’s times
+- **De Beauvoir Primary School and Our Lady and St Joseph Roman Catholic Primary School: Tottenham Road, Culford Road, and Buckingham Road** (51.54523, -0.080449): Tottenham Road, Buckingham Road, Culford Road: open all day on the public map, now shut all day, as no times are given
+- **Grazebrook Primary School: Grayling Road** (51.565003, -0.083375): Grayling Road: open all day on the public map, now shut all day, as no times are given
+- **St Scholastica's: Rendlesham Road & Kenninghall Road (bus gate)** (51.558982, -0.063891): Rendlesham Road, Goldcrest Mews, Maury Road: open all day on the public map, now shut all day, as no times are given
+- **Mossbourne Parkside Primary School: Sigdon Road** (51.549267, -0.06276): Sigdon Road: open all day on the public map, now shut all day, as no times are given
+- **Betty Layward Primary School: Clissold Rd** (51.558965, -0.084868): a side road, Sattar Mews: the public map has other times or misses part of it, now shut at the council’s times
+- **Daubeney Primary School: Meeson Street, Daubeney Road, Durrington Road** (51.552246, -0.037968): Daubeney Road, Durrington Road, Meeson Street: open all day on the public map, now shut all day, as no times are given
+- **Benthal Primary School: Benthal Road** (51.558366, -0.066026): Benthal Road: open all day on the public map, now shut all day, as no times are given
+- **Harrington Hill Primary School: Mount Pleasant Lane & Harrington Hill** (51.567546, -0.053898): Mount Pleasant Lane, Harrington Hill, a side road: open all day on the public map, now shut all day, as no times are given
+- **Lauriston Primary: Connor Street** (51.53659, -0.044921): Morpeth Road, Connor Street: open all day on the public map, now shut all day, as no times are given
+- **Thomas Fairchild Primary: Napier Grove & Godwin Close** (51.532989, -0.091921): Bletsoe Walk, a side road, Godwin Close, Napier Grove: open all day on the public map, now shut all day, as no times are given
+- **St Matthias: Cowper Road** (51.553093, -0.080103): Cowper Road, Bennett Road: open all day on the public map, now shut all day, as no times are given
+- **Millfields Community School: Hilsea Street / Elmcroft Street / Rushmore Road** (51.555564, -0.050992): Rushmore Road: the public map has other times or misses part of it, now shut at the council’s times
+- **Shacklewell Primary School: Shacklewell Row** (51.5528, -0.071978): Shacklewell Row: open all day on the public map, now shut all day, as no times are given
+- **Woodberry Down: Woodberry Grove** (51.573099, -0.092967): a side road, Woodberry Grove, Katherine Close: open all day on the public map, now shut all day, as no times are given
+- **Princess May Primary School: Wordsworth Rd, Princess May Rd, Barrett's Gr** (51.552452, -0.077946): Wordsworth Road, Princess May Road, Barrett's Grove, a side road, Cressington Close: open all day on the public map, now shut all day, as no times are given
+- **St John the Baptist (SS1): Crondall Street** (51.531222, -0.08384): Crondall Street, a side road: open all day on the public map, now shut all day, as no times are given
+- **Hoxton Garden Primary: Ivy Street** (51.533321, -0.081816): Ivy Street, Fern Close: open all day on the public map, now shut all day, as no times are given
+- **NIghtingale Primary School: Tiger Way** (51.556248, -0.060158): Tiger Way, Gliddon Drive: open all day on the public map, now shut all day, as no times are given
+- **Southwold Primary School (SS7): Detmold Road** (51.563303, -0.053707): Detmold Road: open all day on the public map, now shut all day, as no times are given
+- **Sebright Primary School (SS6): Audrey Street / Dove Row** (51.534092, -0.065877): Audrey Street, a side road: the public map has other times or misses part of it, now shut at the council’s times
+- **Clapton Girls' Academy: Laura Place and Almack Road** (51.554429, -0.052262): Laura Place, Almack Road, Mayola Road: open all day on the public map, now shut all day, as no times are given
+- **Hackney New Primary School: Enfield Road and Hertford Road** (51.539928, -0.077764): Hertford Road, Enfield Road: open all day on the public map, now shut all day, as no times are given
+- **Grasmere Primary School: Church Walk** (51.556567, -0.083214): Church Walk: open all day on the public map, now shut all day, as no times are given
+- **The Urswick School: Paragon Road** (51.545278, -0.052967): Trelawney Estate: the public map has other times or misses part of it, now shut at the council’s times
+- **Shoreditch Park Primary School: Bridport Place** (51.535523, -0.085305): Bridport Place, Northport Street, Gopsall Street, Grange Street: open all day on the public map, now shut all day, as no times are given
+- **clapton common north side (Bollards)** (51.57166, -0.064807): no road of that name open to motors there: not used
+- **nevill road wordsworth road (Bollards)** (51.554966, -0.079147): no road of that name open to motors there: not used
+- **nevill road wordsworth road (Bollards)** (51.554711, -0.079168): no road of that name open to motors there: not used
+- **gillett street (Bollards)** (51.548926, -0.076445): no road of that name open to motors there: not used
+- **downs road east (Bollards)** (51.555655, -0.058485): no road of that name open to motors there: not used
+- **mare street narrowway (None)** (51.549148, -0.055092): no road of that name open to motors there: not used
+- **mare street narrowway (None)** (51.548843, -0.055135): no road of that name open to motors there: not used
+- **mare street narrowway (None)** (51.548229, -0.055072): no road of that name open to motors there: not used
+- **mare street narrowway (None)** (51.547854, -0.054968): no road of that name open to motors there: not used
+- **Mare Street (Narrow Way) (None)** (51.547448, -0.05484): open on the public map: now shut
+- **prince edward road (Bollards & benches)** (51.544312, -0.025819): no road of that name open to motors there: not used
+- **path (Footway & trees)** (51.538742, -0.052862): no road of that name open to motors there: not used
+- **clifton street (Bollards & other street furniture)** (51.520469, -0.083717): no road of that name open to motors there: not used
+- **Tabernacle Street (Footway with trees)** (51.526023, -0.084001): open on the public map: now shut
+- **packington street bridge (Bollards)** (51.534247, -0.094549): no road of that name open to motors there: not used
+- **Cornthwaite Road (Gate)** (51.558822, -0.053016): open on the public map: now shut
+- **Wattisfield Road (Gate)** (51.559714, -0.050968): open on the public map: now shut
+- **Lawley Street (Gate)** (51.554802, -0.048611): open on the public map: now shut
+- **Mayola Road (Gate)** (51.555928, -0.047604): open on the public map: now shut
+- **Mildenhall Road (Gate)** (51.557552, -0.046795): open on the public map: now shut
+- **Fletching Road (Gate)** (51.558199, -0.047038): open on the public map: now shut
+- **Leagrave Street (Gate)** (51.560695, -0.046964): open on the public map: now shut
+- **Portland Avenue (Footway & sSeffield stands)** (51.571937, -0.067264): open on the public map: now shut
+- **Denver Road (Gate)** (51.57327, -0.081295): open on the public map: now shut
+- **Gloucester Drive (Gate)** (51.565759, -0.100559): open on the public map: now shut
+- **Wilberforce Road (Gate)** (51.565141, -0.102445): open on the public map: now shut
+- **Kings Crescent (Gate)** (51.56192, -0.095112): open on the public map: now shut
+- **Queen's Drive (Gate)** (51.560872, -0.092129): open on the public map: now shut
+- **Statham Grove (Bollards & tank trap island)** (51.557825, -0.089815): open on the public map: now shut
+- **cowper road (Posts)** (51.553485, -0.079502): no road of that name open to motors there: not used
+- **Lavell Street (Gate)** (51.554387, -0.08472): open on the public map: now shut
+- **pellerin road (Bollards)** (51.55133, -0.076027): no road of that name open to motors there: not used
+- **Ashwin Street (Bollards & Sheffield stands)** (51.546832, -0.075078): open on the public map: now shut
+- **Downs Park Road (Bollards, build-outs & cycle track)** (51.552755, -0.057752): open on the public map: now shut
+- **Heyworth Road (Gate)** (51.556338, -0.059003): open on the public map: now shut
+- **Daubeney Road (Island with bollards & trees)** (51.554112, -0.037883): open on the public map: now shut
+- **Handley Road (Footway with trees, bollards & cycle tracks)** (51.539067, -0.048534): open on the public map: now shut
+- **haggerston bridge (Bollards)** (51.535926, -0.071957): no road of that name open to motors there: not used
+- **london fields west (Gate)** (51.541726, -0.061838): no road of that name open to motors there: not used
+- **Wilton Way (Bollards)** (51.54567, -0.057092): open on the public map: now shut
+- **Elmcroft Street (Footway & bollards)** (51.556483, -0.050521): open on the public map: now shut
+- **Loddiges Road (Bollards)** (51.542583, -0.052047): open on the public map: now shut
+- **Brenthouse Road (Bollards, trees & cycle track)** (51.543716, -0.050336): open on the public map: now shut
+- **Ickburgh Road (Footway with trees & Sheffield stands)** (51.561448, -0.057488): open on the public map: now shut
+- **Brooke Road (Open Closure with Planters - Diagonal)** (51.56012, -0.062958): open on the public map: now shut
+- **Brooke Road (Closure with Planters and flexible bollards)** (51.560513, -0.063632): open on the public map: now shut
+- **pritchards road cat and mutton bridge (Open Closure with Planters - Bus Filter)** (51.535373, -0.062616): no road of that name open to motors there: not used
+- **Kenninghall Road (Open Closure with Planters)** (51.558303, -0.057831): open on the public map: now shut
+- **Gore Road (Open Closure with Planters)** (51.53654, -0.043945): open on the public map: now shut
+- **meeson road (Open Closure with Planters)** (51.552344, -0.035321): no road of that name open to motors there: not used
+- **Napoleon Road (Gate)** (51.556972, -0.059188): open on the public map: now shut
+- **Richmond Road (Open Closure with Planters - Bus Filter)** (51.543349, -0.06242): open on the public map: now shut
+- **Chatsworth Road (Bus gate)** (51.551932, -0.043995): open on the public map: now shut at the council’s times
+- **hyde road (Gate)** (51.535582, -0.082361): no road of that name open to motors there: not used
+- **Downs Road (Open Closure with Planters - Bus Filter)** (51.55548, -0.066112): open on the public map: now shut
+- **Richmond Road (Open Closure with Planters - Bus Filter)** (51.543568, -0.059197): open on the public map: now shut
+- **Singer Street (low-emission street, permit needed)** (51.526163, -0.084987): open on the public map: now shut
+- **Tabernacle Street (low-emission street, permit needed)** (51.524725, -0.085376): open on the public map: now shut
+- **Rivington Street (low-emission street, permit needed)** (51.526085, -0.083391): open on the public map: now shut
+- **Charlotte Road (low-emission street, permit needed)** (51.526701, -0.081297): open on the public map: now shut
+
+## Islington
+
+- **Ambler School Street** (51.561812, -0.102382): Romilly Road: open all day on the public map, now shut at the council’s times
+- **Ashmount School Street** (51.573332, -0.125737): Hornsey Rise Gardens: open all day on the public map, now shut at the council’s times
+- **Copenhagen School Street** (51.536223, -0.119238): Treaty Street: open all day on the public map, now shut at the council’s times
+- **Drayton Park School Street** (51.5517, -0.105362): Arvon Road: open all day on the public map, now shut at the council’s times
+- **Duncombe School Street** (51.566489, -0.124606): Hatchard Road, Sussex Way: open all day on the public map, now shut at the council’s times
+- **Elizabeth Garrett Anderson (EGA) and The Gower School Street** (51.532464, -0.113907): Collier Street, Rodney Street, Cynthia Street, Donegal Street: the public map has other times or misses part of it, now shut at the council’s times
+- **Grafton School Street** (51.559372, -0.119645): Hercules Street, Eburne Road: the public map has other times or misses part of it, now shut at the council’s times
+- **Hanover School Street** (51.53315, -0.098421): Noel Road: open all day on the public map, now shut at the council’s times
+- **Hargrave Park School Street** (51.564097, -0.138117): Bredgar Road: open all day on the public map, now shut at the council’s times
+- **Hugh Myddelton School Street** (51.527298, -0.105727): Myddelton Street, Gloucester Way, Whiskin Street, Meredith Street: open all day on the public map, now shut at the council’s times
+- **Hugh Myddleton School Street (extension)** (51.52816, -0.105402): Lloyds Row: open all day on the public map, now shut at the council’s times
+- **Hungerford and The Bridge School Street** (51.54944, -0.126079): Hungerford Road: open all day on the public map, now shut at the council’s times
+- **Laycock School Street** (51.544654, -0.105313): Laycock Street: open all day on the public map, now shut at the council’s times
+- **Moreland School Street** (51.529188, -0.098797): Moreland Street, Gard Street, Pickard Street: open all day on the public map, now shut at the council’s times
+- **Newington Green Primary School Street** (51.55049, -0.083368): Auriga Mews: the public map has other times or misses part of it, now shut at the council’s times
+- **Rotherfield School Street** (51.539144, -0.091951): Elizabeth Avenue: open all day on the public map, now shut at the council’s times
+- **St Andrew's School Street** (51.537791, -0.115254): Matilda Street: the public map has other times or misses part of it, now shut at the council’s times
+- **St John Evangelist School Street** (51.533656, -0.104292): Duncan Street: the public map has other times or misses part of it, now shut at the council’s times
+- **St John's Upper Holloway School Street** (51.562694, -0.132914): Pemberton Gardens: open all day on the public map, now shut at the council’s times
+- **St Luke's School Street** (51.526265, -0.093036): Ironmonger Row, Radnor Street, Lizard Street, Bartholomew Square, Mitchell Street: open all day on the public map, now shut at the council’s times
+- **St Mark's School Street** (51.563648, -0.120898): Alexander Road, Landseer Road, Sussex Way, Whewell Road: open all day on the public map, now shut at the council’s times
+- **St Mary's School Street** (51.539441, -0.099597): Fowler Road: open all day on the public map, now shut at the council’s times
+- **St Paul's Steiner School Street** (51.545993, -0.088108): Marquess Road: open all day on the public map, now shut at the council’s times
+- **St Peter and St Paul School Street** (51.525174, -0.101579): Cyrus Street, Compton Street: the public map has other times or misses part of it, now shut at the council’s times
+- **Thornhill School Street** (51.540722, -0.110109): Thornhill Road, Lofting Road: the public map has other times or misses part of it, now shut at the council’s times
+- **Tufnell Park and The Bridge School Street** (51.554431, -0.129618): Dalmeny Road: the public map has other times or misses part of it, now shut at the council’s times
+- **Vittoria School Street (E)** (51.534261, -0.112031): Eckford Street, Maygood Street: the public map has other times or misses part of it, now shut at the council’s times
+- **Vittoria School Street (W)** (51.535001, -0.113457): Carnegie Street, Half Moon Crescent: open all day on the public map, now shut at the council’s times
+- **William Tyndale School Street** (51.542764, -0.100744): Sable Street, a side road: open all day on the public map, now shut at the council’s times
+- **Winton School Street** (51.532574, -0.11807): Killick Street, Collier Street: open all day on the public map, now shut at the council’s times
+- **Yerbury School Street** (51.560522, -0.129015): Foxham Road, Tytherton Road, Yerbury Road: open all day on the public map, now shut at the council’s times
+- **Ronalds Road (barrier)** (51.550734, -0.104888): open on the public map: now shut
+- **Highbury Crescent (barrier)** (51.550366, -0.102269): open on the public map: now shut
+- **highbury crescent (barrier)** (51.550181, -0.100995): no road of that name open to motors there: not used
+- **Wharf Road (camera)** (51.533144, -0.097114): open on the public map: now shut
+- **Prebend Street (camera)** (51.537596, -0.093973): open on the public map: now shut
+- **Downham Road (camera)** (51.539546, -0.085966): open on the public map: now shut
+- **corporation row (camera)** (51.525583, -0.105321): no road of that name open to motors there: not used
+- **lloyd square (camera)** (51.52845, -0.111403): no road of that name open to motors there: not used
+- **Cross Street (camera)** (51.539232, -0.101166): open on the public map: now shut
+
+## Haringey
+
+- **Lea Valley Primary, Duke's Aldridge Academy and The Vale Secondary School** (51.60471, -0.061691): a side road: the public map has other times or misses part of it, now shut at the council’s times
+- **Coldfall Primary School (Everington Rd Entrance) Live from 1st Dec 25** (51.598771, -0.154651): Marriott Road, Everington Road, Barrenger Road, Steeds Road, Hill Road: the public map has other times or misses part of it, now shut at the council’s times
+- **St Martin of Porres Roman Catholic Primary School** (51.606808, -0.131889): Blake Road, Lynton Gardens: open all day on the public map, now shut at the council’s times
+- **Bounds Green Infant School and Bounds Green Junior School** (51.605189, -0.123614): a side road: the public map has other times or misses part of it, now shut at the council’s times
+- **Earlham Primary School** (51.603187, -0.109744): Earlham Grove: open all day on the public map, now shut at the council’s times
+- **Trinity Primary Academy** (51.600824, -0.113462): Trinity Road: open all day on the public map, now shut at the council’s times
+- **Lordship Lane** (51.598945, -0.095436): Ellenborough Road: open all day on the public map, now shut at the council’s times
+- **Noel Park Primary School** (51.595524, -0.102983): Ashley Crescent: the public map has other times or misses part of it, now shut at the council’s times
+- **St Pauls Catholic Primary School, Wood Green (Barratt Avenue)** (51.597462, -0.116548): Barratt Avenue: open all day on the public map, now shut at the council’s times
+- **St Pauls Catholic Primary School, Wood Green (Bradley Ave)** (51.596723, -0.114145): Bradley Road: the public map has other times or misses part of it, now shut at the council’s times
+- **Campsbourne Primary School** (51.59055, -0.124501): Nightingale Lane, South View Road: open all day on the public map, now shut at the council’s times
+- **Coldfall Primary School** (51.597313, -0.152438): Coldfall Avenue: open all day on the public map, now shut at the council’s times
+- **Rokesly Infants and Junior Schools** (51.582859, -0.121447): Hermiston Avenue, Elmfield Avenue: open all day on the public map, now shut at the council’s times
+- **St Mary's CofE Primary School** (51.587964, -0.121328): Rectory Gardens: the public map has other times or misses part of it, now shut at the council’s times
+- **North Harringay Primary School** (51.585935, -0.103915): Falkland Road: the public map has other times or misses part of it, now shut at the council’s times
+- **North Harringay Primary School** (51.586384, -0.105299): Frobisher Road: the public map has other times or misses part of it, now shut at the council’s times
+- **West Green Primary School** (51.58571, -0.093607): Woodlands Park Road: open all day on the public map, now shut at the council’s times
+- **Chestnuts Primary School** (51.582775, -0.091945): Etherley Road: open all day on the public map, now shut at the council’s times
+- **Seven Sisters Primary School** (51.58325, -0.083879): South Grove, Newsam Avenue: open all day on the public map, now shut at the council’s times
+- **Earlsmead Primary School** (51.584045, -0.068024): Walton Road: open all day on the public map, now shut at the council’s times
+- **Welbourne Primary School** (51.588823, -0.065494): High Cross Road, a side road: open all day on the public map, now shut at the council’s times
+- **Harris Academy Tottenham** (51.592269, -0.060176): Ashley Road: open all day on the public map, now shut at the council’s times
+- **Coleridge Primary School Crescent Road Extension** (51.575484, -0.128908): Avenue Road: the public map has other times or misses part of it, now shut at the council’s times
+- **Highgate Primary School and Blanche Neville School for the Deaf** (51.578973, -0.155686): Kenwood Road, Gaskell Road, Storey Road, Yeatman Road: open all day on the public map, now shut at the council’s times
+- **Highgate Junior School** (51.57322, -0.155237): Bishopswood Road: the public map has other times or misses part of it, now shut at the council’s times
+- **Sirdar Road (filter)** (51.593909, -0.09587): open on the public map: now shut
+- **Gloucester Road (filter)** (51.592848, -0.082841): open on the public map: now shut
+- **Broadwater Road (filter)** (51.594348, -0.075607): open on the public map: now shut
+- **The Avenue (filter, Restriction applies eastbound only)** (51.594169, -0.076105): open on the public map: now shut
+- **Radley Road (filter)** (51.596406, -0.075566): open on the public map: now shut
+- **Sperling Road (filter)** (51.593228, -0.071213): open on the public map: now shut
+
+## City of London
+
+- **Princes Street: No motor vehicles** (51.513583, -0.089103): Princes Street: the public map has other times or misses part of it, now shut at the council’s times
+- **Princes Street: No motor vehicles** (51.514434, -0.089638): Princes Street: open all day on the public map, now shut at the council’s times
+- **Hayne Street: no motor vehicles** (51.519945, -0.099454): Hayne Street: open all day on the public map, now only to get to a door
+- **Old Broad Street: no motor vehicles** (51.517435, -0.083125): Old Broad Street: open all day on the public map, now shut at the council’s times
+- **Warwick Square: no motor vehicles** (51.515191, -0.101252): Warwick Square: open all day on the public map, now shut
+- **St. Alphage Garden: No motor vehicles** (51.517999, -0.092987): St Alphage Garden: open all day on the public map, now shut
+- **Queen Victoria Street: No motor vehicles** (51.513282, -0.089925): Queen Victoria Street: the public map has other times or misses part of it, now shut at the council’s times
+- **Bride Lane: no motor vehicles** (51.513957, -0.1051): Bride Lane: open all day on the public map, now only to get to a door
+- **Tokenhouse Yard: No vehicles** (51.515481, -0.088156): Tokenhouse Yard: open all day on the public map, now shut
+- **Laurence Pountney Hill: No vehicles** (51.510601, -0.088729): Laurence Pountney Hill: open all day on the public map, now shut
+- **Fetter Lane: no vehicles** (51.517685, -0.109027): Fetter Lane: open all day on the public map, now shut
+- **Great Winchester Street: no motor vehicles** (51.51639, -0.085497): Great Winchester Street: open all day on the public map, now only to get to a door
+- **Creechurch Place: no vehicles** (51.514169, -0.078526): Creechurch Lane: open all day on the public map, now shut
+- **Great Winchester Street: no motor vehicles** (51.515943, -0.08441): Great Winchester Street: open all day on the public map, now only to get to a door
+- **Angel Street: No motor vehicles** (51.516049, -0.097863): Angel Street: open all day on the public map, now only to get to a door
+- **Shoe Lane: no motor vehicle** (51.514697, -0.106184): Shoe Lane: open all day on the public map, now only to get to a door
+- **Stonecutter Street: No Motor vehicles** (51.515717, -0.105621): Stonecutter Street: open all day on the public map, now only to get to a door
+- **Godliman Street: no vehicles** (51.512058, -0.099104): Godliman Street: open all day on the public map, now shut
+- **Hosier Lane: No vehicles** (51.517732, -0.102511): Hosier Lane: open all day on the public map, now shut
+- **Mark Lane: No motor vehicles** (51.511027, -0.080171): Mark Lane: open all day on the public map, now shut
+- **Moor Lane : No motor vehicles** (51.518261, -0.091051): Moor Lane: open all day on the public map, now shut
+- **King William Street: No Motor Vehicles** (51.511743, -0.087533): King William Street: open all day on the public map, now shut at the council’s times
+- **Old Jewry: No Motor Vehicles** (51.5137, -0.091166): Old Jewry: open all day on the public map, now shut
+- **Austin Friars: No motor vehicles** (51.515388, -0.085581): Austin Friars: open all day on the public map, now shut at the council’s times
+- **Lime Street: No motor vehicles** (51.512205, -0.083055): Lime Street: the public map has other times or misses part of it, now shut at the council’s times
+- **Chancery Lane: No Motor Vehicles** (51.515377, -0.111612): Chancery Lane: open all day on the public map, now shut at the council’s times
+- **Southampton Buildings: pedestrian zone** (51.517329, -0.112059): Southampton Buildings: open all day on the public map, now shut
+- **Gough Square: pedestrian zone** (51.515078, -0.108086): Gough Square: open all day on the public map, now shut
+- **Middlesex Street (Middlesex Street: No vehicles)** (51.517696, -0.078129): open on the public map: now shut
+- **Middlesex Street (Middlesex Street: no vehicles)** (51.517978, -0.078713): open on the public map: now shut
+- **Suffolk Lane (Suffolk Lane: no motor vehicles)** (51.510343, -0.089654): open on the public map: now shut
+- **Harp Lane (Harp Lane: No motor vehicles)** (51.509175, -0.081761): open on the public map: now shut
+- **Worship Street (Worship Street: no vehicles)** (51.52195, -0.081079): open on the public map: now shut
+- **Grand Avenue (Grand Avenue: no vehicles)** (51.519622, -0.101616): open on the public map: now shut
+- **Distaff Lane (Distaff Lane: no vehicles)** (51.511988, -0.097994): open on the public map: now shut
+- **Jewry Street** (51.512724, -0.076593): one-way the other way on the public map: shut until that’s settled
+- **Jewry Street** (51.513283, -0.076675): one-way the other way on the public map: shut until that’s settled
+- **Jewry Street** (51.512938, -0.076615): one-way the other way on the public map: shut until that’s settled
+- **Jewry Street** (51.513152, -0.076646): one-way the other way on the public map: shut until that’s settled
+- **St. Martin's Le Grand** (51.515264, -0.097264): one-way the other way on the public map: shut until that’s settled
+- **St. Martin's Le Grand** (51.515623, -0.097145): two-way on the public map: now one-way
+- **Whitefriars Street** (51.513077, -0.106974): two-way on the public map: now one-way
+- **West Smithfield** (51.518539, -0.102506): one-way the other way on the public map: shut until that’s settled
+- **Newgate Street** (51.515426, -0.098994): two-way on the public map: now one-way
+- **Newgate Street** (51.515524, -0.099352): two-way on the public map: now one-way
+- **Newgate Street** (51.515364, -0.098724): two-way on the public map: now one-way
+- **Newgate Street** (51.515326, -0.098525): two-way on the public map: now one-way
+- **Newgate Street** (51.515137, -0.097746): two-way on the public map: now one-way
+- **Newgate Street** (51.515231, -0.098121): two-way on the public map: now one-way
+- **Angel Street** (51.516115, -0.097821): one-way the other way on the public map: shut until that’s settled
+- **Angel Street** (51.516127, -0.098241): one-way the other way on the public map: shut until that’s settled
+- **Angel Street** (51.516054, -0.097364): one-way the other way on the public map: shut until that’s settled
+- **Threadneedle Street** (51.5143, -0.084731): one-way the other way on the public map: shut until that’s settled
+- **Threadneedle Street** (51.514151, -0.085861): one-way the other way on the public map: shut until that’s settled
+- **Threadneedle Street** (51.514169, -0.085657): one-way the other way on the public map: shut until that’s settled
+- **Muscovy Street** (51.509937, -0.079326): two-way on the public map: now one-way
+- **Brackley Street** (51.521428, -0.094861): two-way on the public map: now one-way
+- **cannon street, eastbound at Queen Victoria Street** (51.512508, -0.094227): no right turn: no such turn is possible on the map
+- **cheapside, Into Queen Street** (51.513848, -0.092477): no right turn: not on the public map, now banned
+- **cornhill, into Princes Street** (51.513352, -0.088611): no right turn: no such turn is possible on the map
+- **gracechurch street, at Lombard Street** (51.511962, -0.085031): no right turn: not on the public map, now banned
+- **houndsditch, at St. Botolph Street** (51.514316, -0.076995): no right turn: not on the public map, now banned
+- **king william street, at Cannon Street** (51.511088, -0.086965): no right turn: not on the public map, now banned
+- **lombard street, at Gracechurch Street** (51.511985, -0.085316): no right turn: not on the public map, now banned
+- **london wall, west of Moorgate** (51.517392, -0.08893): no right turn: not on the public map, now banned
+- **london wall, eastbound into Old Broad Street** (51.516436, -0.083736): no right turn: not on the public map, now banned
+- **london wall, eastbound carriageway at Wood Street** (51.517539, -0.09381): no right turn: not on the public map, now banned
+- **wood street, Love Lane** (51.516507, -0.09427): no right turn: not on the public map, now banned
+- **moorgate, northbound at London Wall** (51.517255, -0.088829): no right turn: not on the public map, now banned
+- **queen victoria street, at Friday Street** (51.511972, -0.095651): no right turn: not on the public map, now banned
+- **watling street, at Bow Lane** (51.513003, -0.093602): no right turn: no such turn is possible on the map
+- **threadneedle street, into Princes Street** (51.513496, -0.088642): no right turn: no such turn is possible on the map
+- **fleet street, at junction with Ludgate Circus and New Bridge Street** (51.514199, -0.104653): no right turn: not on the public map, now banned
+- **fenchurch street, at Leadenhall Street** (51.513193, -0.077788): no left turn: no such turn is possible on the map
+- **london wall, east of Wood Street** (51.517455, -0.093478): no left turn: not on the public map, now banned
+- **london wall, east of Moorgate** (51.517262, -0.08867): no left turn: not on the public map, now banned
+- **cannon street, at King William Street** (51.511019, -0.087092): no left turn: not on the public map, now banned
+- **cannon street, at Distaff Lane** (51.512931, -0.096641): no right turn: not on the public map, now banned
+- **moorgate, north of London Wall** (51.517328, -0.088711): no left turn: not on the public map, now banned
+- **queen victoria street, at Cannon Street eastbound** (51.512347, -0.094121): no left turn: not on the public map, now banned
+- **queen victoria street, at Cannon Street westbound** (51.512411, -0.093437): no left turn: not on the public map, now banned
+- **queen victoria street, at Poultry** (51.513336, -0.089866): no left turn: no such turn is possible on the map
+- **allhallows lane, at Upper Thames Street** (51.510278, -0.090315): no right turn: not on the public map, now banned
+- **beech street, at Bridgewater Street** (51.520489, -0.095191): no right turn: no such turn is possible on the map
+- **beech street, at Golden Lane** (51.520732, -0.09388): no right turn: no such turn is possible on the map
+- **beech street, into the Barbican car park entrance** (51.520749, -0.093996): no right turn: no such turn is possible on the map
+- **bishopsgate, At Camomile Street** (51.516042, -0.081798): no right turn: not on the public map, now banned
+- **charterhouse street, into Farringdon Road** (51.518581, -0.105176): no right turn: not on the public map, now banned
+- **moorgate, at junction with Ropemaker Street** (51.519179, -0.087799): no left turn: not on the public map, now banned

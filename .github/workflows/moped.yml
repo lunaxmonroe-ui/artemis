@@ -4,7 +4,7 @@ on:
     - cron: '17 7 * * 0'   # every Sunday, after the others
   push:
     branches: [main, 'claude/**']
-    paths: ['tools/build-moped.mjs', 'tools/moped-rules.mjs']
+    paths: ['tools/build-moped.mjs', 'tools/moped-rules.mjs', 'tools/build-filters.mjs', 'tools/filter-rules.mjs']
   workflow_dispatch:
 permissions:
   contents: write
@@ -19,11 +19,14 @@ jobs:
         with:
           node-version: 22
       - run: node tools/build-moped.mjs
+      - run: node tools/build-filters.mjs fetch
+      - run: node tools/build-filters.mjs apply
+      - run: node tools/test-filters.mjs
       - name: Save the moped map
         run: |
           git config user.name "Artemis zone pack"
           git config user.email "actions@users.noreply.github.com"
-          git add pack/moped.json tools/moped-tags.json
+          git add pack/moped.json pack/filters.json tools/moped-tags.json docs/COUNCIL-CLOSURES.md
           git diff --cached --quiet && exit 0
           git commit -m "Moped map $(date -u +%Y-%m-%d)"
           git pull --rebase origin "$GITHUB_REF_NAME"

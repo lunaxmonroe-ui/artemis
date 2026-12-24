@@ -45,7 +45,7 @@ for(const el of rels){ const r = turn(el.tags || {}); if(!r) continue; const M =
         const e = c[c.length-1]; for(const a of adj(f.ref, s)) for(const b of adj(o.ref, e)) long.push([only, r.T || 0, a, ...c.map(v => ix.get(v)), b]); done = true } if(!done) odd++ }
     else odd++ } }
 const open = W.filter(w => !(w[1] & 1024)).length; if(open < 8000 || res.length < 200) throw new Error(`only ${open} open roads and ${res.length} banned turns, nothing saved`);
-if(existsSync('pack/moped.json')){ const old = JSON.parse(readFileSync('pack/moped.json')); if(open < old.ways.filter(w => !(w[1] & 1024)).length * 0.8 || res.length < old.res.length * 0.7 || times.length < old.times.length * 0.6) throw new Error('much less than last week, nothing saved') }
+if(existsSync('pack/moped.json')){ const old = JSON.parse(readFileSync('pack/moped.json')), was = old.official?.base || {open:old.ways.filter(w => !(w[1] & 1024)).length, res:old.res.length, times:old.times.length}; /* before the councils' closures went on top */ if(open < was.open * 0.8 || res.length < was.res * 0.7 || times.length < was.times * 0.6) throw new Error('much less than last week, nothing saved') }
 const built = new Date().toISOString();
 writeFileSync('pack/moped.json', JSON.stringify({v:1, motor:true, built, area:AREA, scale:1e6, lat0:51, nodes:N, ways:W, names, lim, times, sig:[...signals].filter(has).map(v => ix.get(v)), bar:[], blk:[...stops.keys()].filter(has).map(v => ix.get(v)), res, long}));
 writeFileSync('tools/moped-tags.json', JSON.stringify({built, sets:sets.map(s => JSON.parse(s)), tags})); // the signs behind each road, so test-moped.mjs can check routes against them
