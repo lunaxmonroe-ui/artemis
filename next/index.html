@@ -465,20 +465,20 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612241900"></script>
-<script src="speeds.js?v=202612241900"></script>
-<script src="coord.js?v=202612241900"></script>
-<script src="address.js?v=202612241900"></script>
-<script src="names.js?v=202612241900"></script>
-<script src="doors.js?v=202612241900"></script>
-<script src="aim.js?v=202612241900"></script>
-<script src="shift.js?v=202612241900"></script>
-<script src="photo.js?v=202612241900"></script>
-<script src="offer.js?v=202612241900"></script>
+<script src="router.js?v=202612250300"></script>
+<script src="speeds.js?v=202612250300"></script>
+<script src="coord.js?v=202612250300"></script>
+<script src="address.js?v=202612250300"></script>
+<script src="names.js?v=202612250300"></script>
+<script src="doors.js?v=202612250300"></script>
+<script src="aim.js?v=202612250300"></script>
+<script src="shift.js?v=202612250300"></script>
+<script src="photo.js?v=202612250300"></script>
+<script src="offer.js?v=202612250300"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612241900';
+const VERSION = '202612250300';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1404,7 +1404,7 @@ async function prepImage(file, W = 1000){
   for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){ const k = (j * w + i) * 4; d[k] = d[k+1] = d[k+2] = 255 - Math.min(255, Math.abs(grey(k) - med[((j / B) | 0) * bw + ((i / B) | 0)]) * 1.9) }
   cx.putImageData(im, 0, 0); return cv;
 }
-const FULL = a => a.pc && (a.num || a.block);
+const FULL = a => (a.pc || (a.area && a.street)) && (a.num || a.block); // half a postcode ("WC1X 0") still marks a real address
 /* the addresses in a screenshot, top to bottom */
 async function readShot(file, quiet){ // quiet: the address goes into a box you can edit anyway, so no check card
   const [w] = await Promise.all([getOCR(), within(addrPack(), 9000)]); let best = [], txt = '';
@@ -1420,14 +1420,14 @@ async function readShot(file, quiet){ // quiet: the address goes into a box you 
 }
 /* show what was read before going anywhere: fix the number or street, and say which end it is */
 function scanLine(txt, a){ const L = shotLines(txt), st = a.street ? nameKey(a.street) : '', pc = String(a.pc || '').replace(/\s/g, '').toUpperCase(); return L.find(l => st && nameKey(l).includes(st)) || L.find(l => pc && l.toUpperCase().replace(/[^A-Z0-9]/g, '').includes(pc)) || '' }
-function scanGuess(txt, a, i, n){ if(n > 1) return i === 0 ? 'pickup' : 'drop'; if(a.flat) return 'drop'; const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); return d !== k ? (d ? 'drop' : 'pickup') : '' }
+function scanGuess(txt, a, i, n, L){ const h = AD.roleIn(txt, a), o = L && n > 1 ? AD.roleIn(txt, L[1 - i]) : ''; if(h && (n < 2 || (o && o !== h))) return h; if(n > 1) return i === 0 ? 'pickup' : 'drop'; if(a.flat) return 'drop'; const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); return d !== k ? (d ? 'drop' : 'pickup') : '' }
 function confirmScan(list, txt){
   learnDoors();
   return new Promise(done => {
-    const L = list.slice(0, 2), role = L.map((a, i) => scanGuess(txt, a, i, L.length));
+    const L = list.slice(0, 2), role = L.map((a, i) => scanGuess(txt, a, i, L.length, L));
     const CANT = 'Not on the map yet: add the street or postcode', how = a => { const q = AD.locate(a, me); if(!q) return a.name && !a.street && !a.pc ? `${a.name} isn’t on the map: add the postcode (or street) and Artemis will find it` : 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
       if(a.name && q.how !== 'exact') return q.how === 'postcode' ? `${a.name} isn’t on the map: you can place it yourself on the next card` : `${a.name} isn’t on the map yet: pin goes near the street number`;
-      return q.mine ? 'You’ve delivered here before: pin goes to that door' : q.how === 'exact' || q.how === 'block' ? 'Found on the map' : q.like ? `Approximate: ${a.num} isn’t on the map, so the pin goes on ${q.like}` : q.how === 'between' ? 'Number not mapped: pinned between its neighbours' : q.how === 'postcode' ? 'Add the house number and street: the postcode alone isn’t enough' : `Number ${a.num || ''} isn’t on the map yet: pin goes ${q.est && q.est !== 'nearest part of the street' ? q.est : 'near the postcode'}` };
+      return q.mine ? 'You’ve delivered here before: pin goes to that door' : q.how === 'exact' || q.how === 'block' ? 'Found on the map' : q.like ? `Approximate: ${a.num} isn’t on the map, so the pin goes on ${q.like}` : q.how === 'between' ? 'Number not mapped: pinned between its neighbours' : q.how === 'postcode' ? 'Add the house number and street: the postcode alone isn’t enough' : `Number ${a.num || ''} isn’t on the map yet: pin goes ${q.est && q.est !== 'nearest part of the street' ? q.est : a.pc ? 'near the postcode' : 'on the street: check the number when you get there'}` };
     modal(`<h3>${L.length > 1 ? 'Is this what it says?' : 'Is this the address?'}</h3>${L.map((a, i) => { const raw = scanLine(txt, a);
       return `<div style="margin:10px 0 14px"><input id="scA${i}" autocomplete="off" value="${esc(AD.text(a))}" style="font-weight:700"><p class="sub" id="scH${i}" style="margin:4px 0">${esc(how(a))}</p>${raw ? `<p class="sub" style="margin:2px 0;opacity:.7">Screenshot says: ${esc(raw)}</p>` : ''}<div class="chips" data-i="${i}"><button class="chip${role[i] === 'pickup' ? ' on' : ''}" data-r="pickup">Pickup</button><button class="chip${role[i] === 'drop' ? ' on' : ''}" data-r="drop">Drop-off</button></div></div>` }).join('')}<div class="row"><button class="btn p" id="scGo">Go</button><button class="btn" id="scNo">Cancel</button></div>`);
     let fin = false; const end = v => { if(fin) return; fin = true; done(v) };
@@ -1443,14 +1443,16 @@ function confirmScan(list, txt){
 }
 /* words on every address or screen: never a shop's name by themselves (there really is a place called "London" in Wood Green) */
 const NOT_NAME = /^(london|england|uk|gb|emea|united kingdom|greater london|north london|islington|camden|hackney|haringey|barnet|tottenham|highgate|archway|holloway|hornsey|wood green|crouch end|finsbury park|stoke newington|highbury|angel|kentish town|camden town|muswell hill|new southgate|bounds green|kings cross|dalston|shoreditch|high road|high street|uber|uber eats|deliveroo|just eat)$/i;
-const SCREEN_WORD = /^(deliver|drop|leave|meet|hand|order|item|bag|navigate|directions|start|confirm|call|message|chat|help|accept|decline|match|trip|arriv|total|includ|exclusive|verify|today|est|map|google|legend|report|show|more|details|notes?|instructions?|customer|restaurant|pin|code|going online|online|offline|you'?re|finding|contact|issue|flat|floor|unit|door|buzz|ring|ready|waiting|pick ?up|collect|picking up|continue|done|close|back|menu|home)\b/i;
+const SCREEN_WORD = /^(deliver|drop|leave|meet|hand|order|item|bag|navigate|directions|start|confirm|call|message|chat|help|accept|decline|match|trip|arriv|total|includ|exclusive|verify|today|est|map|google|legend|report|show|more|details|notes?|instructions?|customer|restaurant|pin|code|going online|online|offline|you'?re|finding|contact|issue|flat|floor|unit|door|buzz|ring|ready|waiting|pick ?up|collect|picking up|continue|done|close|back|menu|home|address|expected|view details|waybill|stop new|merchant|take photo|scan)\b/i;
 const shotLines = txt => String(txt || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.replace(/[|•·®©™_*~<>=]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
 /* the shop named on the screen, if it's right by that address (or the nearest branch, when only the name shows).
    The name has to be most of a line, not a word picked out of the address */
 function shopIn(txt, p, r = 250){
-  const L = shotLines(txt).map(l => ({l, k:nameKey(l.replace(/^(pick(ing)? ?up|collect(ing)?)( from| at)?[:\s]*/i, '').split(',')[0])})).filter(x => x.k.length >= 3 && !NOT_NAME.test(x.l.split(',')[0].trim())); let hit = null, bd = r;
+  const W = v => String(v).toLowerCase().normalize('NFKD').replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(Boolean);
+  const L = shotLines(txt).map(l => { const t = l.replace(/^(pick(ing)? ?up|collect(ing)?)( from| at)?[:\s]*/i, '').split(',')[0]; return {l, k:nameKey(t), w:W(t)} }).filter(x => x.k.length >= 3 && !NOT_NAME.test(x.l.split(',')[0].trim())); let hit = null, bd = r;
   for(const n of NAMES_L){ if(!FOODISH.test(n.x[7] || '') || n.k.length < 3 || Math.abs(n.x[2] - p.lat) > r / 100000 || NOT_NAME.test(String(n.x[0]).trim())) continue;
-    const part = Math.max(0, ...L.map(x => x.k === n.k ? 1 : n.k.length >= 4 && x.k.includes(n.k) ? n.k.length / x.k.length : x.k.length >= 6 && n.k.includes(x.k) ? x.k.length / n.k.length : 0)); if(part < 0.5) continue;
+    const nw = n.w || (n.w = W(n.x[0])), lead = x => n.k.length >= 5 && nw.length < x.w.length && nw.every((w, i) => w === x.w[i]) ? 0.75 : 0; // the name, then its branch
+    const part = Math.max(0, ...L.map(x => x.k === n.k ? 1 : Math.max(lead(x), n.k.length >= 4 && x.k.includes(n.k) ? n.k.length / x.k.length : x.k.length >= 6 && n.k.includes(x.k) ? x.k.length / n.k.length : 0))); if(part < 0.5) continue;
     const d = dist(p, {lat:n.x[2], lon:n.x[3]}) - n.k.length * 2 - (part === 1 ? 60 : 0); if(d < bd){ bd = d; hit = n } }
   return hit ? {name:hit.x[0], lat:hit.x[2], lon:hit.x[3]} : null;
 }
@@ -1470,18 +1472,20 @@ const SAYS_DROP = /deliver(ing)? to|drop.?off|leave (it )?at|meet (at|outside)|h
 /* which end is this? 'pickup', 'drop', or '' when the words don't say */
 function whichEnd(txt, p, a){
   if(a && (a.role === 'pickup' || a.role === 'drop')) return a.role;
+  const h = a ? AD.roleIn(txt, a) : ''; if(h) return h; // Uber's list puts each address under its own Pick-up or Drop-off heading
   const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); if(p.flat) return 'drop'; if(d !== k) return d ? 'drop' : 'pickup';
   return shopIn(txt, p) ? 'pickup' : nameOnShot(txt, a) || !(p.num || p.block) ? '' : 'drop' }
 async function asPickup(e){ const p = e.p; if(p.pickup) return p; const sh = shopIn(e.txt, p), nm = sh ? sh.name : nameOnShot(e.txt, e.a); let at = sh;
   if(nm && !at && (p.rough || p.near)) at = (await within(nameSearch(nm), 4000).catch(() => null) || []).filter(x => dist(x, p) < 400).sort((x, y) => dist(x, p) - dist(y, p))[0] || null;
-  return {...p, title:nm || p.title, sub:nm ? [...new Set([p.title, p.pc])].filter(Boolean).join(' · ') : p.sub, pickup:nm || p.title, food:true, ...(at ? {lat:at.lat, lon:at.lon, rough:false, near:false} : {})} }
+  return {...p, title:nm || p.title, sub:nm ? [...new Set([p.title, p.pc])].filter(Boolean).join(' · ') : p.sub, pickup:nm || p.title, food:true, said:'pickup', ...(at ? {lat:at.lat, lon:at.lon, rough:false, near:false} : {})} }
 /* one screenshot -> the ends on it: [{p, kind, txt, a}] */
 async function shotEnds(f, pre){
   const {list, txt} = pre || await readShot(f), two = list.length > 1, out = [];
   for(const a of two ? [list[0], list[list.length-1]] : list){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous) out.push({p, txt, a, kind: two ? (a.role || (a === list[0] ? 'pickup' : 'drop')) : whichEnd(txt, p, a)}) }
   if(!list.length && me){ const sh = shopIn(txt, me, 3000); if(sh) out.push({p:{title:sh.name, sub:'Nearest one to you. Check it’s the right branch', lat:sh.lat, lon:sh.lon, pc:'', num:'', street:'', food:true, pickup:sh.name}, txt, kind:'pickup'}) }
   return out }
-function rideTo(p){ showPlace(p, true); if(!p.rough) autoStart(); jobAddress() }
+function rideTo(p){ if(p.said === 'pickup' && flow.stage === 'drop' && flow.pickup && dist(p, flow.pickup) < 60) return toast('That’s the pickup you’ve just left: the drop-off is unchanged', 3500); // the pickup screen, scanned again
+  showPlace(p, true); if(!p.rough) autoStart(); jobAddress() }
 function keepDrop(e){ const was = flow.drop || null; flow.drop = placeOf(e.p); flowSave(); paintJob();
   const sub = e.p.title + (e.p.rough ? ' · needs its house number' : '');
   if(!e.kind) $('toast').classList.add('hide');
@@ -5354,7 +5358,7 @@ function jobAddress(){
   if(flow.stage === 'done') flow = {stage:'idle'};
   if(flow.stage === 'idle' && isHome(p)) return; // going home isn't a job
   if(['drop','door'].includes(flow.stage)){ stage('drop', {drop:placeOf(p), door:null}); return }
-  if(isPickup(p) && !(flow.stage === 'pickup' && flow.near && dist(p, flow.pickup) > 60)){ p.pickup = p.pickup || p.title; const d = flow.stage === 'pickup' ? flow.drop : null; flow = {}; stage('pickup', {pickup:placeOf(p), drop:d || null, near:null}); return }
+  if(isPickup(p) && (p.said === 'pickup' || !(flow.stage === 'pickup' && flow.near && dist(p, flow.pickup) > 60))){ p.pickup = p.pickup || p.title; const d = flow.stage === 'pickup' ? flow.drop : null; flow = {}; stage('pickup', {pickup:placeOf(p), drop:d || null, near:null}); return }
   const from = flow.stage === 'pickup' ? flow.pickup : soft && Date.now() - soft.t < 25 * 60000 ? {title:soft.name, pickup:soft.name, lat:soft.lat, lon:soft.lon} : null;
   const at = flow.stage === 'pickup' ? flow.near : soft && from ? {t:soft.t, lat:soft.at.lat, lon:soft.at.lon} : null;
   flow = {}; stage('drop', {pickup:from, drop:placeOf(p), near:at || null, door:null}); soft = null;

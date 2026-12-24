@@ -94,7 +94,7 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   const b = go('31C', 'Beacon Hill'), b2 = go('31C', 'Beacon Hill', 'N7 9LY'); ok(b && b.mine && M(b, door) < 8 && b2 && M(b2, door) < 8, `31C Beacon Hill: goes to the door she delivered to, with or without the postcode (one stray reading outvoted)`);
   ok(n === 2, `learned ${n} doors: not one already mapped, not one off its street, not a shop name`); ok(!go('3', 'Hillmarton Road').mine, 'a mapped house keeps its mapped spot');
   ok(go('2', 'Station Road').ambiguous && M(go('2', 'Station Road', 'N11 1QJ'), {lat:51.61195, lon:-0.13721}) < 5, '2 Station Road: learned for N11, still asks which one without a postcode');
-  A.learn([]); ok(!go('31C', 'Beacon Hill'), 'an undone drop is forgotten again') }
+  A.learn([]); const f = go('31C', 'Beacon Hill'); ok(!f || (!f.mine && f.how === 'street'), 'an undone drop is forgotten again (only the street is left: Beacon Hill has no numbers mapped)') }
 // A blank map or a script error is never silent: errors go in the ride report and lost map graphics reload the app
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
   ok(/addEventListener\('webglcontextlost'/.test(h) && /location\.reload\(\)/.test(h), 'blank map: lost graphics reload Artemis');
@@ -184,6 +184,27 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   ok(!/mapillary|maplibre-contour|setTerrain|fill-extrusion|drawBar|shapeCard|Motorbike|i-moto|mode === 'walk' \? (?!'routed-foot')|StreetViewPanorama\(/i.test(h) && /shapes, doors, drops/.test(h), 'no 3D, Mapillary, drawing, motorbike or walk mode left, and drawn routes stay in the backup');
   ok(/openTrip/.test(h) && /queueBtn/.test(h), 'multi-stop trips are still there') }
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), f = new Function(h.match(/const numIn = .*\n/)[0] + 'return numIn')(); ok(f('1-12', 7) && f('3;5;7', 5) && f('4', 4) && !f('1-12', 13) && !f('3;5', 4), 'flat 7 uses the entrance labelled 1-12') }
+// 23 Dec rides: Uber's Trip Guide list (pickup and drop-off on one screen, made-up customer names), a postcode cut short, a branch name after the brand
+{ const TG = 'Trip Guide\nPick-up +2 orders\nWaitrose Bloomsbury\nExpected by 18:23\nAddress\n23-39 The Brunswick Centre, London,\nEMEA WCIN 1AF\nView details\nDrop-off «1 order\nanna b.\nExpected by 18:38\nAddress\n10 Wells Square\nLondon, WC1X 0\nView details\nDrop-off «1 order\nsam k.\nExpected by 18:43\nSTOP NEW REQUESTS';
+  const L = A.parseAll(TG), bw = L.find(a => /brunswick/i.test(a.block || a.street)), ws = L.find(a => a.street === 'Wells Square');
+  ok(bw && ws && A.roleIn(TG, bw) === 'pickup' && A.roleIn(TG, ws) === 'drop', 'trip guide: the address under Pick-up is the pickup, the one under Drop-off the drop-off');
+  ok(ws && ws.area === 'WC1X' && bw.score - ws.score <= 6, `postcode cut short ("WC1X 0"): kept as the area, and read alongside the pickup (${ws ? A.text(ws) : 'not read'})`);
+  const q = ws && A.locate(ws); ok(q && q.how === 'street' && M(q, {lat:51.5274, lon:-0.1165}) < 80, `10 Wells Square (no numbers on the map): pinned on the street, not "not found" (${q ? Math.round(M(q, {lat:51.5274, lon:-0.1165})) + ' m' : 'nothing'})`);
+  ok(A.locate(A.parse('10 Wells Square'))?.how === 'street' && (A.locate(A.parse('10 Station Road')) || {ambiguous:true}).ambiguous, 'a short street that exists once is placed without a postcode; a common name still needs one');
+  ok(A.area('10 Wells Square, London, WC1X 0') === 'WC1X' && A.parse('Taro\n361 Holloway Road, London,\nEngland N7 ORN, GB').area === undefined, 'half a postcode with its digit is read; a whole one is left alone');
+  ok(A.roleIn('You\'ve arrived\nTaro\n361 Holloway Road, London,\nEngland N7 ORN, GB\nMerchant note: Pick up in store\nPick up 1 order', A.parse('361 Holloway Road, N7 0RN')) === '', 'a heading below the address, or "pick up in store", says nothing');
+  const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'), grab = (a, b) => h.slice(h.indexOf(a), h.indexOf(b, h.indexOf(a)));
+  const src = [h.match(/function dist\(a, b\)\{[\s\S]*?\n\}\n/)[0], h.match(/function postcodeOf\(s\).*\n/)[0], h.match(/const nameKey = .*\n/)[0], h.match(/const FOODISH = .*\n/)[0], grab('const NOT_NAME', '/* ---------- both ends'), h.match(/const SAYS_DROP = .*\n/)[0], h.match(/function scanGuess\(.*\n/)[0], grab('function whichEnd(', 'async function asPickup')].join('\n');
+  const NL = J('names.json').map(x => ({x, k:new Function('return ' + h.match(/const nameKey = (.*);\n/)[1])()(x[0])}));
+  const [shopIn, nameOnShot, scanGuess] = new Function('AD', 'NAMES_L', src + '\nreturn [shopIn, nameOnShot, scanGuess]')(A, NL);
+  const bq = A.locate(bw), sh = shopIn(TG, bq), real = {lat:51.524749, lon:-0.123983};
+  ok(sh && /waitrose/i.test(sh.name) && M(sh, real) < 30, `"Waitrose Bloomsbury" finds the Waitrose by the Brunswick Centre: ${sh ? Math.round(M(sh, real)) : '-'} m from where she collected, was ${Math.round(M(bq, real))} m`);
+  ok(nameOnShot(TG, bw) === 'Waitrose Bloomsbury', `the name above "Address" is the shop, not the word Address (${nameOnShot(TG, bw)})`);
+  ok(scanGuess(TG, ws, 1, 2, [bw, ws]) === 'drop' && scanGuess(TG, bw, 0, 1, [bw]) === 'pickup' && scanGuess(TG, ws, 0, 1, [ws]) === 'drop', 'check card: Pickup or Drop-off ticked from the heading, even with one address');
+  ok(!shopIn('Pizza Union Kings Cross\n25 Pentonville Road, N1 9HH', {lat:51.5313, lon:-0.1196}) || /pizza union/i.test(shopIn('Pizza Union Kings Cross\n25 Pentonville Road, N1 9HH', {lat:51.5313, lon:-0.1196}).name), 'a brand then its branch never matches a different shop');
+  const ra = h.slice(h.indexOf('function rideTo('), h.indexOf('function keepDrop(')), ja = h.slice(h.indexOf('function jobAddress()'), h.indexOf('/* log the pickup'));
+  ok(/said:'pickup'/.test(grab('async function asPickup', 'async function shotEnds')) && /p\.said === 'pickup' && flow\.stage === 'drop' && flow\.pickup && dist\(p, flow\.pickup\) < 60\) return toast/.test(ra) && /isPickup\(p\) && \(p\.said === 'pickup' \|\|/.test(ja), 'a screen that says pickup never becomes the drop-off (the Taro job of 23 Dec)');
+  ok(new Function(h.match(/const FULL = .*\n/)[0] + 'return FULL')()(ws), 'the drop-off with half a postcode is offered on the check card, not dropped') }
 // Saved doors: the cloud copy, matching, search with no signal, and which side of you the door is on
 { const D = need('../next/doors.js'), norm = s => String(s || '').toLowerCase().replace(/\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/g, '').replace(/\b(flat|london|uk)\b/g, '').replace(/[^a-z0-9]/g, ''), okp = p => p.lat > 51.28 && p.lat < 51.7 && p.lon > -.52 && p.lon < .34;
   const T0 = Date.parse('2026-12-22T12:00:00Z'), phone = () => ({doors:[], notes:{}, ids:{}}), note = P => m => P.notes[m.id] || '', id = (t, x) => t.toString(36) + x;
