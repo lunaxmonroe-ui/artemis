@@ -81,6 +81,7 @@ O.climb = (c, h, span = 1000) => { const S = []; let d = 0, best = 0;
    Said: "Accept. 6 pounds 60, 22 minutes, 2.4 miles, in zone, door on left" / "Skip. 6 pounds, 38 minutes, 4.1 miles, outside zone". The hourly rate is only said when it's the reason to skip */
 const quid = v => '£' + (Number.isInteger(v) ? v : v.toFixed(2)), one = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, pence = v => { const p = Math.round(v * 100); return one(Math.floor(p / 100), 'pound') + (p % 100 > 9 ? ' ' + p % 100 : p % 100 ? ` and ${p % 100} pence` : '') };
 /* close ones are hers to decide: a bit under her rate in the zone (£10.50 to £12), or well over it outside (£15+). Shares of her rate, so they move with it. Never under her minimum or up a steep hill */
+O.SPEED = 6.25; // m/s, 22.5 km/h: her usual pace, one fixed speed for every offer (her choice), so a slow evening can't change the answers
 O.CLOSE = 0.875; O.WORTH = 1.25;
 /* minutes added to Uber's own when a job has two orders, before it's judged: another counter to wait at, another door to find. same: the add-on is from the restaurant she's already going to */
 O.EXTRA = 5; O.DOUBLE = 4; O.spare = ({extra, same, orders}) => extra ? (same ? 0 : O.EXTRA) : orders > 1 ? O.DOUBLE : 0;
