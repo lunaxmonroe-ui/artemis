@@ -5654,7 +5654,7 @@ const ruleSay = {ride:v => '£' + v.toFixed(2), perHour:v => '£' + v.toFixed(2)
 openRules = (d = {...OF.RULES, ...ofRules}) => {
   d.off = [...(d.off || [])]; const line = (k, name, sub) => `<div class="rule"><span>${name}<small>${sub}</small></span><button data-k="${k}" data-d="-1" aria-label="${name}, less">−</button><b id="ru_${k}"></b><button data-k="${k}" data-d="1" aria-label="${name}, more">+</button></div>`;
   const rt = OF.real(S.get('ofReal', []));
-  modal(`<h3>Offer rules</h3>${rt.n >= 5 ? `<p class="sub">Your last ${rt.n} jobs took ${rt.pct > 0 ? rt.pct + '% longer than' : rt.pct < 0 ? -rt.pct + '% less than' : 'as long as'} Uber said</p>` : ''}${line('ride', 'Pay per 10 min riding', 'To the pickup and on to the door')}${line('perHour', 'Pay per hour', 'With the waiting as well')}${line('minPay', 'Smallest offer', 'Skip anything under')}${line('climb', 'Steepest hill', 'Climb in 1 km. 25 skips Highgate Hill')}
+  modal(`<h3>Offer rules</h3>${rt.n >= 5 ? `<p class="sub">Jobs usually take ${rt.pct > 0 ? rt.pct + '% longer than' : rt.pct < 0 ? -rt.pct + '% less time than' : 'as long as'} Uber’s offer says</p>` : ''}${line('ride', 'Pay per 10 min riding', 'To the pickup and on to the door')}${line('perHour', 'Pay per hour', 'With the waiting as well')}${line('minPay', 'Smallest offer', 'Skip anything under')}${line('climb', 'Steepest hill', 'Climb in 1 km. 25 skips Highgate Hill')}
     <p style="font-weight:700;margin:14px 0 6px">Count drops next to your zone</p><div class="chips" id="ruAreas">${OF.AREAS.map(a => `<button class="chip" data-a="${a.id}">${a.name}</button>`).join('')}</div>
     <div class="row"><button class="btn" id="ruZone">Move zone edge</button><button class="btn" id="ruReset">Original rules</button></div><div class="row"><button class="btn p" id="ruSave">Save</button><button class="btn" id="ruNo">Cancel</button></div>`);
   const paint = () => { for(const k of Object.keys(ruleSay)) $('ru_' + k).textContent = ruleSay[k](d[k]); $('ruAreas').querySelectorAll('[data-a]').forEach(b => { const on = !d.off.includes(b.dataset.a); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) }) }; paint();
@@ -5686,7 +5686,7 @@ async function offerStart(o){
   offerGo(o, name, at, drop) }
 function offerGo(o, name, at, drop){
   const pk = {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon}; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
-  S.set('ofLive', o.answer.uber_min > 0 ? {id:o.id, name, t:Date.parse(o.created_at) || Date.now(), uber:o.answer.uber_min, orders:o.answer.orders || 1} : null);
+  S.set('ofLive', o.answer.uber_min > 0 ? {id:o.id, name, t:Date.parse(o.created_at) || Date.now(), uber:o.answer.uber_min, orders:o.answer.extra ? 2 : o.answer.orders || 1} : null);
   flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || ''}); goTo(flow.pickup);
   askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'Go', cls:'y'}, {t:'Routes', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true) }}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
 /* where the job she's on ends (or the one queued after it), so the Shortcut times a mid-trip offer from there. Sent the moment it changes: Artemis is usually behind Uber when the offer comes */
@@ -5697,7 +5697,7 @@ async function busySend(){ const b = busyNow(), sig = b ? JSON.stringify(b) : ''
 const ofOpen = () => S.get('ofAsk', []).filter(o => Date.now() - Date.parse(o.created_at) < 60 * 60000), ofSame = o => (o.answer.pay || '') + (o.answer.pickup?.name || '');
 function ofTook(o){ const k = ofSame(o), free = () => ['idle', 'done'].includes(flow.stage), end = () => S.set('ofAsk', ofOpen().filter(x => ofSame(x) !== k)); S.set('ofAsk', [...ofOpen().filter(x => ofSame(x) !== k), o]);
   askShow({kind:'took ' + k, ms:45000, title:free() ? 'Did you take it?' : 'Did you take the next job?', sub:[o.answer.pickup?.name, o.answer.pay ? '£' + (+o.answer.pay).toFixed(2) : ''].filter(Boolean).join(' · '), until:() => ofOpen().some(x => ofSame(x) === k),
-    btns:[{t:free() ? 'Yes, load it' : 'Yes, do it next', cls:'y', fn:() => { end(); if(free()) return offerStart(o).catch(() => toast('Couldn’t load it. Paste or scan the address')); ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext); busySend() }}, {t:'No', fn:end}]}) }
+    btns:[{t:free() ? 'Yes, load it' : 'Yes, do it next', cls:'y', fn:() => { end(); const L = S.get('ofLive', null); if(o.answer.extra && L) S.set('ofLive', {...L, orders:2}); /* an add-on stretches the job, so it's no match for the first offer's minutes */ if(free()) return offerStart(o).catch(() => toast('Couldn’t load it. Paste or scan the address')); ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext); busySend() }}, {t:'No', fn:end}]}) }
 setTimeout(() => { for(const o of ofOpen()) ofTook(o) }, 1200);
 async function offerCheck(){
   if(ofBusy || document.visibilityState !== 'visible') return; ofBusy = true;
