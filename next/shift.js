@@ -51,6 +51,19 @@ function spots(pickups, pins, now, o = {}){
   return {busiest:best, mine:pinned};
 }
 
-const api = {kitchen, pro, spots, SLOW, PER_ORDER, TIERS};
+/* where to wait, from what jobs really paid an hour, the wait before them included (offer_log). Tips are left out, as they're luck, and so are jobs whose pay isn't certain.
+   rows [{at, pay, real_min, wait_min, from_town, delivered_at, taken, sure, source}], towns [[name, lat, lon]], me {lat, lon}, o.inZone(town) */
+const REACH = 2000, NEAR = 700, DOUBT = 4, MIN_JOBS = 8, GAIN = 0.6; // metres they'd ride to wait; how far a job's pay counts; hours of the usual rate mixed in, so a few good jobs can't win; jobs taken from that very spot; £ an hour worth moving for
+function better(rows, towns, me, o = {}){
+  const at = {}; for(const t of towns || []) at[t[0]] = {lat:t[1], lon:t[2]};
+  const L = (rows || []).filter(r => r.taken && r.sure !== false && r.source !== 'test' && r.pay > 0 && r.real_min > 0).map(r => ({...r, t:Date.parse(r.at), end:Date.parse(r.delivered_at) || 0})).sort((a, b) => a.t - b.t), J = [];
+  L.forEach((r, i) => { const p = at[r.from_town]; let w = r.wait_min; if(w == null){ const g = i && L[i - 1].end ? (r.t - L[i - 1].end) / 60000 : -1; w = g >= 0 && g <= 45 ? g : 5 } if(p) J.push({p, pay:+r.pay, h:(+r.real_min + +w) / 60}) });
+  const H = J.reduce((s, j) => s + j.h, 0); if(!me || J.length < 40) return null; const mid = J.map(j => j.pay / j.h).sort((a, b) => a - b)[J.length >> 1]; for(const j of J) j.pay = Math.min(j.pay, mid * 1.8 * j.h); /* one lucky job counts as a good one, no more */ const usual = J.reduce((s, j) => s + j.pay, 0) / H;
+  const score = c => { let pay = usual * DOUBT, h = DOUBT, n = 0; for(const j of J){ const w = Math.exp(-((M(c, j.p) / NEAR) ** 2) / 2); pay += w * j.pay; h += w * j.h; if(M(c, j.p) <= NEAR) n++ } return {rate:pay / h, n} };
+  const here = {...me, ...score(me)}, all = Object.entries(at).filter(([n]) => !o.inZone || o.inZone(at[n])).map(([name, p]) => ({name, ...p, ...score(p), away:M(me, p)})).filter(c => c.away <= (o.reach || REACH) && c.n >= MIN_JOBS).sort((a, b) => b.rate - a.rate), top = all[0]; if(!top) return null;
+  const go = top.away > 400 && top.rate - here.rate >= GAIN; return {go, name:top.name, lat:top.lat, lon:top.lon, away:top.away, rate:top.rate, here:here.rate, n:top.n, usual};
+}
+
+const api = {kitchen, pro, spots, better, SLOW, PER_ORDER, TIERS};
 if(typeof module === 'object' && module.exports) module.exports = api; else root.ArtemisShift = api;
 })(this);

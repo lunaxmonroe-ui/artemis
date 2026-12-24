@@ -82,6 +82,10 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   ok(!(A.parse('Camla House', true) || {}).block, 'a typed name alone is not swapped for another building'); const far = A.parse('Cameron House, 12 Hornsey Road, London N7'); ok(far && far.block !== 'Cameron House' && far.num === '12', `same-named block across town not used: ${far && A.text(far)}`);
   const real = A.parse('Cambridge House', true); ok(!real || real.block === 'Cambridge House', 'real names still match exactly') }
 // Shift extras: slow kitchens, waiting spots, Uber Pro counter
+{ const X = need('../next/shift.js'), T = [['A', 51.55, -.12], ['B', 51.56, -.12], ['Far', 51.62, -.12]], R = (n, town, pay, x = {}) => Array.from({length:n}, (_, i) => ({at:new Date(1.79e12 + i * 7.2e6).toISOString(), pay, real_min:30, wait_min:5, from_town:town, taken:true, sure:true, source:'uber', ...x})), at = {lat:51.55, lon:-.12};
+  const g = X.better([...R(40, 'A', 5), ...R(30, 'B', 8), ...R(30, 'Far', 20)], T, at); ok(g.go && g.name === 'B' && g.rate > g.here, 'where to wait: a close place that clearly paid more, never a far one');
+  ok(!X.better([...R(40, 'A', 6), ...R(30, 'B', 6.1)], T, at).go && !X.better([...R(45, 'A', 5), ...R(3, 'B', 30)], T, at).go, 'about the same, or only a few lucky jobs: stay');
+  ok(!X.better([...R(40, 'A', 5), ...R(30, 'B', 5, {tip:20}), ...R(30, 'B', 20, {sure:false}), ...R(30, 'B', 20, {source:'test'})], T, at).go && X.better(R(39, 'A', 5), T, at) === null, 'tips, uncertain pay and tests don’t count; under 40 jobs it says nothing') }
 { const X = need('../next/shift.js');
   ok(!X.kitchen([]) && X.kitchen([300, 420, 360]).slow === false, 'kitchen: 6 min usual is not slow');
   const k = X.kitchen([200, 700, 660, 900, 30000]); ok(k.slow && k.med === 680, `kitchen: 10+ min usual is slow (${k.med} s), a forgotten 8-hour timer ignored`);
