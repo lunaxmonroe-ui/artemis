@@ -465,21 +465,21 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612262100"></script>
-<script src="router.js?v=202612262100"></script>
-<script src="speeds.js?v=202612262100"></script>
-<script src="coord.js?v=202612262100"></script>
-<script src="address.js?v=202612262100"></script>
-<script src="names.js?v=202612262100"></script>
-<script src="doors.js?v=202612262100"></script>
-<script src="aim.js?v=202612262100"></script>
-<script src="shift.js?v=202612262100"></script>
-<script src="photo.js?v=202612262100"></script>
-<script src="offer.js?v=202612262100"></script>
+<script src="vehicles.js?v=202612262200"></script>
+<script src="router.js?v=202612262200"></script>
+<script src="speeds.js?v=202612262200"></script>
+<script src="coord.js?v=202612262200"></script>
+<script src="address.js?v=202612262200"></script>
+<script src="names.js?v=202612262200"></script>
+<script src="doors.js?v=202612262200"></script>
+<script src="aim.js?v=202612262200"></script>
+<script src="shift.js?v=202612262200"></script>
+<script src="photo.js?v=202612262200"></script>
+<script src="offer.js?v=202612262200"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612262100';
+const VERSION = '202612262200';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1252,7 +1252,7 @@ function addrPlace(a, q){
   if(q.mine) p.been = true; if(a.block) p.block = true; if(rough) p.rough = true; if(q.est) p.est = q.est; if(q.like) p.like = q.like; if(!rough && q.off > 20) p.near = true; return p;
 }
 const noNum = p => !!p && !p.num && !p.block && !p.food && !p.pickup && !p.rough && !!p.street && normAddr(p.title) === normAddr(p.street) && !findDoorMark(p), NO_NUM = 'No house number. Check Uber for the entrance';
-const SURE = p => p.rough ? '' : noNum(p) ? NO_NUM : p.like ? `Approximate: ${p.num} isn’t on the map, so the pin is on ${p.like}` : p.near ? `House not on the map yet: pin is within about ${Math.ceil(p.off / 10) * 10} m${p.est && p.est !== 'nearest part of the street' ? ', ' + p.est : ''}` : p.been ? 'You’ve delivered here before' : p.how === 'between' ? 'Pinned between its neighbours' : '';
+const SURE = p => p.rough ? '' : p.how === 'fsa' ? `Exact door not on the map: pin is within about ${p.off} m. Check the shop front` : noNum(p) ? NO_NUM : p.like ? `Approximate: ${p.num} isn’t on the map, so the pin is on ${p.like}` : p.near ? `House not on the map yet: pin is within about ${Math.ceil(p.off / 10) * 10} m${p.est && p.est !== 'nearest part of the street' ? ', ' + p.est : ''}` : p.been ? 'You’ve delivered here before' : p.how === 'between' ? 'Pinned between its neighbours' : '';
 /* the house isn't known: ask for it here on the card. No pin and no route until there's a real door */
 async function pickNumber(p){
   const box = $('cNums'); box.classList.add('hide'); $('card').classList.remove('asking'); if(!p.rough) return;
@@ -1481,8 +1481,8 @@ function whichEnd(txt, p, a){
   const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); if(p.flat) return 'drop'; if(d !== k) return d ? 'drop' : 'pickup';
   return shopIn(txt, p) ? 'pickup' : nameOnShot(txt, a) || !(p.num || p.block) ? '' : 'drop' }
 async function asPickup(e){ const p = e.p; if(p.pickup) return p; const sh = shopIn(e.txt, p), nm = sh ? sh.name : nameOnShot(e.txt, e.a); let at = sh;
-  if(nm && !at && (p.rough || p.near)) at = (await within(nameSearch(nm), 4000).catch(() => null) || []).filter(x => dist(x, p) < 400).sort((x, y) => dist(x, p) - dist(y, p))[0] || null;
-  return {...p, title:nm || p.title, sub:nm ? [...new Set([p.title, p.pc])].filter(Boolean).join(' · ') : p.sub, pickup:nm || p.title, food:true, said:'pickup', via:'', ...(at ? {lat:at.lat, lon:at.lon, rough:false, near:false} : {})} }
+  if(nm && !at && (p.rough || p.near)) at = (await within(nameSearch(nm), 4000).catch(() => null) || []).filter(x => dist(x, p) < 400 && (!x.near || p.rough)).sort((x, y) => dist(x, p) - dist(y, p))[0] || null;
+  return {...p, title:nm || p.title, sub:nm ? [...new Set([p.title, p.pc])].filter(Boolean).join(' · ') : p.sub, pickup:nm || p.title, food:true, said:'pickup', via:'', ...(at ? {lat:at.lat, lon:at.lon, rough:false, near:!!at.near, ...(at.near ? {off:at.off, how:at.how} : {})} : {})} }
 /* '18:38' -> that moment, the nearest one to now (just after midnight, 23:50 was yesterday) */
 function byTime(s){ const m = /^(\d\d):(\d\d)$/.exec(s || ''); if(!m) return null; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); const gap = d - Date.now(); return +d + (gap > 432e5 ? -864e5 : gap < -432e5 ? 864e5 : 0) }
 const byClock = t => new Date(t).toTimeString().slice(0, 5);
@@ -1564,8 +1564,8 @@ $('scanFile').onchange = async () => {
     if(!busy && dest){ const sh = shopIn(txt, dest); if(sh && (two || !/flat/i.test(dest.sub || ''))){ showPlace({...dest, title:sh.name, sub:[...new Set([dest.title, dest.pc])].filter(Boolean).join(' · '), lat:sh.lat, lon:sh.lon, rough:false, pickup:sh.name, food:true}, true); if(ok !== true) ok = true }
       else { const nm = /deliver(ing)? to|drop.?off|leave at|meet at/i.test(txt) && !/pick\s?up|collect/i.test(txt) && !two ? '' : nameOnShot(txt, a);
         if(nm){ const p0 = dest; let at = null; // known by name anywhere near that address? then go to its own door, not the middle of the postcode
-          if(p0.rough || p0.near) at = (await within(nameSearch(nm), 4000).catch(() => null) || []).filter(x => dist(x, p0) < 400).sort((x, y) => dist(x, p0) - dist(y, p0))[0] || null;
-          if(dest === p0){ showPlace({...p0, title:nm, sub:[...new Set([p0.title, p0.pc])].filter(Boolean).join(' · '), ...(at ? {lat:at.lat, lon:at.lon, rough:false, near:false} : {}), pickup:nm, food:true}, true); if(at) ok = true } }
+          if(p0.rough || p0.near) at = (await within(nameSearch(nm), 4000).catch(() => null) || []).filter(x => dist(x, p0) < 400 && (!x.near || p0.rough)).sort((x, y) => dist(x, p0) - dist(y, p0))[0] || null;
+          if(dest === p0){ showPlace({...p0, title:nm, sub:[...new Set([p0.title, p0.pc])].filter(Boolean).join(' · '), ...(at ? {lat:at.lat, lon:at.lon, rough:false, near:!!at.near, ...(at.near ? {off:at.off, how:at.how} : {})} : {}), pickup:nm, food:true}, true); if(at) ok = true } }
         else if(two) dest.pickup = dest.title } }
     const nextP = two && !busy ? await resolvePlace(list[list.length-1]) : null;
     if(ok === true) autoStart(); jobAddress();
@@ -5176,8 +5176,9 @@ async function packNameList(){
 let FOOD = null, FOOD_L = [];
 function foodList(){
   if(FOOD) return FOOD; const wk = Math.floor(Date.now() / 6048e5), k = 'pack:food1:' + wk;
-  FOOD = (async () => { const d = await packKeep('food', k, '../pack/food.json?w=1.' + wk, 'pack:food1:' + (wk - 1));
-    return FOOD_L = d.places.map(x => ({x, k:nameKey(x[0]), kb:''})) })();
+  FOOD = (async () => { const more = packKeep('foodmore', 'pack:foodmore1:' + wk, '../pack/food-more.json?w=1.' + wk, 'pack:foodmore1:' + (wk - 1)).catch(() => null); // the ones on the agency's own pin: x[9] = how far off it can be
+    const d = await packKeep('food', k, '../pack/food.json?w=1.' + wk, 'pack:food1:' + (wk - 1)), list = (L, off) => L.map(x => ({x:off ? [...x, off] : x, k:nameKey(x[0]), kb:''}));
+    FOOD_L = list(d.places); const m = await within(more, 3000); if(m && m.places) FOOD_L = [...FOOD_L, ...list(m.places, m.off || 50)]; else more.then(m => { if(m && m.places) FOOD_L = [...FOOD_L, ...list(m.places, m.off || 50)] }); return FOOD_L })();
   FOOD.catch(() => { setTimeout(() => { FOOD = null }, 15000) }); return FOOD;
 }
 const CUISINE_ICO = [
@@ -5246,20 +5247,21 @@ async function nameSearch(v, local){
   let q = String(v || '').trim(); const key = nameKey(q); if(key.length < 3 || !window.ArtemisNames) return [];
   let c = me || HUB, near = null; const ck = [key, !!local, c.lat.toFixed(2), c.lon.toFixed(2)].join('|');
   if(nameCache.has(ck)) return nameCache.get(ck);
-  const row = (name, lat, lon, num, street, pc, cat, cuisine) => { const d = dist(c, {lat, lon});
-    return {ico:placeIco(name, cat, cuisine), title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d)].filter(Boolean).join(', '), addr:num && street ? num + ' ' + street : street, lat, lon, pc, num:'', street, d, ...(/^(fitness_centre|sports_centre|hotel|hostel|guest_house|apartment|office|hospital|clinic|doctors|dentist|school|college|university|library|police|community_centre|theatre|cinema|bank|post_office|student_accommodation)$/.test(cat) ? {} : {food:true, pickup:name})} }; // you drop off at these, not collect
+  const row = (name, lat, lon, num, street, pc, cat, cuisine, off) => { const d = dist(c, {lat, lon});
+    return {ico:placeIco(name, cat, cuisine), title:name, sub:[num && street ? num + ' ' + street : street, pc, '~' + fmtDist(d), off && 'approximate pin'].filter(Boolean).join(', '), ...(off ? {near:true, off, how:'fsa'} : {}), addr:num && street ? num + ' ' + street : street, lat, lon, pc, num:'', street, d, ...(/^(fitness_centre|sports_centre|hotel|hostel|guest_house|apartment|office|hospital|clinic|doctors|dentist|school|college|university|library|police|community_centre|theatre|cinema|bank|post_office|student_accommodation)$/.test(cat) ? {} : {food:true, pickup:name})} }; // you drop off at these, not collect
   await Promise.all([within(packNameList(), 6000), within(foodList(), 4000), within(addrPack(), 4000)]);
   const A = AD && AD.ready() ? AD : null, F = ArtemisNames.find(q, [...NAMES_L, ...FOOD_L], {from:c, lines:A && AR && AR.ready() ? AR.lines : null, centre:A && A.centre});
   const own = doorHits(v).filter(h => h.d.name).slice(0, 3).map(h => { const x = doorPlace(h.d); return {...x, d:dist(c, x)} }); // a door you saved needs no signal
-  let L = F.map(({n}) => row(n.x[0], n.x[2], n.x[3], n.x[4], n.x[5], n.x[6], n.x[7], n.x[8]));
+  let L = F.map(({n}) => row(n.x[0], n.x[2], n.x[3], n.x[4], n.x[5], n.x[6], n.x[7], n.x[8], n.x[9]));
   if(!L.length || F.far){ const had = namesFound(v).map(x => row(...x)).sort((a, b) => a.d - b.d); if(had.length){ L = [...had, ...L]; F.far = false } }
-  if(!L.length && !own.length && !local){ // not on the phone: ask the live servers, within about 8 km, round the place you named if there is one
-    const sp = await within(areaSplit(q), 3000); if(sp){ q = sp.name; c = near = sp.at }
+  const soft = L.length && L.every(x => x.near) ? L : null; // only approximate pins: a quick look for the exact one
+  if((!L.length || soft) && !own.length && !local){ // not on the phone: ask the live servers, within about 8 km, round the place you named if there is one
+    const sp = soft ? null : await within(areaSplit(q), 3000); if(sp){ q = sp.name; c = near = sp.at }
     const rx = q.replace(/[’‘`']/g, '').replace(/[\\"]/g, '').replace(/[.*+?^${}()|[\]]/g, '\\$&').split('').join("['’]?");
     const bb = [c.lat - 0.072, c.lon - 0.116, c.lat + 0.072, c.lon + 0.116].map(x => x.toFixed(2)).join(','); // all of London was too much to ask: it timed out
-    try{ const d = await overpass(`[out:json][timeout:10];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["leisure"](${bb});nwr["brand"~"${rx}",i]["leisure"](${bb}););out center tags 15;`, 8000, 'name search', 2);
+    try{ const d = await overpass(`[out:json][timeout:10];(nwr["name"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["shop"](${bb});nwr["brand"~"${rx}",i]["amenity"](${bb});nwr["name"~"${rx}",i]["leisure"](${bb});nwr["brand"~"${rx}",i]["leisure"](${bb}););out center tags 15;`, soft ? 2500 : 8000, 'name search', 2);
       const X = (d.elements || []).map(el => { const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if(lat == null) return null;
-        return [t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '', t.amenity || t.shop || t.leisure, (t.cuisine || '').split(';')[0]] }).filter(Boolean); if(X.length) namesKeep(v, X); L = X.map(x => row(...x)) }catch(e){}
+        return [t.name || t.brand, lat, lon, t['addr:housenumber'] || '', t['addr:street'] || '', t['addr:postcode'] || '', t.amenity || t.shop || t.leisure, (t.cuisine || '').split(';')[0]] }).filter(Boolean); if(X.length) namesKeep(v, X); L = X.map(x => row(...x)); if(soft) L.push(...soft.filter(s => !L.some(x => !x.near && dist(x, s) < 250))) }catch(e){}
     L.sort((a, b) => a.d - b.d); if(near) L = L.filter(x => x.d < 3000); // you named a place: only show ones there
   }
   // neither list has every new place: if nothing turned up close by, ask Mapbox's places list too
@@ -5429,7 +5431,7 @@ function askTwo(){ if(flow.drop && flow.dr2) askShow({kind:'two', gone:true, ms:
 function nextDrop(p, job, was){ dlJob = {id:uid(), restaurant:job.restaurant, pickedUp:Date.now(), pkArrived:null, pkBike:null, pkDoor:job.pkDoor, trace:me ? [[r5(me.lon), r5(me.lat), 0]] : [], eta:null}; dlSave(); stage('drop', {drop:placeOf(p), dr2:null, second:true, was:was || null, done:null, door:null, at:null, nope:null}) }
 /* an add-on she took: its restaurant and drop-off join the job she's on */
 async function addOrder(o){ const k = o.answer.pickup, name = k && k.name; let at = k && k.lat ? k : k && CO.ok(k.maybe) ? k.maybe : null; if(!at && name) at = (await within(nameSearch(name), 5000, []) || []).filter(x => !me || dist(me, x) < 4000)[0] || null;
-  const d = await offerDrop(o); if(!['pickup', 'drop', 'door'].includes(flow.stage)) return offerStart(o); ohTake(o, true); const pk = at && {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon}; flow.two = true; flow.second = false;
+  const d = await offerDrop(o); if(!['pickup', 'drop', 'door'].includes(flow.stage)) return offerStart(o); ohTake(o, true); const pk = at && {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon, ...(at.near ? {near:true, off:at.off, how:at.how} : {})}; flow.two = true; flow.second = false;
   if(d && !flow.dr2 && !sameStop(flow.drop, d)){ if(flow.drop) flow.dr2 = d; else { flow.drop = d; flow.hid = 1 } }
   if(!pk) toast('Added. Scan ' + (name || 'the restaurant') + '’s address: it isn’t on the map', 5000);
   else if(flow.stage === 'pickup'){ if(dist(pk, flow.pickup) >= 60 && !flow.pk2) flow.pk2 = pk; toast(flow.pk2 ? 'Added: ' + name + ' is next' : 'Added: same restaurant', 4000) }
@@ -5816,11 +5818,11 @@ async function offerStart(o){
   if(!at) return askShow({kind:'offer', gone:true, ms:25000, title:`Couldn’t find ${name || 'the pickup'} on the map`, sub:'Paste or scan its address from Uber', pair:drop ? [{p:null, name:'Pickup', none:'Not on the map'}, {p:{...drop}, name:'Drop-off', side:o.answer.side}] : null, btns:[{t:'OK', cls:'y'}]});
   offerGo(o, name, at, drop) }
 function offerGo(o, name, at, drop){
-  const pk = {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon}; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
+  const pk = {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon, ...(at.near ? {near:true, off:at.off, how:at.how} : {})}; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
   ohTake(o); S.set('ofLive', o.answer.uber_min > 0 ? {id:o.id, name, t:Date.parse(o.created_at) || Date.now(), uber:o.answer.uber_min, orders:o.answer.extra ? 2 : o.answer.orders || 1} : null);
   const two = o.answer.orders > 1, n2 = two && (o.answer.pickup.all || []).find(n => nameKey(n) !== nameKey(name)) || '';
   flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || '', two, hid:two && o.answer.drop && o.answer.drop.hidden ? 1 : 0, pk2n:n2}); goTo(flow.pickup); const f0 = flow;
-  if(n2) within(nameSearch(n2, false), 6000, []).then(L => { if(flow !== f0 || flow.stage !== 'pickup' || flow.pk2 || flow.pk1) return; const x = (L || []).filter(x => dist(x, pk) < 2500).sort((a, b) => dist(a, pk) - dist(b, pk))[0]; if(!x) return; flow.pk2n = ''; if(dist(x, pk) >= 60) flow.pk2 = placeOf({title:n2, pickup:n2, food:true, lat:x.lat, lon:x.lon}); flowSave(); paintJob() }).catch(() => {}); // the double's other restaurant
+  if(n2) within(nameSearch(n2, false), 6000, []).then(L => { if(flow !== f0 || flow.stage !== 'pickup' || flow.pk2 || flow.pk1) return; const x = (L || []).filter(x => dist(x, pk) < 2500).sort((a, b) => dist(a, pk) - dist(b, pk))[0]; if(!x) return; flow.pk2n = ''; if(dist(x, pk) >= 60) flow.pk2 = placeOf({title:n2, pickup:n2, food:true, lat:x.lat, lon:x.lon, ...(x.near ? {near:true, off:x.off, how:x.how} : {})}); flowSave(); paintJob() }).catch(() => {}); // the double's other restaurant
   askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:n2 ? 'Then ' + n2 : drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:drop && flow.hid ? 'Last drop-off' : 'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'Go', cls:'y'}, {t:'Routes', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true) }}, {t:'Not mine', fn:() => { ohDrop(); if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
 /* where the job she's on ends (or the one queued after it), so the Shortcut times a mid-trip offer from there. Sent the moment it changes: Artemis is usually behind Uber when the offer comes */
 let busyOn = false; const busyNow = () => { const q = ofNext && ofNext.o.answer.drop, d = q && q.lat ? q : ['pickup', 'drop', 'door'].includes(flow.stage) ? [flow.dr2, flow.drop].find(x => x && !x.rough) : null, pk = flow.stage === 'pickup' ? [flow.pickup, flow.pk2].filter(Boolean).map(wayName) : []; return d && CO.ok(d) ? {lat:+(+d.lat).toFixed(5), lon:+(+d.lon).toFixed(5), ...(pk.length ? {pk} : {})} : null }; // pk: restaurants not collected from yet, so an add-on from the same one is seen for what it is
