@@ -64,7 +64,7 @@ A.ready = () => !!D;
 A.inBox = p => !!p && p.lat >= 51.515 && p.lat <= 51.618 && p.lon >= -0.170 && p.lon <= -0.035;
 A.has = street => !!(D && street && D.street.has(key(street)));
 /* "2 Station Road, N11": half a postcode still says which one. '' if there's none, or a whole postcode */
-A.area = function(text){ const t = String(text || '').trim(); if(!D || /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(t)) return ''; const m = t.replace(/[\s,]+(london|uk|united kingdom)\b/gi, '').match(/[\s,]([A-Z]{1,2}\d[A-Z\d]?)[\s,.]*$/i), o = m && m[1].toUpperCase(); return o && OUT.test(o) && areaPts(o).length ? o : '' };
+A.area = function(text){ const t = String(text || '').trim(); if(!D || /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(t)) return ''; const m = t.replace(/[\s,]+(london|uk|united kingdom)\b/gi, '').match(/[\s,]([A-Z]{1,2}\d[A-Z\d]?)(?:\s+\d)?[\s,.]*$/i), o = m && m[1].toUpperCase(); return o && OUT.test(o) && areaPts(o).length ? o : '' };
 const areaPts = o => { if(!D.areas){ D.areas = new Map(); for(const p in D.pcc){ const k = p.split(' ')[0]; if(!D.areas.has(k)) D.areas.set(k, []); D.areas.get(k).push({lat:D.pcc[p][0], lon:D.pcc[p][1]}) } } return D.areas.get(o) || [] };
 A.inArea = (p, o) => p.pc ? p.pc.split(' ')[0] === o : areaPts(o).some(c => M(c, p) < 200);
 A.key = key;
@@ -174,9 +174,26 @@ A.parseAll = function(text, typed){
     const w = []; for(let e = q + 2; e < n && w.length < 4 && toks[e].li - toks[q+1].li <= 1; e++){ const r = toks[e].raw; if(!/^[A-Za-z][A-Za-z'’-]+$/.test(r) || SKIP.has(r.toLowerCase())) break; w.push(r); if(BLOCKY.test(r.toLowerCase()) || toks[e].cut) break }
     if(w.length < 2 || !BLOCKY.test(w[w.length-1].toLowerCase()) || !/^[A-Z]/.test(w[0]) || /^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(w[0])) continue;
     keep.push({num:'', flat:fl, street:'', block:'', name:w.map(x => x[0].toUpperCase() + x.slice(1)).join(' '), pc:'', score:2, line:toks[q].li, i:q, j:q + 1 + w.length, e:0}); break }
+  // "10 Wells Square / London, WC1X 0": Uber cut the postcode short, but half of it still says which area (and that it's an address)
+  for(const o of keep) if(!o.pc && o.street){ const ar = areaAt(lines, o.line); if(ar){ o.area = ar; o.score += 1 } }
   return keep;
 };
-A.text = a => [a.flat && 'Flat ' + a.flat, a.block || a.name, a.num && a.street ? a.num + ' ' + a.street : a.block ? '' : a.street, a.pc].filter(Boolean).join(', ');
+/* the half postcode on an address's own line or the two below it: "WC1X 0", "WCIX O", "N7". '' if none, or a whole postcode is there */
+function areaAt(lines, li){
+  for(let k = li; k < Math.min(lines.length, li + 3); k++){ const l = lines[k].replace(/[\s,]+(london|uk|gb|united kingdom|england)\b/gi, '').trim();
+    if(/\b[A-Z]{1,2}[0-9IO][A-Z\d]?\s*[0-9O][A-Z]{2}\b/.test(l)) return '';
+    const m = l.match(/(?:^|[\s,])([A-Z]{1,2})([0-9IO])([0-9A-Z]?)(?:\s+[0-9O])?[\s,.]*$/); if(!m) continue;
+    const o = m[1] + m[2].replace('I', '1').replace('O', '0') + m[3]; if(OUT.test(o) && areaPts(o).length) return o }
+  return '' }
+/* which end the screen files this address under: Uber's lists say "Pick-up +1 order" or "Drop-off · 1 order" above each one. '' if no heading */
+const HEAD = /^\W*(?:(pick[\s-]?up|collect(?:ion)?)|(drop[\s-]?off|deliver(?:y)?(?: to)?))\b/i;
+A.roleIn = function(text, a){
+  const L = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.trim()).filter(Boolean), flat = x => x.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const st = a.street ? key(a.street) : '', bk = a.block ? key(a.block) : '', pc = a.pc ? flat(a.pc) : '';
+  const at = L.findIndex(l => { const k = key(l); return (st && k.includes(st)) || (bk && k.includes(bk)) || (pc && flat(l).replace(/(?<=[A-Z])I(?=\d|[A-Z]?\d)/g, '1').includes(pc)) }); if(at < 0) return '';
+  for(let i = at; i >= Math.max(0, at - 8); i--){ const m = L[i].match(HEAD); if(m && !/\bby\b|\bin store\b/i.test(L[i])) return m[1] ? 'pickup' : 'drop' }
+  return '' };
+A.text = a => [a.flat && 'Flat ' + a.flat, a.block || a.name, a.num && a.street ? a.num + ' ' + a.street : a.block ? '' : a.street, a.pc || a.area].filter(Boolean).join(', ');
 
 /* does "12", "12-16", "12;14" or "1-9" (a mapped label) cover this number? Ranges with both ends odd or both even are one side of the street */
 A.covers = function(label, num){
@@ -211,6 +228,9 @@ A.locate = function(a, here){
     const rg = rows.filter(r => A.covers(r.num, a.num)).sort(rank)[0]; if(rg) return {lat:rg.lat, lon:rg.lon, how:'building', off:15, pc:a.pc || rg.pc};
     if(b) return b;
     const e = onStreet(s, n, c, rows); if(e) return {...e, pc:a.pc};
+    if(!c && !rows.length && !s.rows.length){ // no numbers mapped and no postcode: only a short street that exists once is any use
+      const P = D.lines(s.name).flat().map(q => ({lon:q[0], lat:q[1]})); if(P.length){ const m = P.reduce((b, p) => { const w = Math.max(...P.map(q => M(p, q))); return !b || w < b.w ? {p, w} : b }, null);
+        if(m.w <= 200){ const f = onStreet(s, 0, m.p, []); if(f) return {...f, off:Math.max(f.off, Math.round(m.w)), est:'nearest part of the street', pc:''} } } }
   }
   if(s && !a.num && c){ const e = onStreet(s, 0, c, []); if(e) return {...e, pc:a.pc} }
   return c ? {lat:c.lat, lon:c.lon, how:'postcode', off:60, pc:a.pc} : null;
