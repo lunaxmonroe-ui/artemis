@@ -201,6 +201,22 @@ A.roleIn = function(text, a){
   const L = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.trim()).filter(Boolean), at = whereIn(L, a); if(at < 0) return '';
   for(let i = at; i >= Math.max(0, at - 8); i--){ const m = L[i].match(HEAD); if(m && !/\bby\b|\bin store\b/i.test(L[i])) return m[1] ? 'pickup' : 'drop' }
   return '' };
+/* the street a building's way in is on, when it isn't the address's own: "Entrance on Killick Street" in the customer's note, or the
+   street written after a block's name ("Bonington House, Killick Street"). Only a real street that runs right by the building (q) counts. '' if none */
+const CUE = /^(entrance|entry|enter|access|door|doors|gate|gates|buzzer|intercom)$/, PREP = /^(on|from|via|off|in|through|along|facing|onto|at)$/, NOT = /^(not|no|dont|isnt|never|avoid|closed|locked|blocked|opposite|wrong)$/;
+A.viaStreet = function(text, a, q){
+  if(!D || !a || !q || q.ambiguous || q.how === 'postcode' || !Number.isFinite(q.lat)) return '';
+  const own = key(a.street), by = (k, r) => { const s = k.length >= 7 && k !== own && D.street.get(k); return s && D.lines(s.name).some(l => l.some((p, i) => i && offLine(q, l[i-1], p) < r)) ? s.name : '' };
+  const L = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.trim()).filter(Boolean), found = new Set();
+  L.forEach((l, li) => { const first = words(l).length, w = words(l + ' ' + (L[li+1] || '')); // a note can wrap onto the next line
+    w.forEach((c, i) => { if(!CUE.test(c) || i >= first || w.slice(Math.max(0, i - 4), i).some(x => NOT.test(x))) return;
+      for(let j = i + 1; j < Math.min(w.length, i + 8); j++){ if(NOT.test(w[j])) break; if(!PREP.test(w[j])) continue; const b = w[j+1] === 'the' ? j + 2 : j + 1; for(let n = 5; n > 1; n--){ const s = b + n <= w.length && by(key(w.slice(b, b + n).join(' ')), 130); if(s){ found.add(s); return } } }
+      for(let n = 5; n > 1; n--){ const e = w[i-1] === 'side' ? i - 1 : i, s = e - n >= 0 && !w.slice(Math.max(0, e - n - 4), e - n).some(x => NOT.test(x)) && by(key(w.slice(e - n, e).join(' ')), 130); if(s){ found.add(s); return } } }) }); // "the Killick Street entrance"
+  if(found.size) return found.size === 1 ? [...found][0] : ''; // two different streets: no telling which
+  if(!a.block || a.street) return '';
+  const bk = key(a.block), at = L.findIndex(l => key(l).includes(bk)); if(at < 0) return '';
+  for(const l of [L[at], L[at+1] || '']) for(const part of l.split(/[,;]/)){ const s = by(key(part.replace(/^\s*\d+[a-z]?(\s*-\s*\d+[a-z]?)?\s+/i, '')), 90); if(s) return s }
+  return '' };
 A.text = a => [a.flat && 'Flat ' + a.flat, a.block || a.name, a.num && a.street ? a.num + ' ' + a.street : a.block ? '' : a.street, a.pc || a.area].filter(Boolean).join(', ');
 
 /* does "12", "12-16", "12;14" or "1-9" (a mapped label) cover this number? Ranges with both ends odd or both even are one side of the street */
@@ -235,7 +251,7 @@ A.locate = function(a, here){
     const b = between(); if(b && b.off <= 15) return b;
     const rg = rows.filter(r => A.covers(r.num, a.num)).sort(rank)[0]; if(rg) return {lat:rg.lat, lon:rg.lon, how:'building', off:15, pc:a.pc || rg.pc};
     if(b) return b;
-    const e = onStreet(s, n, c, rows); if(e) return {...e, pc:a.pc};
+    const e = onStreet(s, n, c, rows); if(e) return {...(countTo(s, n, c, rows, e) || e), pc:a.pc};
     if(!c && !rows.length && !s.rows.length){ // no numbers mapped and no postcode: only a short street that exists once is any use
       const P = D.lines(s.name).flat().map(q => ({lon:q[0], lat:q[1]})); if(P.length){ const m = P.reduce((b, p) => { const w = Math.max(...P.map(q => M(p, q))); return !b || w < b.w ? {p, w} : b }, null);
         if(m.w <= 200){ const f = onStreet(s, 0, m.p, []); if(f) return {...f, off:Math.max(f.off, Math.round(m.w)), est:'nearest part of the street', pc:''} } } }
@@ -284,5 +300,31 @@ function onStreet(s, n, c, rows){
   const off = side ? 11 * Math.sign(side) : 0, x = X + dy / w * off, y = Y - dx / w * off, near = known[0];
   return {lat:ref.lat + y / K, lon:ref.lon + x / k, how:'street', off:near && near.gap <= 20 ? Math.round(40 + near.gap * 2) : Math.round(70 + home.d / 3), est:near && near.gap <= 20 ? `a few doors from ${near.r.num}` : 'nearest part of the street'};
 }
+/* ---------- counting doors ----------
+   Ordnance Survey's open list has a point on every address, but not which number it is. With some numbers on the street known, count the
+   doors from them, on the right side, to the one that isn't. Tried on known houses hidden from it, with one run of 5 numbers known on the
+   street: usually 8 m out, was 18. It steps aside (the estimate stays as it was) with no numbers known, where nearly all are, or when the count disagrees with them */
+let UP = null; const GAP = 2, FULL = 0.25, FIT = 0.25; // tuned on hidden houses: how close a known number makes counting pointless, how much of the stretch may already be mapped, how well the count must agree with the numbers we know
+A.points = d => { UP = d && d.streets || null; return UP ? Object.keys(UP).length : 0 };
+function countTo(s, n, c, rows, est){
+  const raw = UP && Object.hasOwn(UP, s.k) && UP[s.k]; if(!raw || !n) return null; const near = rows.filter(r => single(r.num) && bare(r.num) !== n && M(r, est) < 500); if(!near.length) return null;
+  const pts = []; for(let i = 0, u = 0, v = 0; i < raw.length; i += 2) pts.push({lat:51 + (u += raw[i]) / 1e6, lon:(v += raw[i+1]) / 1e6});
+  const k = Math.cos(est.lat * Math.PI / 180) * 111320, xy = p => [(p.lon - est.lon) * k, (p.lat - est.lat) * 110540], id = new Map(), P = [], E = [], seg = [];
+  const node = q => { const h = q[0] + ',' + q[1]; if(!id.has(h)){ id.set(h, P.length); P.push(xy({lon:q[0], lat:q[1]})); E.push([]) } return id.get(h) };
+  for(const l of D.lines(s.name)) for(let i = 1; i < l.length; i++){ if(Math.hypot(...xy({lon:l[i][0], lat:l[i][1]})) > 900) continue; const u = node(l[i-1]), v = node(l[i]), w = Math.hypot(P[u][0] - P[v][0], P[u][1] - P[v][1]); if(!w) continue; E[u].push([v, w]); E[v].push([u, w]); seg.push([u, v, w]) }
+  if(!seg.length) return null;
+  const snap = ([x, y]) => { let b = null; for(const [u, v, w] of seg){ const dx = P[v][0] - P[u][0], dy = P[v][1] - P[u][1], t = Math.max(0, Math.min(1, ((x - P[u][0]) * dx + (y - P[u][1]) * dy) / (w * w))), X = x - P[u][0] - t * dx, Y = y - P[u][1] - t * dy, d = Math.hypot(X, Y); if(!b || d < b.d) b = {u, v, w, t, d, side:Math.sign(X * dy - Y * dx)} } return b };
+  const walk = from => { const g = new Array(P.length).fill(Infinity), todo = [[0, from]]; while(todo.length){ let m = 0; for(let i = 1; i < todo.length; i++) if(todo[i][0] < todo[m][0]) m = i; const [d, u] = todo.splice(m, 1)[0]; if(d >= g[u]) continue; g[u] = d; for(const [v, w] of E[u]) if(d + w < g[v]) todo.push([d + w, v]) } return g };
+  const h = snap([0, 0]), g0 = walk(h.u); let end = h.u; g0.forEach((d, i) => { if(d < Infinity && d > g0[end]) end = i }); const g = walk(end); // metres along the street from its far end
+  const at = p => { const q = snap(xy(p)), a = g[q.u], b = g[q.v]; return a === Infinity || q.d > 40 ? null : {p, d:q.d, pos:Math.min(a + q.t * q.w, b + (1 - q.t) * q.w), side:a <= b ? q.side : -q.side} };
+  const known = near.map(r => { const x = at(r); return x && {...x, h:bare(r.num), num:r.num} }).filter(Boolean); let sd = 0; for(const o of known) if(o.d > 3) sd += o.side * (o.h % 2 === n % 2 ? 1 : -1) / (1 + Math.abs(o.h - n) / 20); sd = Math.sign(sd);
+  const same = known.filter(o => o.h % 2 === n % 2 && (!sd || o.side === sd)).sort((a, b) => Math.abs(a.h - n) - Math.abs(b.h - n)).slice(0, 6); if(!same.length || Math.abs(same[0].h - n) <= GAP) return null; // right by a number we know: the estimate is already as good
+  const by = pts.filter(p => M(p, est) < 150); if(by.filter(p => near.some(r => M(r, p) < 6)).length > by.length * FULL) return null; // nearly all mapped, and still not this one: the numbers do something odd here, so counting would mislead
+  const S = pts.filter(p => M(p, est) < 500).map(at).filter(x => x && (!sd || x.side === sd)), e0 = at(est); if(!e0) return null; let best = null;
+  for(const x of S){ if(known.some(o => M(o.p, x.p) < 4)) continue; let z = (c ? M(x.p, c) ** 2 / (2 * SIG * SIG) : 0) + Math.abs(x.pos - e0.pos) / 60, miss = 0;
+    for(const o of same){ const lo = Math.min(o.pos, x.pos) + 1.5, hi = Math.max(o.pos, x.pos) - 1.5; let doors = 1; for(const y of S) if(y !== x && y.pos > lo && y.pos < hi && M(y.p, o.p) > 4) doors++; const want = Math.abs(o.h - n) / 2, e = (doors - want) / (0.8 + want * 0.12); const m = Math.min(4, e * e / 2); z += m; miss += m }
+    for(let i = 0; i < same.length; i++) for(let j = i + 1; j < same.length; j++){ const a = same[i], b = same[j]; if(a.h === b.h || Math.abs(a.pos - b.pos) < 3) continue; const up = (b.pos - a.pos) * (b.h - a.h) > 0 ? 1 : -1; for(const o of [a, b]) if((x.pos - o.pos) * (n - o.h) * up < 0) { z += 3 / same.length; miss += 3 / same.length } } // numbers keep running the same way
+    if(!best || z < best.z) best = {z, miss:miss / same.length, p:x.p} }
+  return best && best.miss <= FIT && {...est, lat:best.p.lat, lon:best.p.lon, off:30, est:`counted along from ${same[0].num}`, counted:true} }
 if(typeof module !== 'undefined' && module.exports) module.exports = A; else root.ArtemisAddress = A;
 })(typeof window !== 'undefined' ? window : globalThis);

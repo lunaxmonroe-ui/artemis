@@ -109,6 +109,18 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   ok(n === 2, `learned ${n} doors: not one already mapped, not one off its street, not a shop name`); ok(!go('3', 'Hillmarton Road').mine, 'a mapped house keeps its mapped spot');
   ok(go('2', 'Station Road').ambiguous && M(go('2', 'Station Road', 'N11 1QJ'), {lat:51.61195, lon:-0.13721}) < 5, '2 Station Road: learned for N11, still asks which one without a postcode');
   A.learn([]); const f = go('31C', 'Beacon Hill'); ok(!f || (!f.mine && f.how === 'street'), 'an undone drop is forgotten again (only the street is left: Beacon Hill has no numbers mapped)') }
+// The way in, when the note or the address says which street it's on
+{ const v = t => { const a = A.parse(t); return A.viaStreet(t, a, A.locate(a)) }, B = 'Flat 23, Bonington House, N1 9BD\n';
+  ok([B.replace(', N1', ', Killick Street, N1'), B + 'Entrance is on Killick St', B + 'the main door is round the corner on\nKillick Street', B + 'use the Killick Street entrance'].every(t => v(t) === 'Killick Street'), 'entrance street read from the address or the note');
+  ok([B, B + 'Meet at door', B + 'entrance not on Killick Street', B + 'Do not use the Killick Street entrance', B + 'entrance on Hornsey Road', B + 'Take Killick Street then ring', 'Flat 2, 42 Manse Road, N16 7QD\nLeave at door'].every(t => v(t) === ''), 'and never from a "not", a street that isn’t beside it, or directions');
+  const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8'); ok(/for\(const st of \[shop \? '' : p\.via, p\.street\]\)/.test(h) && /to\.street = dp\.via \|\| dp\.street/.test(h) && /'via','how'/.test(h), 'the door, the route and the saved job all use it') }
+// Counting doors along to a number nobody mapped, against known houses hidden from it: one run of 5 numbers left on the street
+{ const up = J('uprn.json'), L = []; for(const [s, X] of Object.entries(ad.streets)) if(onMap.has(A.key(s)) && up.streets[A.key(s)]) for(const x of X) if(x[3] >= 0 && ad.pcc[ad.pcs[x[3]]] && /^\d+[a-z]?$/i.test(x[0])) L.push({street:s, num:x[0], lat:x[1], lon:x[2], pc:ad.pcs[x[3]]});
+  let s = 33; const rn = () => (s = s * 16807 % 2147483647) / 2147483647, was = [], now = [], mid = d => d.sort((x, y) => x - y)[d.length >> 1];
+  for(let i = 0; i < 3000; i++){ const t = L[rn() * L.length | 0], rows = A._rows(t.street), old = rows.slice(), o = old.filter(x => parseInt(x.num) !== parseInt(t.num) && M(x, t) < 500); if(o.length < 4) continue; const c = o[rn() * o.length | 0]; o.sort((x, y) => M(x, c) - M(y, c)); rows.splice(0, rows.length, ...o.slice(0, 5));
+    A.points(null); const g = A.locate(t); A.points(up); const q = A.locate(t); rows.splice(0, rows.length, ...old); if(q && q.counted){ was.push(M(g, t)); now.push(M(q, t)) } }
+  const a = mid(was), b = mid(now); ok(now.length > 300 && b < 11 && b < a * 0.7, `doors counted along the street: usually ${b.toFixed(0)} m out, was ${a.toFixed(0)} (${now.length} houses)`);
+  const k = A.locate(A.parse('12 Beacon Hill, N7 9LY')); ok(!k || !k.counted, 'no numbers known on the street: it doesn’t pretend to count'); A.points(null) }
 // A blank map or a script error is never silent: errors go in the ride report and lost map graphics reload the app
 { const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
   ok(/addEventListener\('webglcontextlost'/.test(h) && /location\.reload\(\)/.test(h), 'blank map: lost graphics reload Artemis');
