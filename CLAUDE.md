@@ -1,6 +1,13 @@
 ## Courier Bike Nav Rules
 - Minimize UI: One-handed push-bike design for North London (Holloway, Islington, Camden, Finsbury Park). Large buttons, zero clutter. Delete unused bloat rather than adding extra screens.
-- Push-Bike Routing: Cycling routes only (use cycleways, LTNs/cut-throughs, contraflow lanes).
+- Two vehicles: Bicycle and Moped, asked at the start of each shift. Everything that differs is in `next/vehicles.js`. No vehicle given means Bicycle, and Bicycle must behave exactly as it did before Moped (`tools/compare-bicycle.mjs`).
+- Bicycle Routing (Bicycle mode only): Cycling routes only (use cycleways, LTNs/cut-throughs, contraflow lanes).
+- Moped Routing (Moped mode only, about 32 mph, ridden on a CBT): the fastest legal route on roads open to motors.
+  - Never cycle paths, parks, towpaths, footpaths, walking cut-throughs or cycle-only contraflows.
+  - Obey one-ways, banned turns and low-traffic closures, including timed ones. If the times aren't clear, treat it as shut.
+  - Route as if bus lanes can't be used. No motorways or fast dual carriageways (e.g. A406); crossing them is fine.
+  - No legal route found: say so. Never fall back to a bicycle route.
+  - Learned shortcuts, speeds and ETAs are kept per vehicle and never mixed. Moped traces never go in `jobs.trace`. Saved doors are shared.
 - Left-Side Door Priority: Flag whether the destination door is on the left or right based on approach direction, and prefer approaches that put the door on the left kerb.
 - Self-Learning Door Memory: Saved exact door coordinates (6+ decimals), building/flat names, and buzzer/access notes ALWAYS override raw geocoded pins.
 - Dual Search: Search must find BOTH restaurant/dark-kitchen names AND full UK rooftop building addresses biased to 51.555, -0.115 (never postcode-only centroids).
