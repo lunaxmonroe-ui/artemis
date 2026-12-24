@@ -1,5 +1,5 @@
 // The offer Shortcut asks here: POST {key, text, lat, lon} -> {say, url, ...}. The rules and maps are the app's own files, fixed to one saved version.
-// The key is checked against its SHA-256 in offer_setup, so there's no sign-in on the Shortcut. Reads doors, photos and drops, writes only to offers.
+// The key is checked against its SHA-256 in offer_setup, so there's no sign-in on the Shortcut. Reads doors, photos and drops, writes only to offers and offer_log.
 import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/6356ae281971c6c21b54c37cc6e30b6af7943973/next/router.js";
 import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/6356ae281971c6c21b54c37cc6e30b6af7943973/next/address.js";
 import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/6356ae281971c6c21b54c37cc6e30b6af7943973/next/names.js";
@@ -10,7 +10,7 @@ import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/6356ae281971c6c
 const W = globalThis as any, B = W.ArtemisBrain, SITE = "https://lunaxmonroe-ui.github.io/artemis/";
 const lib = { R: W.ArtemisRouter, A: W.ArtemisAddress, N: W.ArtemisNames, D: W.ArtemisDoors, O: W.ArtemisOffer };
 const URL0 = Deno.env.get("SUPABASE_URL")!, KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const db = (path: string, opt: RequestInit = {}) => fetch(URL0 + "/rest/v1/" + path, { ...opt, headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json", Prefer: "return=minimal" } });
+const db = (path: string, opt: RequestInit = {}) => fetch(URL0 + "/rest/v1/" + path, { ...opt, headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json", Prefer: "return=minimal", ...(opt.headers as Record<string, string> ?? {}) } });
 const rows = async (path: string) => { const r = await db(path); if (!r.ok) throw new Error(path.split("?")[0] + " " + r.status); return await r.json() };
 
 const sign = async (path: string) => { if (!/^[0-9a-f-]{36}\/[\w-]+\.jpg$/.test(path)) throw new Error("path"); const r = await fetch(URL0 + "/storage/v1/object/sign/door-photos/" + path, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: '{"expiresIn":600}' }); if (!r.ok) throw new Error("sign " + r.status); return URL0 + "/storage/v1" + (await r.json()).signedURL };
@@ -59,7 +59,9 @@ Deno.serve(async (req: Request) => {
     const t2 = performance.now(), yes = a.ok || a.code === "call", word = a.ok ? "go" : yes ? "call" : a.ok === false ? "skip" : "check", line = [a.pay ? "£" + a.pay.toFixed(2) : "", a.ride ? Math.max(1, Math.round(a.ride)) + " min riding" : a.min ? Math.round(a.min) + " min" : "", a.mi ? a.mi + " mi" : "", a.per_10 ? "£" + a.per_10.toFixed(2) + " per 10 min" : a.per_hour ? "£" + a.per_hour.toFixed(2) + "/hour" : "", a.ok ? "" : a.why].filter(Boolean).join(" · ");
     // a yes or a close one can show both doors: the green page asks for them with this offer's id (pictures below)
     const id = crypto.randomUUID(); let pics = ""; if (yes) try { const P = B.pics(lib, a, photos, ready); if (P.pickup || (P.drop && !a.drop?.hidden)) { a.pics = P; pics = "&i=" + id } } catch (e) { console.error("pics", (e as Error).message) }
-    const keep = yes || O_seen(text), save = db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: a.ok, answer: keep ? a : { ok: a.ok, code: a.code, say: a.say }, card: keep ? text.slice(0, 1000) : null, took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("offers?created_at=lt." + new Date(Date.now() - 864e5).toISOString() + "&" + who, { method: "DELETE" })).catch(() => {});
+    // kept for good: what it paid and where, without the address. Its sig goes back with the answer, so the app can mark it taken
+    let kept: Promise<unknown> = Promise.resolve(); try { const L = B.logRow(lib, a, out0, new Date()); if (a.pay) a.log = L.sig; kept = db("offer_log?on_conflict=user_id,sig", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify({ user_id: me.user_id, ...L }) }).then((r) => { if (!r.ok) console.error("log", r.status) }).catch(() => {}) } catch (e) { console.error("log", (e as Error).message) }
+    const keep = yes || O_seen(text), save = db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: a.ok, answer: keep ? a : { ok: a.ok, code: a.code, say: a.say }, card: keep ? text.slice(0, 1000) : null, took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("offers?created_at=lt." + new Date(Date.now() - 864e5).toISOString() + "&" + who, { method: "DELETE" })).catch(() => {}).then(() => kept);
     (globalThis as any).EdgeRuntime?.waitUntil ? (globalThis as any).EdgeRuntime.waitUntil(save) : await save;
     return reply(word, line, a.say, { ms: { cold, ready, load: Math.round(t1 - t0), think: Math.round(t2 - t1) } }, pics);
   } catch (e) { console.error("offer", (e as Error).message); return reply("check", "Artemis had a problem", "Check it yourself. Artemis had a problem") }
