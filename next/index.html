@@ -465,20 +465,20 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612251100"></script>
-<script src="speeds.js?v=202612251100"></script>
-<script src="coord.js?v=202612251100"></script>
-<script src="address.js?v=202612251100"></script>
-<script src="names.js?v=202612251100"></script>
-<script src="doors.js?v=202612251100"></script>
-<script src="aim.js?v=202612251100"></script>
-<script src="shift.js?v=202612251100"></script>
-<script src="photo.js?v=202612251100"></script>
-<script src="offer.js?v=202612251100"></script>
+<script src="router.js?v=202612251300"></script>
+<script src="speeds.js?v=202612251300"></script>
+<script src="coord.js?v=202612251300"></script>
+<script src="address.js?v=202612251300"></script>
+<script src="names.js?v=202612251300"></script>
+<script src="doors.js?v=202612251300"></script>
+<script src="aim.js?v=202612251300"></script>
+<script src="shift.js?v=202612251300"></script>
+<script src="photo.js?v=202612251300"></script>
+<script src="offer.js?v=202612251300"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612251100';
+const VERSION = '202612251300';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1421,11 +1421,11 @@ async function readShot(file, quiet){ // quiet: the address goes into a box you 
 }
 /* show what was read before going anywhere: fix the number or street, and say which end it is */
 function scanLine(txt, a){ const L = shotLines(txt), st = a.street ? nameKey(a.street) : '', pc = String(a.pc || '').replace(/\s/g, '').toUpperCase(); return L.find(l => st && nameKey(l).includes(st)) || L.find(l => pc && l.toUpperCase().replace(/[^A-Z0-9]/g, '').includes(pc)) || '' }
-function scanGuess(txt, a, i, n, L){ const h = AD.roleIn(txt, a), o = L && n > 1 ? AD.roleIn(txt, L[1 - i]) : ''; if(h && (n < 2 || (o && o !== h))) return h; if(n > 1) return i === 0 ? 'pickup' : 'drop'; if(a.flat) return 'drop'; const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); return d !== k ? (d ? 'drop' : 'pickup') : '' }
+function scanGuess(txt, a, i, n, L){ const h = AD.roleIn(txt, a), o = L && n > 1 ? AD.roleIn(txt, L[1 - i]) : ''; if(h && (n < 2 || o)) return h; if(n > 1) return i === 0 ? 'pickup' : 'drop'; if(a.flat) return 'drop'; const d = SAYS_DROP.test(txt), k = SAYS_PICK.test(txt); return d !== k ? (d ? 'drop' : 'pickup') : '' }
 function confirmScan(list, txt){
   learnDoors();
   return new Promise(done => {
-    const L = list.slice(0, 2), role = L.map((a, i) => scanGuess(txt, a, i, L.length, L));
+    const many = list.length > 2 && list.every(a => AD.roleIn(txt, a)), L = list.slice(0, many ? 4 : 2), role = L.map((a, i) => many ? AD.roleIn(txt, a) : scanGuess(txt, a, i, L.length, L)), pair = L.length === 2 && role[0] !== role[1]; // two orders: every stop on Uber's list, each under its own heading
     const CANT = 'Not on the map yet: add the street or postcode', how = a => { const q = AD.locate(a, me); if(!q) return a.name && !a.street && !a.pc ? `${a.name} isn’t on the map: add the postcode (or street) and Artemis will find it` : 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
       if(a.name && q.how !== 'exact') return q.how === 'postcode' ? `${a.name} isn’t on the map: you can place it yourself on the next card` : `${a.name} isn’t on the map yet: pin goes near the street number`;
       return q.mine ? 'You’ve delivered here before: pin goes to that door' : q.how === 'exact' || q.how === 'block' ? 'Found on the map' : q.like ? `Approximate: ${a.num} isn’t on the map, so the pin goes on ${q.like}` : q.how === 'between' ? 'Number not mapped: pinned between its neighbours' : q.how === 'postcode' ? 'Add the house number and street: the postcode alone isn’t enough' : !a.num ? 'No house number: the pin goes near the postcode. Check Uber for the entrance' : `Number ${a.num || ''} isn’t on the map yet: pin goes ${q.est && q.est !== 'nearest part of the street' ? q.est : a.pc ? 'near the postcode' : 'on the street: check the number when you get there'}` };
@@ -1434,12 +1434,12 @@ function confirmScan(list, txt){
     let fin = false; const end = v => { if(fin) return; fin = true; done(v) };
     closeModal.on = () => end(null);
     $('mbox').querySelectorAll('.chips[data-i]').forEach(box => box.onclick = e => { const b = e.target.closest('[data-r]'); if(!b) return; const i = +box.dataset.i, on = role[i] !== b.dataset.r; role[i] = on ? b.dataset.r : '';
-      if(on && L.length > 1) role[1 - i] = b.dataset.r === 'pickup' ? 'drop' : 'pickup'; $('mbox').querySelectorAll('.chips[data-i]').forEach(x => x.querySelectorAll('[data-r]').forEach(c => c.classList.toggle('on', role[+x.dataset.i] === c.dataset.r))) });
+      if(on && pair) role[1 - i] = b.dataset.r === 'pickup' ? 'drop' : 'pickup'; $('mbox').querySelectorAll('.chips[data-i]').forEach(x => x.querySelectorAll('[data-r]').forEach(c => c.classList.toggle('on', role[+x.dataset.i] === c.dataset.r))) });
     L.forEach((a, i) => { $('scA' + i).oninput = () => { const t = $('scA' + i).value, b = AD.parse(t, true); $('scH' + i).textContent = b ? how(b) : CANT } });
     $('scNo').onclick = () => closeModal();
     $('scGo').onclick = () => { const bad = L.findIndex((a, i) => { const t = $('scA' + i).value.trim(); return t !== AD.text(a) && !AD.parse(t, true) }); if(bad >= 0){ $('scH' + bad).textContent = CANT; $('scA' + bad).focus(); return } // never fall back to the address you just corrected
       const out = L.map((a, i) => { const t = $('scA' + i).value.trim(); let b = a; if(t !== AD.text(a)){ const c = AD.parse(t, true); if(c) b = {...c, edited:true} } return {...b, role:role[i] || ''} });
-      closeModal.on = null; closeModal(); end(L.length > 1 && out[0].role === 'drop' ? [out[1], out[0]] : out) };
+      closeModal.on = null; closeModal(); end(L.length === 2 && out[0].role === 'drop' && out[1].role !== 'drop' ? [out[1], out[0]] : out) };
   });
 }
 /* words on every address or screen: never a shop's name by themselves (there really is a place called "London" in Wood Green) */
@@ -1468,7 +1468,7 @@ function nameOnShot(txt, a){
   return '' }
 /* ---------- both ends of a job from separate screenshots, or the drop-off before you've reached the pickup ---------- */
 /* still on the way to the pickup: a drop-off read now is kept for later, it doesn't mean you've collected */
-const early = () => flow.stage === 'pickup' && !!flow.pickup && !flow.near && !(me && dist(me, flow.pickup) < (flow.pickup.rough ? 300 : 150));
+const early = () => flow.stage === 'pickup' && !!flow.pickup && !!flow.pk2 || flow.stage === 'pickup' && !!flow.pickup && !flow.near && !(me && dist(me, flow.pickup) < (flow.pickup.rough ? 300 : 150));
 const SAYS_DROP = /deliver(ing)? to|drop.?off|leave (it )?at|meet (at|outside)|hand (it )?to/i, SAYS_PICK = /pick(ing)?[ -]?up|collect(ing)? from/i;
 /* which end is this? 'pickup', 'drop', or '' when the words don't say */
 function whichEnd(txt, p, a){
@@ -1482,34 +1482,46 @@ async function asPickup(e){ const p = e.p; if(p.pickup) return p; const sh = sho
 /* one screenshot -> the ends on it: [{p, kind, txt, a}] */
 async function shotEnds(f, pre){
   const {list, txt} = pre || await readShot(f), two = list.length > 1, out = [];
-  for(const a of two ? [list[0], list[list.length-1]] : list){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous) out.push({p, txt, a, kind: two ? (a.role || (a === list[0] ? 'pickup' : 'drop')) : whichEnd(txt, p, a)}) }
+  for(const a of list){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous) out.push({p, txt, a, kind: two ? (a.role || AD.roleIn(txt, a) || (a === list[0] ? 'pickup' : 'drop')) : whichEnd(txt, p, a)}) }
   if(!list.length && me){ const sh = shopIn(txt, me, 3000); if(sh) out.push({p:{title:sh.name, sub:'Nearest one to you. Check it’s the right branch', lat:sh.lat, lon:sh.lon, pc:'', num:'', street:'', food:true, pickup:sh.name}, txt, kind:'pickup'}) }
   return out }
 function rideTo(p){ if(p.said === 'pickup' && flow.stage === 'drop' && flow.pickup && dist(p, flow.pickup) < 60) return toast('That’s the pickup you’ve just left: the drop-off is unchanged', 3500); // the pickup screen, scanned again
   showPlace(p, true); if(!p.rough) autoStart(); jobAddress() }
-function keepDrop(e){ const was = flow.drop || null; flow.drop = placeOf(e.p); flowSave(); paintJob();
+function keepDrop(e){ const was = {drop:flow.drop || null, dr2:flow.dr2 || null, hid:flow.hid || 0}, added = addDrop(e.p); flowSave(); paintJob(); if(added && e.kind) return askTwo();
   const sub = e.p.title + (e.p.rough ? ' · needs its house number' : '');
   if(!e.kind) $('toast').classList.add('hide');
   if(e.kind) toast('Drop-off saved for after the pickup: ' + sub, 4000);
   else askShow({kind:'which', gone:true, ms:25000, title:'Saved as the drop-off. Is that right?', sub, until:() => flow.stage === 'pickup',
-    btns:[{t:'Yes, drop-off', cls:'y'}, {t:'It’s the pickup', fn:async () => { const p = await asPickup(e); if(flow.stage !== 'pickup') return; flow.drop = was; flowSave(); rideTo(p) }}]}) }
+    btns:[{t:'Yes, drop-off', cls:'y'}, {t:'It’s the pickup', fn:async () => { const p = await asPickup(e); if(flow.stage !== 'pickup') return; Object.assign(flow, was); flowSave(); rideTo(p) }}]}) }
 async function startBoth(k, d){
   const pk = await asPickup(k), dr = placeOf(d.p);
   if(flow.stage === 'drop'){ rideTo(d.p); return } // already collected: only the drop-off matters
-  if(flow.stage === 'door' && dlJob) finishDrop();
-  if(flow.stage === 'pickup' && flow.pickup && dist(pk, flow.pickup) < 150){ flow.drop = dr; flowSave(); paintJob(); toast('Drop-off saved for after the pickup: ' + d.p.title, 4000); return }
+  if(flow.stage === 'door' && dlJob){ finishDrop(false, true); if(flow.stage === 'drop'){ rideTo(d.p); return } }
+  if(flow.stage === 'pickup' && flow.pickup && flow.two && dist(pk, flow.pickup) >= 150){ if(!(flow.pk1 && dist(pk, flow.pk1) < 150)) flow.pk2 = placeOf(pk); const added = addDrop(d.p); flowSave(); paintJob(); return added ? askTwo() : toast('Saved: ' + (flow.pk2 ? wayName(flow.pk2) + ' and ' : '') + d.p.title, 4000) }
+  if(flow.stage === 'pickup' && flow.pickup && dist(pk, flow.pickup) < 150){ const added = addDrop(d.p); flowSave(); paintJob(); if(added) return askTwo(); toast('Drop-off saved for after the pickup: ' + d.p.title, 4000); return }
   if(waitS) stopWait(false); flow = {stage:'idle'}; rideTo(pk);
   if(flow.stage === 'pickup'){ flow.drop = dr; flowSave(); paintJob(); toast('Pickup and drop-off both read', 3000) } }
+/* every stop on Uber's list at once: up to two restaurants and two drop-offs */
+async function startAll(E){
+  const D = E.filter(e => e.kind !== 'pickup').slice(0, 2), K = []; for(const e of E.filter(e => e.kind === 'pickup').slice(0, 2)) K.push(placeOf(await asPickup(e)));
+  if(flow.stage === 'door' && dlJob) finishDrop(false, true); if(flow.stage === 'done') flow = {stage:'idle'};
+  const [d1, d2] = D.map(e => placeOf(e.p)), P = K.filter(k => !(flow.pk1 && dist(k, flow.pk1) < 100));
+  if(flow.stage === 'drop'){ if(!d1) return rideTo({...K[0], said:'pickup'}); stage('drop', {two:!!d2 || flow.two, drop:d1, dr2:d2 || null, hid:0, door:null, at:null}); goTo(flow.drop) }
+  else if(!P.length && flow.stage !== 'pickup'){ rideTo(D[0].p); if(d2 && flow.stage === 'drop'){ flow.two = true; flow.dr2 = d2; flowSave(); paintJob() } }
+  else { const here = flow.stage === 'pickup' && flow.pickup, i = here ? P.findIndex(k => dist(k, here) < 150) : 0; if(i > 0) P.reverse(); const keep = here && (!P.length || i >= 0); if(!keep && waitS) stopWait(false);
+    const o = {two:true, hid:0, pk2:keep && !P.length ? flow.pk2 || null : P[1] || null, drop:d1 || (here && flow.drop) || null, dr2:d2 || null}; if(!here) flow = {}; stage('pickup', keep ? o : {...o, pickup:P[0], near:null}); if(!keep) goTo(flow.pickup) }
+  flow.dr2 ? askTwo() : toast(E.length + ' stops read', 3000) }
 function askEnds(x, y){
   $('toast').classList.add('hide'); const nm = e => e.a ? nameOnShot(e.txt, e.a) : '';
   modal(`<h3>Which one is the pickup?</h3><p class="sub">The other will be the drop-off.</p><div class="row" style="flex-direction:column">${[x, y].map((e, i) => `<button class="btn" data-end="${i}">${nm(e) ? esc(nm(e)) + ' · ' : ''}${esc(e.p.title)}${e.p.pc && !e.p.title.includes(e.p.pc) ? ' · ' + esc(e.p.pc) : ''}</button>`).join('')}<button class="btn" id="enX">Cancel</button></div>`);
   $('mbox').querySelectorAll('[data-end]').forEach(b => b.onclick = () => { closeModal(); b.dataset.end === '0' ? startBoth(x, y) : startBoth(y, x) }); $('enX').onclick = closeModal }
 async function scanEnds(files, pre){
   const all = []; let missed = 0;
-  for(const f of files){ let E = []; try{ E = await shotEnds(f, f === files[0] ? pre : null) }catch(e){ if(/cancelled/.test(e.message)) return; console.warn('scan', e) } if(E.length > 1) return startBoth(E[0], E[1]); if(E.length) all.push(E[0]); else missed++ }
+  for(const f of files){ let E = []; try{ E = await shotEnds(f, f === files[0] ? pre : null) }catch(e){ if(/cancelled/.test(e.message)) return; console.warn('scan', e) } if(E.length > 2 || (E.length === 2 && E[0].kind === E[1].kind)) return startAll(E); if(E.length > 1) return startBoth(E[0], E[1]); if(E.length) all.push(E[0]); else missed++ }
   if(!all.length) return toast("Couldn't spot an address there. Make sure the address is on screen.", 4000);
   const [x, y] = all;
   if(y && !(dist(x.p, y.p) < 5 && x.p.title === y.p.title)){
+    if(x.kind && x.kind === y.kind) return startAll([x, y]);
     if(x.kind !== y.kind && (x.kind === 'pickup' || y.kind === 'drop')) return startBoth(x, y);
     if(x.kind !== y.kind) return startBoth(y, x);
     return askEnds(x, y) }
@@ -2743,11 +2755,11 @@ function switchAlt(k, quiet){ // tap a light-pink way while riding to switch ont
 
 /* on the way to a pickup: the ride after it, from there to the drop-off, dotted on the map */
 let leg2 = null; // {key, r, m}
-const leg2For = () => { const d = flow.drop, p = flow.pickup; return flow.stage === 'pickup' && !onward && p && d && !d.rough && dest && dist(dest, p) < 60 && CO.ok(d) ? {p, d, key:[p.lat, p.lon, d.lat, d.lon].join()} : null };
+const leg2For = () => { const d = flow.pk2 || flow.drop, p = flow.pickup; return flow.stage === 'pickup' && !onward && p && d && !d.rough && dest && dist(dest, p) < 60 && CO.ok(d) ? {p, d, key:[p.lat, p.lon, d.lat, d.lon].join()} : null };
 function leg2Off(){ if(!leg2) return; leg2.m?.remove(); leg2 = null; try{ if(!onward) wayLine(null) }catch(e){} }
 async function leg2Show(){ const w = leg2For(); if(!w) return leg2Off(), null; if(leg2 && leg2.key === w.key) return leg2.r;
   const d = {...w.d}; try{ if(!d.door) updateDoor(d) }catch(e){} const rs = await within(localChoices([w.p.door || w.p, d.door || d], null, d), 6000), r = rs && rs[0]; if(leg2For()?.key !== w.key || !r || (!choosing && !nav)) return null; if(leg2 && leg2.key === w.key) return leg2.r;
-  leg2Off(); wayLine({type:'Feature', geometry:r.geometry, properties:{}}); const el = document.createElement('div'); el.className = 'altTag leg2'; el.innerHTML = `<b>Drop-off</b><span>${Math.max(1, Math.round(r.duration / 60))} min from pickup</span>`;
+  leg2Off(); wayLine({type:'Feature', geometry:r.geometry, properties:{}}); const el = document.createElement('div'); el.className = 'altTag leg2'; el.innerHTML = `<b>${flow.pk2 ? 'Second pickup' : 'Drop-off'}</b><span>${Math.max(1, Math.round(r.duration / 60))} min from pickup</span>`;
   leg2 = {key:w.key, r, m:new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat(r.geometry.coordinates[r.geometry.coordinates.length - 1]).addTo(map)}; return r }
 
 /* ---------- route choice: fastest, flattest and alternatives ---------- */
@@ -2793,7 +2805,7 @@ function showChoices(routes, mode){
     $('rsList').onclick = () => { if(mainFail) getMain(1) };
     $('card').classList.add('hide'); $('routeSheet').classList.remove('hide'); $('fabs').style.bottom = '';
     const fit = routes.flatMap(r => r.geometry.coordinates); follow = false; $('locBtn').classList.remove('on'); map.jumpTo({pitch:0, bearing:0}); fitCoords(fit); // hold still and flat while you choose: Go follows you again
-    leg2Show().then(r => { if(r && choosing && choosing.routes === routes){ $('rsTo').textContent += ` · then ${Math.max(1, Math.round(r.duration / 60))} min to ${flow.drop.title}`; fitCoords(fit.concat(r.geometry.coordinates), 140, Math.min($('routeSheet').offsetHeight + 30, innerHeight - 260)) } }).catch(() => {});
+    leg2Show().then(r => { if(r && choosing && choosing.routes === routes){ $('rsTo').textContent += ` · then ${Math.max(1, Math.round(r.duration / 60))} min to ${flow.pk2 ? wayName(flow.pk2) : flow.drop.title}`; fitCoords(fit.concat(r.geometry.coordinates), 140, Math.min($('routeSheet').offsetHeight + 30, innerHeight - 260)) } }).catch(() => {});
     const done = r => { choosing = null; clearAlts(); $('routeSheet').classList.add('hide'); resolve(r) };
     const prefOf = r => r.local ? (r.pref || 'fast') : r === quietest ? 'quiet' : r === flattest && r !== fastest ? 'flat' : 'fast';
     $('rsGo').onclick = () => { enableCompass(); const r = routes[sel]; findQuiet(); r.pref = prefOf(r); r.others = pickAlts(routes, r); r.others.forEach(a => { a.pref = prefOf(a) }); speak('Starting cycling route'); done(r) };
@@ -5353,21 +5365,55 @@ function goTo(p, keep, pick){ // pick: you tapped, so show the routes. Riding of
 function isPickup(p){ return !!(p.food || p.pickup || nearPickup(p) || (!p.num && !p.flat && !p.rough && dlFoodNear(p, 15))) }
 const isHome = p => ['home','work'].some(k => { const q = S.get('qk2_' + k, null); return q && dist(q, p) < 30 });
 
+/* ---------- two orders at once: flow.two = a double or an add-on. pk1 = the restaurant already collected from, pk2 = the next one, dr2 = the drop-off after this one, second = on the last of the two.
+   hid = Uber hid a drop-off on the offer; the one it shows is the last, so the next address read goes in front of it ---------- */
+const sameStop = (a, b) => !!a && !!b && dist(a, b) < 60 && String(a.num || '') === String(b.num || '') && String(a.flat || '') === String(b.flat || '');
+const leftFor = () => ({two:!!flow.two, pk1:flow.pk1 || null, dr2:flow.dr2 || null, hid:flow.hid || 0});
+/* a drop-off just read: is it the one we have, the other one, or a second? true when there are now two */
+function addDrop(p){ const d = placeOf(p), cur = flow.drop;
+  if(!cur || sameStop(cur, d) || (cur.rough && cur.pc === d.pc)) flow.drop = d;
+  else if(flow.dr2 && sameStop(flow.dr2, d)){ if(flow.stage === 'pickup') flow.dr2 = d; else { flow.dr2 = cur; flow.drop = d } } // Uber is showing that one: it's next
+  else if(flow.two && !flow.dr2 && !flow.second){ if(flow.hid){ flow.dr2 = cur; flow.drop = d } else flow.dr2 = d; flow.hid = 0; return true }
+  else flow.drop = d;
+  return false }
+function swapDrops(){ if(!flow.dr2) return; const a = flow.drop; flow.drop = flow.dr2; flow.dr2 = a; if(flow.stage === 'pickup'){ flowSave(); paintJob() } else { stage('drop', {door:null, at:null}); goTo(flow.drop) } toast('First ' + flow.drop.title, 3000) }
+function askTwo(){ if(flow.drop && flow.dr2) askShow({kind:'two', gone:true, ms:20000, title:'Two drop-offs', sub:'First ' + flow.drop.title + ', then ' + flow.dr2.title, until:() => !!flow.dr2, btns:[{t:'OK', cls:'y'}, {t:'Swap', fn:swapDrops}]}) }
+/* delivered the first: the second is its own job in the log, from the same restaurant */
+function nextDrop(p, job, was){ dlJob = {id:uid(), restaurant:job.restaurant, pickedUp:Date.now(), pkArrived:null, pkBike:null, pkDoor:job.pkDoor, trace:me ? [[r5(me.lon), r5(me.lat), 0]] : [], eta:null}; dlSave(); stage('drop', {drop:placeOf(p), dr2:null, second:true, was:was || null, done:null, door:null, at:null, nope:null}) }
+/* an add-on she took: its restaurant and drop-off join the job she's on */
+async function addOrder(o){ const k = o.answer.pickup, name = k && k.name; let at = k && k.lat ? k : k && CO.ok(k.maybe) ? k.maybe : null; if(!at && name) at = (await within(nameSearch(name), 5000, []) || []).filter(x => !me || dist(me, x) < 4000)[0] || null;
+  const d = await offerDrop(o); if(!['pickup', 'drop', 'door'].includes(flow.stage)) return offerStart(o); const pk = at && {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon}; flow.two = true; flow.second = false;
+  if(d && !flow.dr2 && !sameStop(flow.drop, d)){ if(flow.drop) flow.dr2 = d; else { flow.drop = d; flow.hid = 1 } }
+  if(!pk) toast('Added. Scan ' + (name || 'the restaurant') + '’s address: it isn’t on the map', 5000);
+  else if(flow.stage === 'pickup'){ if(dist(pk, flow.pickup) >= 60 && !flow.pk2) flow.pk2 = pk; toast(flow.pk2 ? 'Added: ' + name + ' is next' : 'Added: same restaurant', 4000) }
+  else if(!(flow.pickup && dist(pk, flow.pickup) < 60)) askShow({kind:'two', ms:45000, title:'Add-on from ' + name, sub:'Pick it up now, or after this drop?', until:() => ['drop', 'door'].includes(flow.stage), btns:[{t:'Go there now', cls:'y', fn:() => { secondPickup(pk); goTo(flow.pickup) }}, {t:'After this drop', fn:() => { if(sameStop(flow.dr2, d)) flow.dr2 = null; flow.two = !!flow.dr2; flowSave(); paintJob(); ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext); busySend() }}]});
+  flowSave(); paintJob() }
+function secondPickup(p){ dlJob = null; dlSave(); if(waitS) stopWait(false); stage('pickup', {two:true, pickup:placeOf({...p, pickup:p.pickup || p.title}), pk1:flow.pickup || null, pk2:null, near:null, door:null, at:null}) } // the log starts again from the last restaurant
+
 /* after Paste or Scan */
 function jobAddress(){
   const p = dest; if(!p) return;
   if(nav){ try{ rideSave() }catch(e){} endNav(true); $('card').classList.remove('hide') }
-  if(flow.stage === 'door' && dlJob && dist(p, flow.drop) > 30) finishDrop(); // next job pasted at the last door
+  if(flow.stage === 'door' && dlJob && dist(p, flow.drop) > 30) finishDrop(false, true); // next job pasted at the last door
+  const shop = isPickup(p), gone = [flow.pickup, flow.pk1].some(k => k && dist(p, k) < 100);
+  if(flow.stage === 'done' && flow.two && !flow.second && flow.done.job && !shop){ const job = flow.done.job; nextDrop(p, job); return toast('Second drop-off: ' + p.title, 3000) }
   if(flow.stage === 'done') flow = {stage:'idle'};
   if(flow.stage === 'idle' && isHome(p)) return; // going home isn't a job
-  if(['drop','door'].includes(flow.stage)){ stage('drop', {drop:placeOf(p), door:null}); return }
+  if(['drop','door'].includes(flow.stage)){
+    if((p.said === 'pickup' || (flow.two && shop)) && flow.drop && !gone){ if(flow.two){ secondPickup(p); return toast('Second pickup: ' + wayName(flow.pickup), 3000) }
+      const q = {...p}; autoStop(); goTo(flow.drop); return askShow({kind:'two', ms:45000, title:'Second pickup?', sub:wayName(q), until:() => ['drop', 'door'].includes(flow.stage), btns:[{t:'Go there now', cls:'y', fn:() => { secondPickup(q); goTo(flow.pickup) }}, {t:'Not now'}]}) }
+    const was = flow.drop, two = addDrop(p); stage('drop', {door:null, at:null}); if(!sameStop(flow.drop, p)){ autoStop(); goTo(flow.drop) }
+    if(two) askTwo(); else if(was && !was.rough && !flow.dr2 && !flow.second && !sameStop(was, p)) askShow({kind:'two', gone:true, ms:20000, title:'Drop-off changed', sub:'Now ' + p.title, until:() => flow.stage === 'drop', btns:[{t:'OK', cls:'y'}, {t:'It’s a second one', fn:() => { flow.two = true; flow.dr2 = flow.drop; flow.drop = was; flowSave(); paintJob(); goTo(flow.drop); askTwo() }}]});
+    return }
+  if(flow.stage === 'pickup' && flow.two && flow.pickup && (shop || flow.pk2)){ autoStop(); // a double: this joins the job, it doesn't replace it
+    const two = shop ? false : addDrop(p); if(shop && !gone) flow.pk2 = placeOf({...p, pickup:p.pickup || p.title}); flowSave(); goTo(flow.pickup); return two ? askTwo() : toast(shop ? 'Second pickup: ' + wayName(p) : 'Drop-off saved: ' + p.title, 3500) }
   if(isPickup(p) && (p.said === 'pickup' || !(flow.stage === 'pickup' && flow.near && dist(p, flow.pickup) > 60))){ p.pickup = p.pickup || p.title; const d = flow.stage === 'pickup' ? flow.drop : null; flow = {}; stage('pickup', {pickup:placeOf(p), drop:d || null, near:null}); return }
   const from = flow.stage === 'pickup' ? flow.pickup : soft && Date.now() - soft.t < 25 * 60000 ? {title:soft.name, pickup:soft.name, lat:soft.lat, lon:soft.lon} : null;
   const at = flow.stage === 'pickup' ? flow.near : soft && from ? {t:soft.t, lat:soft.at.lat, lon:soft.at.lon} : null;
-  flow = {}; stage('drop', {pickup:from, drop:placeOf(p), near:at || null, door:null}); soft = null;
+  let two = false; if(flow.stage === 'pickup'){ two = addDrop(p); const k = {...leftFor(), drop:flow.drop}; flow = {}; stage('drop', {...k, pickup:from, near:at || null, door:null}); if(!sameStop(flow.drop, p)){ autoStop(); goTo(flow.drop) } } else { flow = {}; stage('drop', {pickup:from, drop:placeOf(p), near:at || null, door:null}) } soft = null;
   if(!from) setTimeout(() => { if(flow.stage === 'drop' && !flow.pickup && flow.drop && dist(flow.drop, p) < 5) askShow({kind:'which', gone:true, ms:25000, title:'Is this the pickup or the drop-off?', sub:p.title, until:() => flow.stage === 'drop' && !flow.pickup,
     btns:[{t:'Drop-off', cls:'y'}, {t:'Pickup', fn:() => { dlJob = null; dlSave(); const q = {...flow.drop, pickup:flow.drop.title}; flow = {}; stage('pickup', {pickup:q, drop:null, near:null}) }}]}) }, 600);
-  startJob(); if(from && dlJob) popUndo('Picked up from ' + (from.pickup || from.title), 'Now to ' + p.title);
+  startJob(); if(from && dlJob) popUndo('Picked up from ' + (from.pickup || from.title), 'Now to ' + flow.drop.title); if(two) askTwo();
 }
 /* log the pickup (as of the moment you left it, when Artemis saw that) */
 function startJob(){
@@ -5380,19 +5426,23 @@ function startJob(){
 }
 function leftPickup(tap){
   const next = flow.drop, pk = flow.pickup; if(tap && pk && (me.acc || 99) <= 20 && dist(me, pk) < 150) dlRememberPickupDoor(pk.pickup || pk.title, pk); // you're at the counter: that's the spot to aim for next time
+  if(flow.pk2){ const b = flow.pk2; if(waitS) stopWait(true); stage('pickup', {pickup:b, pk1:pk, pk2:null, near:null, nope:null}); speak('Did you confirm it in Uber? Next pickup, ' + wayName(b)); popUndo('Picked up from ' + wayName(pk), 'Confirmed in Uber? Now to ' + wayName(b)); return goTo(b, false, !!tap && !riding()) }
+  const scan = flow.two && !flow.dr2 && (flow.hid || flow.pk2n); // Uber hid a stop and it hasn't been read yet
   stage('drop', {door:null}); startJob();
-  speak('Did you confirm it in Uber? Picked up' + (flow.pickup ? ' from ' + (flow.pickup.pickup || flow.pickup.title) : '') + (next ? '' : '. Paste the drop-off')); // the question goes first, so a turn can't cut it off, and while you're still close enough to go back
-  popUndo('Picked up' + (pk ? ' from ' + (pk.pickup || pk.title) : ''), 'Confirmed in Uber? ' + (next ? 'Now to ' + next.title : 'Paste or scan the drop-off'));
+  speak('Did you confirm it in Uber? Picked up' + (flow.pickup ? ' from ' + (flow.pickup.pickup || flow.pickup.title) : '') + (scan ? '. Scan the next stop' : next ? '' : '. Paste the drop-off')); // the question goes first, so a turn can't cut it off, and while you're still close enough to go back
+  popUndo('Picked up' + (pk ? ' from ' + (pk.pickup || pk.title) : ''), 'Confirmed in Uber? ' + (scan ? 'Uber hid a stop: scan it now' : next ? 'Now to ' + next.title : 'Paste or scan the drop-off'), scan ? {t:'Scan', fn:() => $('scanBtn').click()} : null);
   if(next) goTo(next, false, !!tap && !riding()); else clearTrip();
 }
-function finishDrop(tap){
+function finishDrop(tap, stay){ // stay: another address is already on the card
   if(!dlJob) startJob(); if(!dlJob) return;
   const job = dlJob, late = flow.door && Date.now() - flow.door.t > 600000, at = tap && !late && gpsOk() ? {t:Date.now(), lat:me.lat, lon:me.lon, acc:me.acc} : flow.door;
   dlDeliver({t:at ? at.t : Date.now(), pos:at || undefined, to:flow.drop || undefined, tap: tap && !late, seen:!!flow.door}); // tapped long after leaving the door: keep the time and place Artemis saw
   if(dlJob) return; // no GPS yet
   const p1 = flow.drop, spot = !flow.door && tap && p1 && !p1.rough && !findDoorMark(p1) && (me.acc || 99) <= 25 && dist(me, p1) < 150 ? {lat:me.lat, lon:me.lon} : null, met = spot && {t:'Save door', fn:() => { const m = saveDoor(p1, spot.lat, spot.lon); if(!m) return; for(const r of [...dlLog, ...dlQueue]) if(r.client_id === job.id){ r.drop_door_lat = spot.lat; r.drop_door_lon = spot.lon } dlSave(); askTip(m) }}; // Artemis didn't see you stop: you say if it was the door
-  stage('done', {done:{id:job.id, job, until:Date.now() + 180000, min:Math.round(((at ? at.t : Date.now()) - job.pickedUp) / 60000)}});
-  popUndo('Delivered', met ? 'Was this the door? If you met them outside, just tap OK' : [flow.done.min ? flow.done.min + ' min' : '', flow.drop ? flow.drop.title : ''].filter(Boolean).join(' · '), met ? met : flow.drop && !flow.drop.rough && !viewFor(flow.drop)?.pic ? (d => ({t:'Door photo', fn:() => askPic(d)}))({...flow.drop}) : null); setTimeout(popSignIn, 16000);
+  if(flow.dr2){ const to = flow.dr2; nextDrop(to, job, {job, drop:p1}); speak('Delivered. Next, ' + to.title); popUndo('Delivered 1 of 2', met ? 'Was this the door? If you met them outside, just tap OK' : 'Now to ' + to.title, met); if(!stay) goTo(flow.drop, false, !!tap && !riding()); return }
+  const miss = flow.two && !flow.second; // a double whose other drop-off was never read
+  stage('done', {done:{id:job.id, job, until:Date.now() + (miss ? 1200000 : 180000), min:Math.round(((at ? at.t : Date.now()) - job.pickedUp) / 60000)}});
+  popUndo('Delivered', met ? 'Was this the door? If you met them outside, just tap OK' : miss ? 'Scan the other drop-off' : [flow.done.min ? flow.done.min + ' min' : '', flow.drop ? flow.drop.title : ''].filter(Boolean).join(' · '), met ? met : flow.drop && !flow.drop.rough && !viewFor(flow.drop)?.pic ? (d => ({t:'Door photo', fn:() => askPic(d)}))({...flow.drop}) : null); setTimeout(popSignIn, 16000);
 }
 
 /* waiting at traffic lights isn't arriving */
@@ -5449,7 +5499,7 @@ function staleJob(){
     let j = i + 1; while(j < T.length && dist(P(j), P(i)) < 60) j++; // how long until you were somewhere else?
     if((j < T.length ? T[j][2] : (Date.now() - dlJob.pickedUp) / 1000) - T[i][2] < 240) continue;
     flow.door = {t:dlJob.pickedUp + T[i][2] * 1000, ...P(i), acc:99, d}; break }
-  if(flow.door){ const at = flow.door.t; finishDrop(); if(flow.stage === 'done'){ flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob(); askDone('undo'); dlSync();
+  if(flow.door){ const at = flow.door.t; flow.dr2 = null; flow.second = true; finishDrop(); if(flow.stage === 'done'){ flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob(); askDone('undo'); dlSync();
     askShow({kind:'undo', gone:true, ms:15000, title:'Finished your last job', sub:[to?.title, 'delivered ' + hhmm(at)].filter(Boolean).join(' · '), btns:[{t:'OK', cls:'y'}]}) } return }
   askShow({kind:'stale', keep:true, title:'Still on this job?', sub:to ? to.title : '', until:() => !!dlJob, btns:[{t:'Still on it', cls:'y', fn:() => { flow.kept = true; flowSave() }}, {t:'Cancel it', fn:() => { dlJob = null; dlSave(); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]});
 }
@@ -5470,6 +5520,9 @@ function stepBack(){
   if(flow.stage === 'done'){ // not delivered after all
     const x = flow.done; dlJob = x.job; dlLog = dlLog.filter(l => l.client_id !== x.id); dlQueue = dlQueue.filter(l => l.client_id !== x.id); dlSave();
     stage('drop', {done:null, door:null}); toast('Back to the drop-off'); if(flow.drop) goTo(flow.drop); return }
+  if(flow.was && ['drop','door'].includes(flow.stage)){ const w = flow.was; dlJob = w.job; dlLog = dlLog.filter(l => l.client_id !== w.job.id); dlQueue = dlQueue.filter(l => l.client_id !== w.job.id); dlSave(); // the first of two wasn't delivered after all
+    stage('drop', {drop:w.drop, dr2:flow.drop, second:false, was:null, door:null, at:null}); toast('Back to the first drop-off'); goTo(flow.drop); return }
+  if(flow.stage === 'pickup' && flow.pk1){ if(waitS) stopWait(false); stage('pickup', {pickup:flow.pk1, pk2:flow.pickup, pk1:null, near:null}); toast('Back to the first pickup'); goTo(flow.pickup); return }
   if(['drop','door'].includes(flow.stage)){
     if(dlJob) undone = {job:dlJob, near:flow.near, t:Date.now()}; dlJob = null; dlSave(); if(waitS) stopWait(false);
     if(!flow.pickup){ if(!flow.drop){ flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob(); return } flow.pickup = {...flow.drop, pickup:flow.drop.title}; flow.drop = null } // the address was the pickup all along
@@ -5488,7 +5541,7 @@ function popJob(){
   if(askCur && askCur.kind === 'snap' && want === 'deliver') return; // finish with the door first
   for(const k of ['picked','deliver']) if(k !== want) askDone(k);
   if(!want || (askCur && askCur.kind === want)) return;
-  if(want === 'picked') askShow({kind:'picked', keep:true, title:'At ' + (pk.pickup || pk.title), sub: dr ? 'Next: ' + dr.title : 'Then paste the drop-off', until:() => flow.stage === 'pickup' && !!flow.near,
+  if(want === 'picked') askShow({kind:'picked', keep:true, title:'At ' + (pk.pickup || pk.title), sub: flow.pk2 ? 'Next: ' + wayName(flow.pk2) : dr ? 'Next: ' + dr.title : 'Then paste the drop-off', until:() => flow.stage === 'pickup' && !!flow.near,
     btns:[{t:'Picked up', cls:'y', fn:() => stepOn(true)}, {t:'Not there yet', fn:() => { flow.near = null; flow.nope = Date.now(); flowSave(); if(waitS) stopWait(false); paintJob() }}]});
   else askShow({kind:'deliver', keep:true, title:'At the door?', sub: dr ? dr.title : '', until:() => flow.stage === 'door' || !!flow.at,
     btns:[{t:'Delivered', cls:'y', fn:() => stepOn(true)}, ...(dr && !dr.rough && !doorKnown(dr) ? [{t:'Save door', fn:saveHere}] : []), {t:'Not yet', cls:'w', fn:() => { flow.nope = Date.now(); stage('drop', {door:null, at:null}) }}]});
@@ -5519,15 +5572,15 @@ function paintJob(){
   if(jobEl.parentNode !== host) host.appendChild(jobEl);
   const s = flow.stage, pk = flow.pickup, dr = flow.drop, nm = pk ? (pk.pickup || pk.title) : '';
   let ic = 'bag', lab = '', title = '', sub = '', btn = '', bars = 0;
-  if(s === 'pickup'){ bars = 1; title = nm; lab = flow.near ? 'At the pickup' + (waitS ? ' · waiting ' + fmtWait((Date.now() - waitS.t0) / 1000) : '') : 'Pickup'; sub = dr ? 'Then ' + dr.title : flow.near ? 'Moves on when you ride off' : pk.title !== nm ? pk.title : pk.pc || '';
-    if(flow.near && inNav && !dr) btn = '<button class="p" data-j="paste">Paste drop-off</button><button data-j="scan">Scan</button>'; else if(!inNav && !flow.near) btn = '<button class="p" data-j="go">Go</button>' }
+  if(s === 'pickup'){ bars = 1; title = nm; lab = flow.near ? 'At the pickup' + (waitS ? ' · waiting ' + fmtWait((Date.now() - waitS.t0) / 1000) : '') : flow.pk2 ? 'Pickup 1 of 2' : flow.pk1 ? 'Pickup 2 of 2' : 'Pickup'; sub = flow.pk2 ? 'Then ' + wayName(flow.pk2) : dr ? 'Then ' + dr.title : flow.near ? 'Moves on when you ride off' : pk.title !== nm ? pk.title : pk.pc || '';
+    if(flow.near && inNav && (!dr || flow.hid)) btn = '<button class="p" data-j="paste">Paste drop-off</button><button data-j="scan">Scan</button>'; else if(!inNav && !flow.near) btn = '<button class="p" data-j="go">Go</button>' }
   else if(s === 'drop' || s === 'door'){ ic = 'door'; bars = 2; title = dr ? (dr.flat && !/flat/i.test(dr.title) ? 'Flat ' + dr.flat + ', ' : '') + dr.title : 'Paste the drop-off address';
-    lab = s === 'door' ? 'At the door' : 'Drop-off' + (nm ? ' · from ' + nm : ''); sub = s === 'door' ? 'Delivered when you ride off' : dr ? [dr.pc && !dr.title.includes(dr.pc) ? dr.pc : '', dr.rough ? 'house number needed' : dr.near ? 'pin within ' + Math.ceil(dr.off / 10) * 10 + ' m' : ''].filter(Boolean).join(' · ') : '';
+    lab = s === 'door' ? 'At the door' : 'Drop-off' + (flow.dr2 ? ' 1 of 2' : flow.second ? ' 2 of 2' : '') + (nm ? ' · from ' + nm : ''); sub = s === 'door' ? 'Delivered when you ride off' : flow.dr2 ? 'Then ' + flow.dr2.title : dr ? [dr.pc && !dr.title.includes(dr.pc) ? dr.pc : '', dr.rough ? 'house number needed' : dr.near ? 'pin within ' + Math.ceil(dr.off / 10) * 10 + ' m' : ''].filter(Boolean).join(' · ') : '';
     if(s === 'door'){ if(!doorKnown(dr)) btn = '<button data-j="savedoor">Save this door</button>' } else if(dr && !inNav) btn = '<button class="p" data-j="go">Go</button>' }
   else if(s === 'done'){ ic = 'ok'; bars = 3; lab = 'Delivered' + (flow.done.min ? ` · ${flow.done.min} min` : ''); title = dr ? dr.title : 'Job done'; sub = '' }
   const html = !title ? (inNav && dest ? `<div class="jm" data-j="more"><span class="jt"><b>${esc(dest.title)}</b></span></div>` : '') :
     `<div class="bars"><i class="${bars > 0 ? 'on' : ''}"></i><i class="${bars > 1 ? 'on' : ''}"></i><i class="${bars > 2 ? 'on' : ''}"></i></div><div class="jr"><button class="jm" data-j="more" aria-label="More for this job"><span class="ji">${LINE[ic]}</span><span class="jt"><small>${esc(lab)}</small><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>${(s === 'pickup' && !pk.rough) || (['drop','door'].includes(s) && dr && !dr.rough) ? '<button class="jl" data-j="look" aria-label="See the door in Street View">' + LINE.eye + 'See door</button>' : ''}</div>${btn ? `<div class="jb">${btn}</div>` : ''}`;
-  const more = jobOpen && title && s !== 'done' ? '<button data-j="back">Back a step</button><button data-j="on">Next step</button>' + (dest ? '<button data-j="note">Note</button>' : '') + (s === 'pickup' && !flow.near ? '<button data-j="scan">Scan drop-off</button><button data-j="paste">Paste drop-off</button>' : '') + (['drop','door'].includes(s) ? '<button data-j="from">Change restaurant</button>' : '') + '<button data-j="cancel">Cancel job</button>' : '';
+  const more = jobOpen && title && s !== 'done' ? '<button data-j="back">Back a step</button><button data-j="on">Next step</button>' + (dest ? '<button data-j="note">Note</button>' : '') + (s === 'pickup' && !flow.near ? '<button data-j="scan">Scan drop-off</button><button data-j="paste">Paste drop-off</button>' : '') + (['drop','door'].includes(s) ? '<button data-j="from">Change restaurant</button>' : '') + (flow.dr2 ? '<button data-j="swap">Swap drop-offs</button>' : '') + '<button data-j="cancel">Cancel job</button>' : '';
   setTimeout(paintPair, 0); const sig = html + more; if(sig === jobSig) return; jobSig = sig;
   jobEl.innerHTML = html + (more ? `<div id="jobMore">${more}</div>` : '');
   if(more && s === 'door') $('jobMore').appendChild($tagChips);
@@ -5541,7 +5594,7 @@ jobEl.onclick = e => {
   if(k === 'look'){ const p = flow.stage === 'pickup' ? flow.pickup : flow.drop; lookAround(dest && dest.lat === p.lat && dest.lon === p.lon ? dest : {...p}) }
   if(k === 'paste') $('pasteBtn').click(); if(k === 'scan') $('scanBtn').click();
   if(k === 'go') goTo(flow.stage === 'pickup' ? flow.pickup : flow.drop, false, true);
-  if(k === 'back') stepBack(); if(k === 'on') stepOn(); if(k === 'note') $('noteBtn').click(); if(k === 'from') dlAskName();
+  if(k === 'back') stepBack(); if(k === 'on') stepOn(); if(k === 'note') $('noteBtn').click(); if(k === 'from') dlAskName(); if(k === 'swap') swapDrops();
   if(k === 'savedoor'){ const p = flow.drop, at = gpsOk() && (me.acc || 99) < 20 ? me : flow.door; const m = saveDoor(dest && dest.lat === p.lat ? dest : p, at.lat, at.lon); if(!m) return; delete m.auto; S.set('doors', doors); askTip(m); toast('Door saved') }
   if(k === 'cancel'){ dlJob = null; dlSave(); if(waitS) stopWait(false); flow = {stage:'idle'}; flowSave(); jobOpen = false; clearTrip(); paintJob(); toast('Job cancelled') }
 };
@@ -5677,7 +5730,7 @@ function zoneEdit(d){
   aimEnd = end; $('zeUndo').onclick = () => { if(!past.length) return toast('Nothing to undo'); Z = past.pop(); put() }; $('zeNo').onclick = () => { end(); openRules(d) }; $('zeSave').onclick = () => { d.zone = ring(); end(); openRules(d); toast('Zone moved. Tap Save to use it') } }
 /* a green answer from the last 15 minutes becomes your job when you come back to Artemis. It can't see you tap Confirm in Uber, so "Not mine" puts things back */
 const OF_FRESH = 15 * 60000; let ofBusy = false, ofSent = '', ofNext = S.get('ofNext', null);
-async function offerDrop(o){ const d = o.answer.drop; if(!d || !d.text || d.hidden) return null; await within(addrPack(), 9000); const a = AD.parse(d.text), p = a && await within(resolvePlace(a), 6000); return p && !p.ambiguous ? placeOf(p) : null }
+async function offerDrop(o){ const d = o.answer.drop; if(!d || !d.text || (d.hidden && !(d.hidden === 1 && o.answer.orders === 2))) return null; /* a double shows its last drop-off and hides the first */ await within(addrPack(), 9000); const a = AD.parse(d.text), p = a && await within(resolvePlace(a), 6000); return p && !p.ambiguous ? placeOf(p) : null }
 async function offerStart(o){
   const k = o.answer.pickup, name = k && k.name; let at = k && k.lat ? k : null; const maybe = !at && k && CO.ok(k.maybe) ? k.maybe : null; if(!at && !maybe && name) at = (await within(nameSearch(name), 5000, []) || []).filter(x => !me || dist(me, x) < 6000)[0] || null;
   const drop = await offerDrop(o); if(!['idle', 'done'].includes(flow.stage)) return;
@@ -5687,17 +5740,19 @@ async function offerStart(o){
 function offerGo(o, name, at, drop){
   const pk = {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon}; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
   S.set('ofLive', o.answer.uber_min > 0 ? {id:o.id, name, t:Date.parse(o.created_at) || Date.now(), uber:o.answer.uber_min, orders:o.answer.extra ? 2 : o.answer.orders || 1} : null);
-  flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || ''}); goTo(flow.pickup);
-  askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'Go', cls:'y'}, {t:'Routes', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true) }}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
+  const two = o.answer.orders > 1, n2 = two && (o.answer.pickup.all || []).find(n => nameKey(n) !== nameKey(name)) || '';
+  flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || '', two, hid:two && o.answer.drop && o.answer.drop.hidden ? 1 : 0, pk2n:n2}); goTo(flow.pickup); const f0 = flow;
+  if(n2) within(nameSearch(n2, false), 6000, []).then(L => { if(flow !== f0 || flow.stage !== 'pickup' || flow.pk2 || flow.pk1) return; const x = (L || []).filter(x => dist(x, pk) < 2500).sort((a, b) => dist(a, pk) - dist(b, pk))[0]; if(!x) return; flow.pk2n = ''; if(dist(x, pk) >= 60) flow.pk2 = placeOf({title:n2, pickup:n2, food:true, lat:x.lat, lon:x.lon}); flowSave(); paintJob() }).catch(() => {}); // the double's other restaurant
+  askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:n2 ? 'Then ' + n2 : drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:drop && flow.hid ? 'Last drop-off' : 'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'Go', cls:'y'}, {t:'Routes', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true) }}, {t:'Not mine', fn:() => { if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
 /* where the job she's on ends (or the one queued after it), so the Shortcut times a mid-trip offer from there. Sent the moment it changes: Artemis is usually behind Uber when the offer comes */
-let busyOn = false; const busyNow = () => { const q = ofNext && ofNext.o.answer.drop, d = q && q.lat ? q : ['pickup', 'drop', 'door'].includes(flow.stage) && flow.drop && !flow.drop.rough ? flow.drop : null; return d && CO.ok(d) ? {lat:+(+d.lat).toFixed(5), lon:+(+d.lon).toFixed(5)} : null };
+let busyOn = false; const busyNow = () => { const q = ofNext && ofNext.o.answer.drop, d = q && q.lat ? q : ['pickup', 'drop', 'door'].includes(flow.stage) ? [flow.dr2, flow.drop].find(x => x && !x.rough) : null, pk = flow.stage === 'pickup' ? [flow.pickup, flow.pk2].filter(Boolean).map(wayName) : []; return d && CO.ok(d) ? {lat:+(+d.lat).toFixed(5), lon:+(+d.lon).toFixed(5), ...(pk.length ? {pk} : {})} : null }; // pk: restaurants not collected from yet, so an add-on from the same one is seen for what it is
 async function busySend(){ const b = busyNow(), sig = b ? JSON.stringify(b) : ''; if(busyOn || sig === S.get('busySig', '') || !navigator.onLine) return; busyOn = true; let ok = false;
   try{ const tok = await sbToken(); if(tok) ok = (await sbFetch('/rest/v1/offer_setup?user_id=not.is.null', {method:'PATCH', keepalive:true, headers:{Prefer:'return=minimal'}, body:JSON.stringify({busy:b && {...b, at:new Date().toISOString()}})}, tok)).ok; if(ok) S.set('busySig', sig) }catch(e){} finally{ busyOn = false } if(ok) busySend() } // changed again meanwhile
 /* "Did you take it?": waits for an answer. It shrinks to a £ dot so it isn't over the map, comes back after the drop, and is kept in case the iPhone closes Artemis meanwhile. The same card scanned twice asks once */
 const ofOpen = () => S.get('ofAsk', []).filter(o => Date.now() - Date.parse(o.created_at) < 60 * 60000), ofSame = o => (o.answer.pay || '') + (o.answer.pickup?.name || '');
 function ofTook(o){ const k = ofSame(o), free = () => ['idle', 'done'].includes(flow.stage), end = () => S.set('ofAsk', ofOpen().filter(x => ofSame(x) !== k)); S.set('ofAsk', [...ofOpen().filter(x => ofSame(x) !== k), o]);
   askShow({kind:'took ' + k, ms:45000, title:free() ? 'Did you take it?' : 'Did you take the next job?', sub:[o.answer.pickup?.name, o.answer.pay ? '£' + (+o.answer.pay).toFixed(2) : ''].filter(Boolean).join(' · '), until:() => ofOpen().some(x => ofSame(x) === k),
-    btns:[{t:free() ? 'Yes, load it' : 'Yes, do it next', cls:'y', fn:() => { end(); const L = S.get('ofLive', null); if(o.answer.extra && L) S.set('ofLive', {...L, orders:2}); /* an add-on stretches the job, so it's no match for the first offer's minutes */ if(free()) return offerStart(o).catch(() => toast('Couldn’t load it. Paste or scan the address')); ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext); busySend() }}, {t:'No', fn:end}]}) }
+    btns:[{t:free() ? 'Yes, load it' : 'Yes, do it next', cls:'y', fn:() => { end(); const L = S.get('ofLive', null); if(o.answer.extra && L) S.set('ofLive', {...L, orders:2}); /* an add-on stretches the job, so it's no match for the first offer's minutes */ if(o.answer.extra && !free()) return addOrder(o).catch(() => toast('Couldn’t add it. Scan the address')); if(free()) return offerStart(o).catch(() => toast('Couldn’t load it. Paste or scan the address')); ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext); busySend() }}, {t:'No', fn:end}]}) }
 setTimeout(() => { for(const o of ofOpen()) ofTook(o) }, 1200);
 async function offerCheck(){
   if(ofBusy || document.visibilityState !== 'visible') return; ofBusy = true;
