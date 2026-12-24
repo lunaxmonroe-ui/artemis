@@ -465,20 +465,20 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="router.js?v=202612251900"></script>
-<script src="speeds.js?v=202612251900"></script>
-<script src="coord.js?v=202612251900"></script>
-<script src="address.js?v=202612251900"></script>
-<script src="names.js?v=202612251900"></script>
-<script src="doors.js?v=202612251900"></script>
-<script src="aim.js?v=202612251900"></script>
-<script src="shift.js?v=202612251900"></script>
-<script src="photo.js?v=202612251900"></script>
-<script src="offer.js?v=202612251900"></script>
+<script src="router.js?v=202612252100"></script>
+<script src="speeds.js?v=202612252100"></script>
+<script src="coord.js?v=202612252100"></script>
+<script src="address.js?v=202612252100"></script>
+<script src="names.js?v=202612252100"></script>
+<script src="doors.js?v=202612252100"></script>
+<script src="aim.js?v=202612252100"></script>
+<script src="shift.js?v=202612252100"></script>
+<script src="photo.js?v=202612252100"></script>
+<script src="offer.js?v=202612252100"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612251900';
+const VERSION = '202612252100';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
