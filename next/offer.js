@@ -63,6 +63,9 @@ O.read = text => {
 /* minutes for the whole job. ride1, wait, ride2 in seconds. A double hides a stop, and a place not found can't be ridden to: Uber's minutes alone */
 O.minutes = ({ride1, wait, ride2, uber, orders = 1}) => { const own = orders === 1 && ride1 >= 0 && ride2 > 0 && wait >= 0 && ride1 != null && wait != null ? (ride1 + wait + ride2) / 60 : null; return own != null && !(uber >= own) ? {min:own, from:'route'} : uber > 0 ? {min:uber, from:'uber'} : {min:null, from:''} }; // Uber's minutes, never fewer: its own times leave out finding the door and handing over. More only when the ride and the wait alone already take longer
 
+/* how long her jobs really took against Uber's minutes: L = [{uber, real, orders}]. {n, pct}: pct 40 = 40% longer, the middle one of the last 40. Doubles are left out, as only one end of them is followed */
+O.real = L => { const r = (L || []).filter(x => x.uber > 0 && x.real > 0 && !(x.orders > 1)).slice(-40).map(x => x.real / x.uber).sort((a, b) => a - b), h = r.length >> 1; return {n:r.length, pct:r.length ? Math.round(((r.length % 2 ? r[h] : (r[h-1] + r[h]) / 2) - 1) * 100) : null} };
+
 /* minutes of riding: its own routes when both ends are known, else Uber's miles. 6 minutes a mile at 6.11 m/s, from today's offers (5.3 to 6.6) */
 O.riding = ({ride1, ride2, mi, ms, orders = 1}) => orders === 1 && ride1 != null && ride1 >= 0 && ride2 > 0 ? (ride1 + ride2) / 60 : mi > 0 ? mi * 6 * 6.11 / (ms > 0 ? Math.max(3.5, Math.min(7.5, ms)) : 6.11) : null;
 

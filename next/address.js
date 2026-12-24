@@ -232,7 +232,7 @@ A.locate = function(a, here){
       const P = D.lines(s.name).flat().map(q => ({lon:q[0], lat:q[1]})); if(P.length){ const m = P.reduce((b, p) => { const w = Math.max(...P.map(q => M(p, q))); return !b || w < b.w ? {p, w} : b }, null);
         if(m.w <= 200){ const f = onStreet(s, 0, m.p, []); if(f) return {...f, off:Math.max(f.off, Math.round(m.w)), est:'nearest part of the street', pc:''} } } }
   }
-  if(s && !a.num && c){ const e = onStreet(s, 0, c, []); if(e) return {...e, pc:a.pc} }
+  if(s && !a.num && c){ const e = onStreet(s, 0, c, []); if(e) return M(e, c) < 120 ? {...e, lat:c.lat, lon:c.lon, off:50, est:'around the postcode', pc:a.pc} : {...e, pc:a.pc} } // no house number: the postcode says which building better than the road does (a block set back from it)
   return c ? {lat:c.lat, lon:c.lon, how:'postcode', off:60, pc:a.pc} : null;
 };
 /* what a half-typed address could be, for the list under the search box: {a, q} each, nearest first. "31 beac" finds 31 Beacon Hill,

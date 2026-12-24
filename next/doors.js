@@ -68,6 +68,9 @@ D.merge = (doors, rows, noteOf, setNote, synced, ok) => { let n = 0; const t = r
     put(m, r); m.up = t(r); if(r.note) setNote(m, r.note); m.sg = D.sig(D.row(m, noteOf(m))); n++ }
   return n };
 
+/* doors that were in the cloud and have been taken out of it: they go from this phone too. Only ones Artemis saved by itself, not touched since. rows: every row in the cloud */
+D.gone = (doors, rows, noteOf, synced) => { if(!rows.length) return []; const there = new Set(rows.map(r => r.client_id)); return doors.filter(m => m.auto && m.id && !there.has(String(m.id)) && synced[m.id] && synced[m.id] === D.sig(D.row(m, noteOf(m)))) };
+
 /* ---------- said out loud ---------- */
 /* a code is read digit by digit; a buzzer or flat number up to 999 is read as a number */
 D.sayCode = g => { g = String(g || '').trim(); if(!g) return ''; const named = /[a-z]{3,}/i.test(g);
