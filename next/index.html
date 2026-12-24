@@ -465,21 +465,21 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612262000"></script>
-<script src="router.js?v=202612262000"></script>
-<script src="speeds.js?v=202612262000"></script>
-<script src="coord.js?v=202612262000"></script>
-<script src="address.js?v=202612262000"></script>
-<script src="names.js?v=202612262000"></script>
-<script src="doors.js?v=202612262000"></script>
-<script src="aim.js?v=202612262000"></script>
-<script src="shift.js?v=202612262000"></script>
-<script src="photo.js?v=202612262000"></script>
-<script src="offer.js?v=202612262000"></script>
+<script src="vehicles.js?v=202612262100"></script>
+<script src="router.js?v=202612262100"></script>
+<script src="speeds.js?v=202612262100"></script>
+<script src="coord.js?v=202612262100"></script>
+<script src="address.js?v=202612262100"></script>
+<script src="names.js?v=202612262100"></script>
+<script src="doors.js?v=202612262100"></script>
+<script src="aim.js?v=202612262100"></script>
+<script src="shift.js?v=202612262100"></script>
+<script src="photo.js?v=202612262100"></script>
+<script src="offer.js?v=202612262100"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612262000';
+const VERSION = '202612262100';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1988,7 +1988,7 @@ const offTxt = () => { const v = S.get('offroad', 'auto'); return 'Canal and par
 $('menuBtn').onclick = () => {
   const favList = favs.length ? favs.slice().sort((a,b) => CATS.indexOf(a.cat)-CATS.indexOf(b.cat)).map(f => `<div class="li"><span class="dot"></span><div>${esc(f.name)}<small>${esc(f.cat)}</small></div><button class="ib" data-go="${f.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No saved spots yet. Press and hold the map, or tap the pin button, to save one.</p>';
   const noteList = notes.length ? notes.map(n => `<div class="li"><span class="dot" style="background:#e0b400"></span><div>${esc(n.label)}<small>${esc(n.text.slice(0,60))}</small></div><button class="ib" data-go="${n.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No notes yet.</p>';
-  modal(`<div class="tools">${TOOLS.map(([id, ic, name]) => `<button class="tool${id === 'shiftBtn' && shift ? ' on' : ''}" data-tool="${id}">${ic}${name}</button>`).join('')}</div>${trip.stops.length ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="tripM">Your trip · ${trip.stops.length} stop${trip.stops.length === 1 ? '' : 's'}</button></div>` : ''}${(n => n ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="lostM">Couldn't find · ${n}</button></div>` : '')(lostList().length)}<div class="row" style="margin-top:0"><button class="btn${keepAwake ? ' p' : ''}" id="awakeBtn">Keep screen on: ${keepAwake ? 'On' : 'Off'}</button></div>
+  modal(`<div class="row" style="margin-top:0;margin-bottom:12px"><button class="btn p" id="vehM" style="min-height:60px;font-size:19px">${shift ? 'Riding: ' + VEH.name + ' · change' : 'Start shift: Bicycle or Moped'}</button></div><div class="tools">${TOOLS.map(([id, ic, name]) => `<button class="tool${id === 'shiftBtn' && shift ? ' on' : ''}" data-tool="${id}">${ic}${name}</button>`).join('')}</div>${trip.stops.length ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="tripM">Your trip · ${trip.stops.length} stop${trip.stops.length === 1 ? '' : 's'}</button></div>` : ''}${(n => n ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="lostM">Couldn't find · ${n}</button></div>` : '')(lostList().length)}<div class="row" style="margin-top:0"><button class="btn${keepAwake ? ' p' : ''}" id="awakeBtn">Keep screen on: ${keepAwake ? 'On' : 'Off'}</button></div>
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Routes</h3><div class="chips" id="rpChips"><button class="chip${routePref() === 'quiet' ? ' on' : ''}" data-rp="quiet">Quiet: avoid main roads</button><button class="chip${routePref() === 'fast' ? ' on' : ''}" data-rp="fast">Fastest</button></div>
     <div class="row"><button class="btn${S.get('leftIn', true) ? ' p' : ''}" id="leftBtn">Door on your left: ${S.get('leftIn', true) ? 'On' : 'Off'}</button></div>
@@ -2002,6 +2002,7 @@ $('menuBtn').onclick = () => {
     <p style="color:var(--mut);font-size:13px;margin-top:18px">Key: <b style="color:#e02424">red gate</b> gates · <b>post</b> bollards · <b style="color:#14B85A">green door</b> entrances · <b style="color:#14B85A">dashed door</b> likely entrance (our best guess) (big door badge = your destination's entrance, dashed = best guess) · <b style="color:#2f6fde">blue P</b> bike parking · <b style="color:#1e3a8a">navy bike</b> bike hire · <b style="color:#0e7490">WC</b> toilets · <b style="color:#0284c7">drop</b> drinking water · <b style="color:#16a34a">swing</b> playgrounds · <b style="color:#65a30d">ball</b> pitches · <b style="color:#14B85A">green star</b> your spots · <b style="color:#b38f00">yellow note</b> your notes · <b style="color:#a0522d">brown dashes</b> steps · <b style="color:#FF1A8C">hot pink</b> directions. Map data © OpenStreetMap contributors.</p>
     <p style="color:var(--mut);font-size:12px;margin-top:10px">Artemis version ${VERSION}</p>
     <div class="row"><button class="btn" id="mClose">Close</button></div>`);
+  $('vehM').onclick = () => askVehicle(shift ? setVehicle : startShift);
   $('mClose').onclick = closeModal; $('ofKeyBtn').onclick = offerKey; $('ofRuBtn').onclick = () => openRules();
   $('mbox').querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { closeModal(); $(b.dataset.tool).click() });
   if($('tripM')) $('tripM').onclick = openTrip; if($('lostM')) $('lostM').onclick = openLost;
