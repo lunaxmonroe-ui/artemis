@@ -1,7 +1,9 @@
 // Builds pack/offer/f_N19.json etc: which addresses in each postcode area are in a block, for the offer checker's "looks like a block of flats" warning.
 // Two sources. OS Open UPRN (Ordnance Survey, Open Government Licence): flats in one block mostly share one point, so 10 or more homes on a point is a block.
 // OpenStreetMap: buildings tagged as apartments, or with flat numbers. Run after build-offer.mjs. Or: node tools/flats.mjs <a csv ending in lat,lon, already cut to the zone>
-// Format: {at:["lat,lon", ...] whole hundred-thousandths, the same spots as in a_N19.json; pc:["N19 4QR", ...] postcodes that are nearly all blocks}
+// Low estates, where every flat has its own spot: 3 or more named blocks within 100 m with footpaths between them, or next to the middle of an estate on Camden's own list
+// (Camden housing estates with 20 or more units, London Borough of Camden, Open Government Licence v3).
+// Format: {at:["lat,lon", ...] whole hundred-thousandths, the same spots as in a_N19.json; pc:["N19 4QR", ...] postcodes that are nearly all blocks; es:[...] other postcodes that look like an estate}
 import {readFileSync, writeFileSync, readdirSync, mkdtempSync, rmSync, createReadStream} from 'node:fs'; import {tmpdir} from 'node:os'; import {join} from 'node:path';
 import {spawn, execFileSync} from 'node:child_process'; import {createInterface} from 'node:readline';
 const DIR = new URL('../pack/', import.meta.url), J = f => JSON.parse(readFileSync(new URL(f, DIR), 'utf8')), BLOCK = 10, AT = 12, ROUND = 25, SHARE = 0.7, GS = 0.0004;
@@ -14,7 +16,13 @@ const near = (g, la, lo, r) => { const y = Math.floor(la / GS), x = Math.floor(l
 const S = new Map(), F = new Map(); for(const [k, n] of spots){ const [la, lo] = k.split(',').map(Number); put(S, la, lo, n) }
 for(const f of readdirSync(DIR)) if(/^c_.*\.json$/.test(f)){ const c = J(f); for(const e of Array.isArray(c) ? c : c.p || c.elements || []){ const t = e.tags || {}; if(e.lat && (t.building === 'apartments' || t['addr:flats'] || t['building:flats'])) put(F, e.lat, e.lon, 1) } }
 const block = (la, lo) => near(F, la, lo, 3).length > 0 || (near(S, la, lo, AT)[0] || [0, 0])[1] >= BLOCK, most = (la, lo) => { const L = near(S, la, lo, ROUND), all = L.reduce((s, p) => s + p[1], 0); return all >= 10 && L.reduce((s, p) => s + (p[1] >= BLOCK ? p[1] : 0), 0) >= all * SHARE };
-let n = 0, of = 0, pcs = 0, size = 0; for(const f of readdirSync(new URL('offer/', DIR))) if(/^a_\w+\.json$/.test(f)){ const a = J('offer/' + f), at = new Set(), rows = [...Object.values(a.streets).flat(), ...a.blocks];
-  for(const [, la, lo] of rows){ of++; if(block(la, lo)){ n++; at.add(Math.round(la * 1e5) + ',' + Math.round(lo * 1e5)) } } const pc = Object.entries(a.pcc).filter(([, c]) => most(c[0], c[1])).map(([p]) => p); pcs += pc.length;
-  const s = JSON.stringify({at:[...at].sort(), pc:pc.sort()}); size += s.length; writeFileSync(new URL('offer/' + f.replace('a_', 'f_'), DIR), s) }
-console.log(`${homes} homes on ${spots.size} spots: ${n} of ${of} addresses in a block, ${pcs} postcodes nearly all blocks, ${(size / 1e6).toFixed(1)} MB`);
+const g = J('graph-next.json'), paths = new Map(), named = new Map(), NAME = /(house|court|tower|point|mansions|lodge|heights|walk|estate)$/i, G2 = 0.0016, spot = (la, lo) => Math.floor(la / G2) + ':' + Math.floor(lo / G2);
+const add = (m, la, lo, v) => { const k = spot(la, lo); (m.get(k) || m.set(k, []).get(k)).push([la, lo, v]) }, around = (m, la, lo, r) => { const y = Math.floor(la / G2), x = Math.floor(lo / G2), L = []; for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++) for(const p of m.get((y + i) + ':' + (x + j)) || []) if(M(la, lo, p[0], p[1]) <= r) L.push(p[2]); return L };
+for(const w of g.ways) if(w[0] === 6) for(let i = 4; i < w.length; i++){ const P = v => [g.lat0 + g.nodes[2 * v + 1] / g.scale, g.nodes[2 * v] / g.scale], a = P(w[i - 1]), b = P(w[i]), c = Math.floor(M(...a, ...b) / 10) + 1; for(let k = 0; k <= c; k++) add(paths, a[0] + (b[0] - a[0]) * k / c, a[1] + (b[1] - a[1]) * k / c, 1) } // a point every 10 m of footpath
+for(const [name, la, lo] of J('addr.json').blocks) if(NAME.test(name)) add(named, la, lo, name);
+const own = await (await fetch('https://opendata.camden.gov.uk/resource/qaap-qtnc.json?$limit=2000')).json(), camden = own.map(e => e.location && [+e.location.latitude, +e.location.longitude]).filter(Boolean); if(camden.length < 150) throw new Error('Camden’s list of estates is too short, keeping the old files');
+const estate = (la, lo) => camden.some(e => M(la, lo, e[0], e[1]) < 50) || new Set(around(named, la, lo, 100)).size >= 3 && around(paths, la, lo, 50).length >= 15;
+let es = 0, n = 0, of = 0, pcs = 0, size = 0; for(const f of readdirSync(new URL('offer/', DIR))) if(/^a_\w+\.json$/.test(f)){ const a = J('offer/' + f), at = new Set(), rows = [...Object.values(a.streets).flat(), ...a.blocks];
+  for(const [, la, lo] of rows){ of++; if(block(la, lo)){ n++; at.add(Math.round(la * 1e5) + ',' + Math.round(lo * 1e5)) } } const pc = Object.entries(a.pcc).filter(([, c]) => most(c[0], c[1])).map(([p]) => p); pcs += pc.length; const blk = new Set(pc), low = Object.entries(a.pcc).filter(([p, c]) => !blk.has(p) && estate(c[0], c[1])).map(([p]) => p).sort(); es += low.length;
+  const s = JSON.stringify({at:[...at].sort(), pc:pc.sort(), es:low}); size += s.length; writeFileSync(new URL('offer/' + f.replace('a_', 'f_'), DIR), s) }
+console.log(`${homes} homes on ${spots.size} spots: ${n} of ${of} addresses in a block, ${pcs} postcodes nearly all blocks, ${es} more that look like an estate, ${(size / 1e6).toFixed(1)} MB`);
