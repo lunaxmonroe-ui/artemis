@@ -86,6 +86,19 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   const g = X.better([...R(40, 'A', 5), ...R(30, 'B', 8), ...R(30, 'Far', 20)], T, at); ok(g.go && g.name === 'B' && g.rate > g.here, 'where to wait: a close place that clearly paid more, never a far one');
   ok(!X.better([...R(40, 'A', 6), ...R(30, 'B', 6.1)], T, at).go && !X.better([...R(45, 'A', 5), ...R(3, 'B', 30)], T, at).go, 'about the same, or only a few lucky jobs: stay');
   ok(!X.better([...R(40, 'A', 5), ...R(30, 'B', 5, {tip:20}), ...R(30, 'B', 20, {sure:false}), ...R(30, 'B', 20, {source:'test'})], T, at).go && X.better(R(39, 'A', 5), T, at) === null, 'tips, uncertain pay and tests don’t count; under 40 jobs it says nothing') }
+// Guidance on the job: how long the next job takes, a double's order, what a shift paid
+{ const X = need('../next/shift.js'), D = (d, h, m = 0) => new Date(2026, 10, d, h, m).getTime(), I = t => new Date(t).toISOString(), row = (state, a, b) => ({state, start_at:I(a), end_at:I(b)}), day = (d, h, mins, next = 'enroute') => [row('open', D(d, h), D(d, h, mins)), row(next, D(d, h, mins), D(d, h, mins + 5))];
+  const E = Array.from({length:15}, (_, i) => day(i + 1, 19, i % 2 ? 4 : 6)).flat(), M = Array.from({length:14}, (_, i) => day(i + 1, 9, 2)).flat(), g = X.gap([...E, ...M].reverse(), D(25, 20));
+  ok(g && g.min === 6 && g.n === 15 && X.gap([...E, ...M], D(25, 9)) === null && X.gap(null, D(25, 9)) === null, 'next job: the usual wait at this hour, nothing under 15 waits');
+  ok(X.gap([...E.slice(0, -2), ...day(15, 19, 50, 'offline')], D(25, 20)) === null, 'next job: going offline isn’t a wait that ended in a job');
+  const o = X.order({a:600, ab:300, b:300, ba:300, now:0}), late = X.order({a:600, ab:300, b:300, ba:300, byA:700e3, now:0});
+  ok(o.swap && o.save === 300 && !X.order({a:300, ab:300, b:280, ba:300}).swap && !X.order({a:300, ab:300, b:600, ba:300}).swap && X.order({a:NaN, ab:1, b:1, ba:1}) === null, 'double: turned round only when it saves a minute, never when a way isn’t known');
+  ok(!late.swap && late.late && X.order({a:600, ab:300, b:300, ba:300, byA:500e3, now:0}).swap, 'double: never makes the first one late, but one that’s late either way doesn’t stop it');
+  const t0 = D(24, 18), J = (m, pay, real_min, drop_town, x = {}) => ({taken:true, source:'scan', at:I(t0 + m * 6e4), pay, real_min, drop_town, pickup:'Shop ' + m, miles:2, ...x}), W = {start:t0, end:t0 + 3 * 36e5, mile:0};
+  const s = X.summary([J(5, 6, 20, 'Angel', {tip:1}), J(40, 4, 30, 'Archway', {arrived_at:I(t0 + 45 * 6e4), picked_up_at:I(t0 + 59 * 6e4)}), J(80, 5, 20, 'Angel'), J(110, 4, 30, 'Archway'), J(120, 9, 10, 'Angel', {source:'test'}), J(-300, 9, 10, 'Angel'), J(130, 9, 10, 'Angel', {taken:false})], [{t:t0 + 50 * 6e4, pay:4, min:25}, {t:t0 + 170 * 6e4, pay:3, min:null, pickup:'By hand'}], W);
+  ok(s.jobs === 5 && s.pay === 23 && Math.abs(s.perHour - 23 / 3) < 1e-9 && s.best.name === 'Shop 5' && s.worst.rate === 8, `shift: £${s.pay} from ${s.jobs} jobs, one typed in as well as scanned counted once`);
+  ok(s.areas[0].name === 'Angel' && s.areas[1].name === 'Archway' && Math.round(s.slow.wait) === 14, 'shift: best and worst area from 2 jobs each, and the longest wait');
+  const c = X.summary([J(5, 6, 20, 'Angel')], [], {...W, mile:0.1}), n = X.summary(null, [], {...W, mile:null}); ok(Math.abs(c.perHour - 5.8 / 3) < 1e-9 && !c.best && !n.jobs && n.perHour === 0 && !n.costKnown, 'shift: costs come off, one job is neither best nor worst, no jobs is no error') }
 { const X = need('../next/shift.js');
   ok(!X.kitchen([]) && X.kitchen([300, 420, 360]).slow === false, 'kitchen: 6 min usual is not slow');
   const k = X.kitchen([200, 700, 660, 900, 30000]); ok(k.slow && k.med === 680, `kitchen: 10+ min usual is slow (${k.med} s), a forgotten 8-hour timer ignored`);

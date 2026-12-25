@@ -64,6 +64,35 @@ function better(rows, towns, me, o = {}){
   const go = top.away > 400 && top.rate - here.rate >= GAIN; return {go, name:top.name, lat:top.lat, lon:top.lon, away:top.away, rate:top.rate, here:here.rate, n:top.n, usual};
 }
 
-const api = {kitchen, pro, spots, better, SLOW, PER_ORDER, TIERS};
+/* how long until the next job usually comes, at this time of day. Uber's own log of being online: rows [{state, start_at, end_at}], and an 'open' stretch that ends in 'enroute' is one wait.
+   By the hour only: tried on her log, the part of town didn't tell a short wait from a long one, so it never says somewhere else is quicker */
+const MIN_GAPS = 15;
+function gap(rows, now){
+  const L = (rows || []).map(r => ({s:r.state, a:Date.parse(r.start_at), b:Date.parse(r.end_at)})).filter(r => r.b > r.a).sort((x, y) => x.a - y.a), h = new Date(now).getHours() + new Date(now).getMinutes() / 60, G = [];
+  for(let i = 0; i < L.length - 1; i++){ if(L[i].s !== 'open' || L[i + 1].s !== 'enroute' || L[i + 1].a - L[i].b > 60000) continue; const d = new Date(L[i].a), x = Math.abs(d.getHours() + d.getMinutes() / 60 - h); if(Math.min(x, 24 - x) <= 2) G.push((L[i].b - L[i].a) / 60000) }
+  if(G.length < MIN_GAPS) return null; G.sort((x, y) => x - y); return {min:Math.max(1, Math.round(G[G.length >> 1])), n:G.length};
+}
+
+/* which of a double's drop-offs first. Seconds: a, b = to each from here; ab, ba = between them. byA, byB = when each is due (ms), door = seconds at a door.
+   A is the one Uber put first. Only turned round for a minute or more, and never when that makes A late */
+const SWAP = 60;
+function order({a, ab, b, ba, byA = 0, now = 0, door = 132}){
+  if(![a, ab, b, ba].every(x => x >= 0)) return null; const save = a + ab - b - ba, lateA = byA && now + (b + door + ba) * 1000 > byA && now + a * 1000 <= byA;
+  return {swap:save >= SWAP && !lateA, save, late:!!lateA};
+}
+
+/* a finished shift, from the offers she took (offer_log) and the jobs typed in by hand [{t, pay, min, pickup}].
+   o = {start, end, mile} : mile = what a mile costs, null when it isn't known. An hour is an hour on shift, waiting included */
+function summary(rows, hand, o){
+  const N = v => v == null || v === '' ? 0 : +v || 0, T = v => Date.parse(v) || 0, L = (rows || []).filter(r => r.taken && r.source !== 'test' && N(r.pay) > 0 && T(r.taken_at || r.at) >= o.start - 60000 && T(r.taken_at || r.at) <= o.end).map(r => { const a = T(r.arrived_at), p = T(r.picked_up_at);
+    return {t:T(r.taken_at || r.at), pay:N(r.pay) + N(r.tip), min:N(r.real_min), miles:N(r.miles), name:r.pickup || '', town:r.drop_town || '', wait:a && p > a ? (p - a) / 60000 : 0} });
+  const used = new Set(); for(const j of hand || []){ const i = L.findIndex((r, i) => !used.has(i) && Math.abs(r.pay - j.pay) < 0.01 && Math.abs(r.t - j.t) < 90 * 60000); if(i >= 0) used.add(i); else L.push({t:j.t, pay:N(j.pay), min:N(j.min), miles:N(j.miles), name:j.pickup || '', town:'', wait:0, hand:true}) } // logged by hand as well: counted once
+  const hours = (o.end - o.start) / 3600000, pay = L.reduce((s, j) => s + j.pay, 0), cost = o.mile ? L.reduce((s, j) => s + j.miles, 0) * o.mile : 0, timed = L.filter(j => j.min >= 3).map(j => ({...j, rate:j.pay / j.min * 60})).sort((x, y) => y.rate - x.rate);
+  const A = {}; for(const j of timed) if(j.town){ const x = A[j.town] = A[j.town] || {name:j.town, n:0, pay:0, min:0}; x.n++; x.pay += j.pay; x.min += j.min } const areas = Object.values(A).filter(x => x.n >= 2).map(x => ({name:x.name, n:x.n, rate:x.pay / x.min * 60})).sort((x, y) => y.rate - x.rate);
+  const slow = L.slice().sort((x, y) => y.wait - x.wait)[0];
+  return {list:L.slice().sort((x, y) => x.t - y.t), jobs:L.length, hours, pay, cost, costKnown:o.mile != null, perHour:hours > 0.02 ? (pay - cost) / hours : 0, timed:timed.length, best:timed.length >= 2 ? timed[0] : null, worst:timed.length >= 2 ? timed[timed.length - 1] : null, areas:areas.length >= 2 ? [areas[0], areas[areas.length - 1]] : [], slow:slow && slow.wait >= 8 ? slow : null};
+}
+
+const api = {kitchen, pro, spots, better, gap, order, summary, SLOW, PER_ORDER, TIERS};
 if(typeof module === 'object' && module.exports) module.exports = api; else root.ArtemisShift = api;
 })(this);

@@ -4,10 +4,11 @@
 (function(root){
 'use strict';
 const V = {};
+// mile: what a mile costs in £ (nothing on her own bicycle; not known yet for the moped, so its pay is shown before costs)
 // home: minutes before the finish time when offers start counting the ride home
 V.LIST = {
-  bicycle: {id:'bicycle', name:'Bicycle', motor:false, home:45, start:'Starting cycling route'},
-  moped: {id:'moped', name:'Moped', motor:true, home:30, start:'Starting moped route',
+  bicycle: {id:'bicycle', name:'Bicycle', motor:false, home:45, mile:0, start:'Starting cycling route'},
+  moped: {id:'moped', name:'Moped', motor:true, home:30, mile:null, start:'Starting moped route',
     top:14.3,                    // m/s: 32 mph, never timed any faster
     pace:11.4, paceMin:7, paceMax:14.3, // m/s it averages between junctions on an open road, until her own rides say better
     lights:15, night:7,          // usual wait at traffic lights, and after 11 at night
