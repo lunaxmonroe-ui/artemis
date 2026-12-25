@@ -1,0 +1,20 @@
+// Builds pack/offer/f_N19.json etc: which addresses in each postcode area are in a block, for the offer checker's "looks like a block of flats" warning.
+// Two sources. OS Open UPRN (Ordnance Survey, Open Government Licence): flats in one block mostly share one point, so 10 or more homes on a point is a block.
+// OpenStreetMap: buildings tagged as apartments, or with flat numbers. Run after build-offer.mjs. Or: node tools/flats.mjs <a csv ending in lat,lon, already cut to the zone>
+// Format: {at:["lat,lon", ...] whole hundred-thousandths, the same spots as in a_N19.json; pc:["N19 4QR", ...] postcodes that are nearly all blocks}
+import {readFileSync, writeFileSync, readdirSync, mkdtempSync, rmSync, createReadStream} from 'node:fs'; import {tmpdir} from 'node:os'; import {join} from 'node:path';
+import {spawn, execFileSync} from 'node:child_process'; import {createInterface} from 'node:readline';
+const DIR = new URL('../pack/', import.meta.url), J = f => JSON.parse(readFileSync(new URL(f, DIR), 'utf8')), BLOCK = 10, AT = 12, ROUND = 25, SHARE = 0.7, GS = 0.0004;
+let src = process.argv[2], tmp = '', un = null; if(!src){ tmp = mkdtempSync(join(tmpdir(), 'flats-')); const zip = join(tmp, 'u.zip'); execFileSync('curl', ['-fsSL', '--retry', '4', '-o', zip, 'https://api.os.uk/downloads/v1/products/OpenUPRN/downloads?area=GB&format=CSV&redirect'], {stdio:'inherit'}); un = spawn('unzip', ['-p', zip, '*.csv'], {stdio:['ignore', 'pipe', 'inherit']}) }
+const shut = un ? new Promise((ok, no) => { un.on('error', no); un.on('close', c => c ? no(new Error('unzip ' + c)) : ok()) }) : null, spots = new Map(); let homes = 0;
+for await(const line of createInterface({input:un ? un.stdout : createReadStream(src)})){ const c = line.split(','), la = +c[c.length - 2], lo = +c[c.length - 1]; if(!(la >= 51.515 && la <= 51.618 && lo >= -0.170 && lo <= -0.035)) continue; homes++; const k = la.toFixed(6) + ',' + lo.toFixed(6); spots.set(k, (spots.get(k) || 0) + 1) }
+await shut; if(tmp) rmSync(tmp, {recursive:true}); if(homes < 500000) throw new Error(`only ${homes} homes in the zone, keeping the old files`);
+const M = (a, b, c, d) => Math.hypot((b - d) * 69200, (a - c) * 110540), cell = (la, lo) => Math.floor(la / GS) + ':' + Math.floor(lo / GS), put = (g, la, lo, v) => { const k = cell(la, lo); (g.get(k) || g.set(k, []).get(k)).push([la, lo, v]) };
+const near = (g, la, lo, r) => { const y = Math.floor(la / GS), x = Math.floor(lo / GS), L = []; for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++) for(const p of g.get((y + i) + ':' + (x + j)) || []){ const d = M(la, lo, p[0], p[1]); if(d <= r) L.push([d, p[2]]) } return L.sort((a, b) => a[0] - b[0]) };
+const S = new Map(), F = new Map(); for(const [k, n] of spots){ const [la, lo] = k.split(',').map(Number); put(S, la, lo, n) }
+for(const f of readdirSync(DIR)) if(/^c_.*\.json$/.test(f)){ const c = J(f); for(const e of Array.isArray(c) ? c : c.p || c.elements || []){ const t = e.tags || {}; if(e.lat && (t.building === 'apartments' || t['addr:flats'] || t['building:flats'])) put(F, e.lat, e.lon, 1) } }
+const block = (la, lo) => near(F, la, lo, 3).length > 0 || (near(S, la, lo, AT)[0] || [0, 0])[1] >= BLOCK, most = (la, lo) => { const L = near(S, la, lo, ROUND), all = L.reduce((s, p) => s + p[1], 0); return all >= 10 && L.reduce((s, p) => s + (p[1] >= BLOCK ? p[1] : 0), 0) >= all * SHARE };
+let n = 0, of = 0, pcs = 0, size = 0; for(const f of readdirSync(new URL('offer/', DIR))) if(/^a_\w+\.json$/.test(f)){ const a = J('offer/' + f), at = new Set(), rows = [...Object.values(a.streets).flat(), ...a.blocks];
+  for(const [, la, lo] of rows){ of++; if(block(la, lo)){ n++; at.add(Math.round(la * 1e5) + ',' + Math.round(lo * 1e5)) } } const pc = Object.entries(a.pcc).filter(([, c]) => most(c[0], c[1])).map(([p]) => p); pcs += pc.length;
+  const s = JSON.stringify({at:[...at].sort(), pc:pc.sort()}); size += s.length; writeFileSync(new URL('offer/' + f.replace('a_', 'f_'), DIR), s) }
+console.log(`${homes} homes on ${spots.size} spots: ${n} of ${of} addresses in a block, ${pcs} postcodes nearly all blocks, ${(size / 1e6).toFixed(1)} MB`);

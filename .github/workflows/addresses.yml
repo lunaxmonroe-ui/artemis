@@ -22,6 +22,7 @@ jobs:
       - run: node tools/build-uprn.mjs || { echo "Address points not updated, keeping the old ones"; git checkout -- pack/uprn.json; }
       - run: node tools/build-food.mjs || echo "Food list not updated, keeping the old one"
       - run: node tools/build-offer.mjs || { echo "Offer maps not updated, keeping the old ones"; git checkout -- pack/offer; }
+      - run: node tools/flats.mjs || { echo "List of blocks not updated, keeping the old one"; git checkout -- pack/offer/f_*.json; }
       - name: Save the addresses
         run: |
           git config user.name "Artemis zone pack"
