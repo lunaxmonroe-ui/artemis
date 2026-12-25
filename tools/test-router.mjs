@@ -7,8 +7,8 @@ let t = Date.now(); R.load(JSON.parse(readFileSync(new URL('../pack/graph-next.j
 { const spots = {'Lisson Grove NW1 6':[51.5255, -.1685], 'Maida Vale, west of NW1':[51.5270, -.1800], 'Paddington, west of NW1':[51.5180, -.1760], 'Oxford Circus, south of NW1':[51.5152, -.1419], 'Old Street, south of N1':[51.5255, -.0875], 'Victoria Park, east of E8':[51.5390, -.0400], 'Harringay, north of N4':[51.5900, -.1000]};
   const out = Object.entries(spots).filter(([, [lat, lon]]) => !R.covers({lat, lon})).map(x => x[0]); ok(!out.length, `map reaches past N7, N1, N4, N5, NW1 and E8${out.length ? ': missing ' + out.join(', ') : ''}`) }
 const trips = [
-  ['Bounds Green to Holloway', {lat:51.607, lon:-0.125}, {lat:51.55267, lon:-0.12290}],
-  ['Holloway Rd to Manse Rd', {lat:51.5536, lon:-0.1146}, {lat:51.55726, lon:-0.06956}],
+  ['Bounds Green to Holloway', {lat:51.607, lon:-0.125}, {lat:51.5535, lon:-0.1140}],
+  ['Holloway Rd to Manse Rd', {lat:51.5536, lon:-0.1146}, {lat:51.5573, lon:-0.0691}],
   ['Archway to Kentish Town', {lat:51.5654, lon:-0.1349}, {lat:51.5503, lon:-0.1404}],
   ['Finsbury Park to Angel', {lat:51.5642, lon:-0.1065}, {lat:51.5322, lon:-0.1058}],
   ['Seven Sisters to Stoke Newington', {lat:51.5822, lon:-0.0749}, {lat:51.5617, lon:-0.0738}],

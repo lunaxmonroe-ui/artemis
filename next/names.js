@@ -9,7 +9,7 @@ N.key = v => plain(v).replace(/[^a-z0-9]+/g, '');
 N.words = v => plain(v).replace(/['’‘`´.]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
 const NOISE = new Set(['the', 'and', 'of', 'at', 'in', 'on', 'by', 'a', 'ltd', 'limited', 'uk', 'london']);
 // words people add that often aren't in the shop's own name ("dominos pizza" is mapped as "Domino's")
-const EXTRA = new Set(['restaurant', 'takeaway', 'pizza', 'burger', 'burgers', 'chicken', 'kebab', 'kebabs', 'cafe', 'coffee', 'kitchen', 'grill', 'bar', 'pub', 'food', 'shop', 'store', 'supermarket', 'express', 'delivery']);
+const EXTRA = new Set(['restaurant', 'takeaway', 'pizza', 'burger', 'burgers', 'chicken', 'kebab', 'kebabs', 'cafe', 'coffee', 'kitchen', 'grill', 'bar', 'pub', 'food', 'shop', 'store', 'supermarket', 'express', 'delivery', 'shell', 'bp', 'esso', 'texaco']); // the last four: "Shell Little Waitrose" is the Little Waitrose at the petrol station
 // middles of the areas she works in, so "nandos camden" needs no signal. A result within 1.5 km counts
 const AREAS = {archway:[51.5653, -0.1349], angel:[51.5322, -0.1058], islington:[51.5380, -0.1030], camden:[51.5390, -0.1426], camdentown:[51.5390, -0.1426], kentishtown:[51.5503, -0.1404], tufnellpark:[51.5567, -0.1382], holloway:[51.5540, -0.1165], finsburypark:[51.5642, -0.1065], highbury:[51.5520, -0.0970], stokenewington:[51.5617, -0.0738], crouchend:[51.5790, -0.1230], hornsey:[51.5870, -0.1180], muswellhill:[51.5900, -0.1430], highgate:[51.5710, -0.1460], woodgreen:[51.5970, -0.1100], boundsgreen:[51.6070, -0.1240], newsouthgate:[51.6140, -0.1430], dalston:[51.5460, -0.0750], kingscross:[51.5300, -0.1230], shoreditch:[51.5265, -0.0780], hackney:[51.5450, -0.0550], farringdon:[51.5200, -0.1050], tottenham:[51.5880, -0.0720]};
 const M = (a, b) => Math.hypot((a.lon - b.lon) * 69200, (a.lat - b.lat) * 110540);
@@ -36,7 +36,7 @@ function places(text, q, L, o){
   if(q.length > 1 && /^[a-z]{1,2}\d[a-z\d]?$/.test(oc)){ const z = oc.toUpperCase() + ' ', R = L.filter(n => String(n.x[6]).startsWith(z)); if(R.length) near({lat:R.reduce((t, n) => t + n.x[2], 0) / R.length, lon:R.reduce((t, n) => t + n.x[3], 0) / R.length}, 1000, 1, {on:n => n.x[6] ? String(n.x[6]).startsWith(z) : null}) }
   for(let len = Math.min(4, q.length - 1); len > 0; len--){ const tail = q.slice(-len), a = AREAS[tail.join('')];
     if(a){ near({lat:a[0], lon:a[1]}, 1500, len); continue }
-    if(len > 1 || tail[0].length > 5){ const st = AD.key(tail.join(' ')), S = o.lines && o.lines(tail.join(' ')) || [], P = S.length ? S.flat() : L.filter(n => streetOf(n) === st).map(n => [n.x[3], n.x[2]]); // a street past the edge of the street map: go by the shops on it
+    if(len > 1 || tail[0].length > 5){ let st = AD.key(tail.join(' ')), S = o.lines && o.lines(tail.join(' ')) || [], P = S.length ? S.flat() : L.filter(n => streetOf(n) === st).map(n => [n.x[3], n.x[2]]); if(!P.length && len > 1 && o.lines){ S = o.lines(tail.join(' ') + ' road') || []; if(S.length){ st = AD.key(tail.join(' ') + ' road'); P = S.flat() } } /* "McDonald's - Seven Sisters" is the one on Seven Sisters Road */ // a street past the edge of the street map: go by the shops on it
       if(P.length){ const w = {r:180, street:st, at:p => { let b = 1e9; for(const c of P) b = Math.min(b, M(p, {lon:c[0], lat:c[1]})); return b }};
       const name = q.slice(0, -len), num = name[name.length-1]; out.push({...w, q:name}); if(name.length > 1 && /^\d{1,4}[a-z]?$/.test(num)) out.push({...w, q:name.slice(0, -1), num}) } } } // "KFC, 12 Holloway Road"
   return out;
@@ -50,8 +50,8 @@ N.find = function(text, L, o = {}){
   for(const how of [0, 1, 2]){
     const whole = L.filter(n => hit(n, q, k, how)); if(whole.length) return whole.map(res).sort((a, b) => a.d - b.d);
     let far = [];
-    for(const w of where){ const kk = w.q.join(''); if(kk.length < 3) continue; const R = L.filter(n => hit(n, w.q, kk, how)).map(n => ({...res(n), m:w.at(P(n)), s:w.street && streetOf(n) === w.street ? (w.num && AD.covers(n.x[4], w.num) ? 2 : 1) : 0}));
-      const on = R.filter(x => w.on && w.on(x.n) != null ? w.on(x.n) : x.s || x.m <= w.r); if(on.length) return flag('there', on.sort((a, b) => b.s - a.s || (w.street ? a.d - b.d : a.m - b.m)).map(({n, d}) => ({n, d})));
+    for(const w of where){ const kk = w.q.join(''); if(kk.length < 3) continue; const R = L.filter(n => hit(n, w.q, kk, how)).map(n => ({...res(n), m:w.at(P(n)), s:w.street && streetOf(n) === w.street ? (w.num && AD.covers(n.x[4], w.num) ? 2 : 1) : w.street && streetOf(n) ? -1 : 0})); // -1: it says it's on another street
+      const on = R.filter(x => w.on && w.on(x.n) != null ? w.on(x.n) : x.s || x.m <= w.r); if(on.length) return flag('there', on.sort((a, b) => b.s - a.s || (w.street && a.s > 0 ? a.d - b.d : a.m - b.m)) /* none has that street written on it: the one closest to it, not to her */.map(({n, d}) => ({n, d})));
       if(!far.length) far = R.sort((a, b) => a.m - b.m).slice(0, 4).map(({n, d}) => ({n, d})) } // none right there: the closest to it, and the list says how far
     if(far.length) return flag('far', far);
   }

@@ -25,7 +25,7 @@ R.learn([]); const n = R.learnSparse([sparse]); ok(n > 10, `Timeline-style spars
 const c = before[0].geometry.coordinates, av = [];
 for(let i = 2; i < c.length - 2; i += 3){ const b = (Math.atan2((c[i][0]-c[i-1][0])*0.623, c[i][1]-c[i-1][1])*180/Math.PI + 360) % 360; av.push([(c[i][0]+c[i-1][0])/2, (c[i][1]+c[i-1][1])/2, b]) }
 R.learn([]); const na = R.learnAvoid(av.concat(av)); ok(na > 3, `${na} avoided streets matched`);
-const t1 = Date.now(); R.routes({lat:51.607, lon:-0.125}, {lat:51.55267, lon:-0.12290}, {ms:5.4, alts:3}); ok(Date.now() - t1 < 4000, `long route still quick (${Date.now() - t1} ms)`);
+const t1 = Date.now(); R.routes({lat:51.607, lon:-0.125}, {lat:51.5535, lon:-0.1140}, {ms:5.4, alts:3}); ok(Date.now() - t1 < 4000, `long route still quick (${Date.now() - t1} ms)`);
 /* ---------- your speed on each street, by time of day ---------- */
 R.learn([]); R.learnAvoid([]);
 { const hav = (a, b) => Math.hypot((a[0] - b[0]) * 69200, (a[1] - b[1]) * 110540), hr = x => Date.parse(`2026-12-01T${x}:00Z`); let sd = 5; const rn = () => (sd = sd * 16807 % 2147483647) / 2147483647, gs = () => Math.sqrt(-2 * Math.log(rn())) * Math.cos(6.283 * rn());
