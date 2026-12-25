@@ -365,11 +365,11 @@ body:has(#shiftChip:not(.hide)) #toolsL{bottom:calc(var(--ph,0px) + 120px)}
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/maplibre-contour@0.1.0/dist/index.min.js"></script>
-<script src="router.js?v=202612141230"></script>
+<script src="router.js?v=202612271400"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612141230';
+const VERSION = '202612271400';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -952,7 +952,7 @@ async function suggest(v){
   if(seq === sugSeq && !mine.length && !ph.length && !fx && !nm.length && !mb.length){ const box = $('sug'); box.innerHTML = '<div class="sugMsg">No matches nearby. Try the postcode, or press Search to look further.</div>'; box.classList.remove('hide') }
 }
 
-// "31c Beacon Hill" / "31 C Beacon Hill": the database knows building 31, not flat C, so find 31 on that street
+// "12c Example Road" / "12 C Example Road": the database knows building 12, not flat C, so find 12 on that street
 const baseNum = n => String(n || '').toLowerCase().replace(/\s+/g, '').match(/^\d+/)?.[0] || '';
 /* Better address search: Mapbox (optional, your own free key) */
 const mbxKey = () => S.get('mbx', '');
@@ -1054,7 +1054,7 @@ async function flatMatch(v){
 const normAddr = s => String(s || '').toLowerCase().replace(/\b(?:flat|apartment|apt|unit)\s*([a-z0-9]{1,3})\b[\s,]+(\d+)\b/g, '$2$1').replace(/\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/g, '').replace(/\b(flat|apartment|apt|unit|london|uk|united kingdom)\b/g, '').replace(/[^a-z0-9]/g, '');
 function mySpot(text){
   const k = normAddr(text); if(k.length < 5) return null;
-  return favs.find(f => { const n = normAddr(f.name); return n.length >= 5 && (k === n || (k.startsWith(n) && !/\d/.test(k[n.length] || ''))) }) || null; // whole-name match only: "31 Beacon Hill" never opens a saved "1 Beacon Hill"
+  return favs.find(f => { const n = normAddr(f.name); return n.length >= 5 && (k === n || (k.startsWith(n) && !/\d/.test(k[n.length] || ''))) }) || null; // whole-name match only: "12 Example Road" never opens a saved "2 Example Road"
 }
 /* address checks: a result is only used if the number, the street and the postcode all agree with what you pasted */
 const ST_ABBR = {rd:'road', st:'street', ln:'lane', ave:'avenue', av:'avenue', cl:'close', gdns:'gardens', gro:'grove', pl:'place', sq:'square', ter:'terrace', terr:'terrace', cres:'crescent', dr:'drive', pde:'parade', ct:'court', mws:'mews', wk:'walk'};
@@ -1116,7 +1116,7 @@ async function smartSearch(raw){
       const cands = fs.map(f => { const pr = f.properties; return {...photonLabel(pr), lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:pr.postcode || '', num:pr.housenumber || '', street:pr.street || (pr.type === 'street' ? pr.name : '') || ''} });
       let best = null;
       if(num || streetM) best = pick(cands, centre);
-      else if(blockM && q.startsWith(blockM[1])) best = cands.find(c => (c.title || '').toLowerCase().includes(blockM[1].toLowerCase()) && addrOk(c, {pc}, centre)) || null; // "Beacon Court N7 9LY"
+      else if(blockM && q.startsWith(blockM[1])) best = cands.find(c => (c.title || '').toLowerCase().includes(blockM[1].toLowerCase()) && addrOk(c, {pc}, centre)) || null; // "Beacon Court N1 9AL"
       else if(pc) best = cands.find(c => addrOk(c, {pc}, centre)) || null;
       if(best){ showPlace({title:title(best), sub: sub || best.sub, lat:best.lat, lon:best.lon, pc: pc || best.pc, num: num || best.num, street: best.street || (streetM ? streetM[2] : '')}, true); return true }
     }catch(e){}
@@ -1322,7 +1322,7 @@ function findDoorMark(p){
   let best = null, bd = Infinity;
   for(const d of doors){ if(hasAddr && (d.key || d.aKey)) continue; const m = Math.min(dist(d, p), dist({lat:d.eLat, lon:d.eLon}, p)); if(m < bd){ bd = m; best = d } }
   if(!best || bd > (hasAddr ? 12 : 25)) return null;
-  // learn this address for next time (e.g. "31c Beacon Hill"), so search, paste and scan all find your door
+  // learn this address for next time (e.g. "12c Example Road"), so search, paste and scan all find your door
   if(a.length >= 6 && /\d/.test(p.title || '') && !best.aKey){ best.aKey = a; best.label = p.title; if(k) best.key = k; S.set('doors', doors) }
   return best;
 }
@@ -4040,12 +4040,12 @@ function drawRecent(){
 }
 drawRecent();
 // Home and Work quick buttons (press and hold to change)
-const QK = {home:{label:'Home', title:'31c Beacon Hill', q:'31c Beacon Hill, London N7 9LY'}, work:{label:'Work', title:'Builder Depot, New Southgate', q:'Builder Depot, Station Road, London N11 1QJ'}};
+const QK = {home:{label:'Home'}, work:{label:'Work'}}; // no addresses in here: this file is public. They're only kept on the phone
 async function quickGo(k){
   const set = S.get('qk2_' + k, null); if(set) return showPlace({...set}, true);
   const own = S.get('qkq2_' + k, '');
-  if(await smartSearch(own || QK[k].q) && dest){
-    if(!own){ dest.title = QK[k].title; $('cTitle').textContent = dest.title }
+  if(!own) return quickSet(k);
+  if(await smartSearch(own) && dest){
     S.set('qk2_' + k, {title:dest.title, sub:QK[k].label, lat:dest.lat, lon:dest.lon, pc:dest.pc || '', num:dest.num || '', street:dest.street || ''}) }
   else toast(`Press and hold ${QK[k].label} to set the address`, 3500);
 }
@@ -4053,7 +4053,7 @@ function quickSet(k){
   const cur = S.get('qk2_' + k, null);
   modal(`<h3>Set ${QK[k].label}</h3><label for="qkIn">Address or postcode</label><input id="qkIn" autocomplete="off">
     <div class="row">${dest ? `<button class="btn" id="qkHere">Use ${esc(dest.title)}</button>` : ''}<button class="btn p" id="qkOk">Save</button><button class="btn" id="qkC">Cancel</button></div>`);
-  $('qkIn').value = cur ? cur.title : (S.get('qkq2_' + k, '') || QK[k].q);
+  $('qkIn').value = cur ? cur.title : S.get('qkq2_' + k, '');
   $('qkC').onclick = closeModal;
   if($('qkHere')) $('qkHere').onclick = () => { S.set('qkq2_' + k, dest.title); S.set('qk2_' + k, {title:dest.title, sub:QK[k].label, lat:dest.lat, lon:dest.lon, pc:dest.pc || '', num:dest.num || '', street:dest.street || ''}); closeModal(); toast(QK[k].label + ' saved') };
   $('qkOk').onclick = () => { const v = $('qkIn').value.trim(); if(!v) return; S.set('qkq2_' + k, v); S.set('qk2_' + k, null); closeModal(); quickGo(k) };

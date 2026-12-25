@@ -26,7 +26,7 @@ A.load = function(addr, names, lines){
   D = {street, pc, blocks, bkey, byLen, bLen, pcc, flats:(addr.flats || []).map(([f, lat, lon]) => ({f, lat, lon})), lines:lines || (() => [])};
   return {streets:street.size, postcodes:Object.keys(D.pcc).length, blocks:blocks.length};
 };
-/* doors you've really delivered to: [{adr:'27C Beacon Hill', lat, lon}], newest first. Beats the map's own position when the
+/* doors you've really delivered to: [{adr:'27C Denmark Grove', lat, lon}], newest first. Beats the map's own position when the
    two are within 25 m, and fills in houses nobody has mapped when the spot is on that street. A few visits are averaged, and one stray reading is outvoted */
 A.learn = function(list){ if(!D) return 0; for(const s of D.street.values()) if(s.got){ s.rows = s.rows.filter(r => !r.mine); s.got = s.mine = false }
   const by = new Map(); for(const x of list || []){ const m = String(x.adr || '').match(/^(\d{1,4}[a-z]?)\s+([^,]+)/i); if(!m || !Number.isFinite(x.lat) || !Number.isFinite(x.lon)) continue; const s = D.street.get(key(m[2])); if(!s) continue; const k = m[1].toUpperCase() + '|' + s.k; if(!by.has(k)) by.set(k, {num:m[1].toUpperCase(), s, at:[]}); by.get(k).at.push(x) }
@@ -283,7 +283,7 @@ A.locate = function(a, here){
 /* a guess that slid well away from the postcode, with no number known by the postcode to back it up: the postcode's centre is the better clue */
 const SLID = 70, BACKED = 40;
 const byPostcode = (e, c, s) => c && M(e, c) > SLID && !s.rows.some(r => bare(r.num) && M(r, c) < BACKED) ? {lat:c.lat, lon:c.lon, how:'street', off:60, est:'around the postcode'} : e;
-/* what a half-typed address could be, for the list under the search box: {a, q} each, nearest first. "27 beac" finds 27 Beacon Hill,
+/* what a half-typed address could be, for the list under the search box: {a, q} each, nearest first. "27 denm" finds 27 Denmark Grove,
    and a street name found in several places gives one of each instead of asking */
 A.options = function(text, here, max = 5){
   if(!D) return []; const out = [], add = (a, q) => { if(!q || q.ambiguous || q.how === 'postcode' || out.some(o => M(o.q, q) < 40)) return; out.push({a, q}) };

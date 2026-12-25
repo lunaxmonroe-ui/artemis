@@ -77,7 +77,7 @@ try{
     const c = line.replace(/"/g, '').split(','); if(c.length < 4 || !+c[2]) continue; const [la, lo] = toLatLon(+c[2], +c[3]);
     if(lo < AREA.w - 0.02 || lo > AREA.e + 0.02 || la < AREA.s - 0.015 || la > AREA.n + 0.02) continue;
     const q = c[0].replace(/\s/g, ''); pcc[q.slice(0, -3) + ' ' + q.slice(-3)] = [r6(la), r6(lo)] }
-  console.log(`${Object.keys(pcc).length} postcodes, e.g. N7 9LY`, pcc['N7 9LY']);
+  console.log(`${Object.keys(pcc).length} postcodes, e.g. N1 0XY`, pcc['N1 0XY']);
 }catch(e){ console.log('postcodes: failed', e.message); try{ Object.assign(pcc, JSON.parse(readFileSync('pack/addr.json')).pcc || {}) }catch(x){} }
 let old = 0; try{ old = Object.values(JSON.parse(readFileSync('pack/addr.json')).streets).reduce((a, s) => a + s.length, 0) }catch(e){}
 if(n < 1000 || n < old * 0.7) throw new Error(`only ${n} addresses (had ${old}), keeping the old file`);
