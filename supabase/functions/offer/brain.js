@@ -67,9 +67,8 @@ B.setFlats = (name, d) => { B.flatsOf = name; B.flatAt = new Set(d && d.at || []
 B.homes = ({A}, drop, q, area) => { if(!area || B.flatsOf !== area) return 0; if(q && okAt(q) && /^(exact|building|block)$/.test(q.how)){ const k = Math.round(q.lat * 1e5) + ',' + Math.round(q.lon * 1e5); return B.flatN[k] || (B.flatSm.has(k) ? 6 : 0) } const a = drop ? A.parse(drop) : null; return a && a.pc && B.bigPc.has(a.pc) ? -1 : 0 };
 /* a big block or an estate takes longer at the door, so it should pay this much more (her choice, from her first few timed ones) */
 B.BLOCK_PAY = 1; B.heavy = (block, n) => block === 'estate' || !!block && (n >= 16 || n === -1);
-/* a busy spell: this many other offers in the last half hour. In one, another came within 3 minutes 82% of the time, else 67% (her Uber export). Then a building known to be a big block is a skip, whatever it pays: the stairs, and finding the door (her choice).
-   Off until she has seen what counts as busy and said yes */
-B.BUSY_SKIP = false; B.BUSY = 6; B.BUSY_MIN = 30;
+/* a busy spell: this many other offers in the last half hour. In one, another came within 3 minutes 82% of the time, else 67% (her Uber export). Then a building known to be a big block is a skip, whatever it pays: the stairs, and finding the door (her choice). */
+B.BUSY_SKIP = true; B.BUSY = 6; B.BUSY_MIN = 30;
 B.rush = (recent, now, card) => (recent || []).filter(r => { const m = (+now - Date.parse(r.at)) / 60000; return m >= 0 && m <= B.BUSY_MIN && !(card && +r.pay === card.pay && (+r.uber_min || null) === (card.min || null)) }).length >= B.BUSY; // the same card again isn't another offer
 /* the words for it. 6 homes or fewer: nothing, it's one front door and a few stairs. sure: the building itself is known, not just its postcode */
 B.blockSay = (block, n, sure) => !block ? '' : block === 'estate' ? 'Looks like an estate' : n > 0 && n <= 6 ? '' : n >= 16 ? `Big block, about ${n < 20 ? n : Math.round(n / 5) * 5} flats` : n === -1 ? sure ? 'Big block of flats' : 'Looks like a big block of flats' : n ? 'Small block of flats' : (block === 'yes' ? 'Block of flats' : 'Looks like a block of flats') + ', size not known';
