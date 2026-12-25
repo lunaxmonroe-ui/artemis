@@ -2,6 +2,7 @@
    Doors live on the phone first and work with no signal; the cloud (table saved_doors) is a copy. Used by index.html; also loads in Node. */
 (function(root){
 'use strict';
+const AD = typeof module !== 'undefined' && module.exports ? require('./address.js') : root.ArtemisAddress;
 const D = {}, KY = 110540, kx = lat => Math.cos(lat * Math.PI / 180) * 111320;
 const M = (p, q) => Math.hypot((p.lat - q.lat) * KY, (p.lon - q.lon) * kx(p.lat));
 const turn = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
@@ -16,13 +17,23 @@ D.nameOf = p => { const t = String(p.pickup || p.title || '').trim(); if(p.picku
   if(nk(t) === nk(p.street) || STREET.test(t) || /\d+[a-z]?,?\s+.*\b(road|rd|street|st|lane|avenue|ave|close|grove|gardens|way|place|terrace|crescent|square|hill|rise|mews|walk|row|drive|court|house)\b/i.test(t)) return '';
   return t };
 
+/* the building a place or saved door is in ("Ashgrove House"), as a key; '' if none is named. bld: the name on Uber's card when the map doesn't have it.
+   Saved doors keep it in front of their address ("Ashgrove House, 12 Example Road"), so it goes to the cloud with them */
+const BLOCK = /\b(house|court|lodge|mansions?|tower|point|building|estate|heights|apartments)$/i;
+D.bld = x => { if(!x || x.food || x.pickup) return ''; for(const v of [x.bld, x.name, x.title, x.label, ...String(x.addr || '').split(',')]){ const t = String(v || '').trim(); if(t && !/\d/.test(t) && BLOCK.test(t)) return nk(t) } return '' };
+/* two different blocks can share a street number. A letter or two misread is still the same one */
+const clash = (a, b) => !!a && !!b && a !== b && AD.edits(a, b, 2) > 2;
+/* the saved door of a building by its name, for any flat in it. null when it isn't saved, or two far apart have that name */
+D.block = (doors, name, pc) => { const b = nk(name), p = String(pc || '').replace(/\s/g, '').toUpperCase(), L = b ? doors.filter(d => D.bld(d) === b && (!p || !pcOf(d) || pcOf(d) === p)) : []; return L.length && L.every(d => M(at(d), at(L[0])) < 600) ? L[L.length-1] : null };
+
 /* the saved door for a place. k: postcode|number, a: the address in lower case with no spaces */
 D.match = (doors, p, k, a) => {
-  const n = nk(D.nameOf(p)), pc = String(p.pc || '').replace(/\s/g, '').toUpperCase(), near = (d, m) => Math.min(M(d, p), M(at(d), p)) < m;
+  const n = nk(D.nameOf(p)), pb = D.bld(p), pc = String(p.pc || '').replace(/\s/g, '').toUpperCase(), near = (d, m) => Math.min(M(d, p), M(at(d), p)) < m;
   const same = n && doors.find(d => nk(d.name) === n && near(d, 150)); if(same) return same;
   const other = d => pc && pcOf(d) && pcOf(d) !== pc && !near(d, 600); // the same number and street name, in another part of London
-  const byName = doors.filter(d => (k && d.key === k) || (a.length >= 6 && d.aKey && d.aKey === a && !other(d) && (/\d/.test(a) || M(at(d), p) < 600)));
-  if(byName.length) return byName.find(d => !d.name) || byName[0];
+  const byName = doors.filter(d => !clash(pb, D.bld(d)) && ((k && d.key === k) || (a.length >= 6 && d.aKey && d.aKey === a && !other(d) && (/\d/.test(a) || M(at(d), p) < 600))));
+  if(byName.length) return (pb && byName.find(d => D.bld(d) === pb)) || byName.find(d => !d.name) || byName[0];
+  const same2 = pb && doors.find(d => D.bld(d) === pb && ((pc && pcOf(d) === pc) || near(d, 600))); if(same2) return same2; // another flat in a building you've saved
   // by distance only for doors saved WITHOUT an address (pins), and only very close: in a terrace, next door is 5-10 m away
   const hasAddr = !!k || (a.length >= 6 && /\d/.test(p.title || '')); let best = null, bd = Infinity;
   for(const d of doors){ if(hasAddr && (d.key || d.aKey)) continue; if(n && d.name && nk(d.name) !== n) continue; const m = Math.min(M(d, p), M(at(d), p)); if(m < bd){ bd = m; best = d } } // the shop next door is not this shop
@@ -32,11 +43,13 @@ D.match = (doors, p, k, a) => {
 D.find = (doors, text, norm) => {
   const q = nk(text), a = norm(text), pc = (String(text).toUpperCase().match(/\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/) || []).slice(1).join(''); if(q.length < 3) return [];
   const words = String(text).toLowerCase().replace(/['’‘`]/g, '').split(/[^a-z0-9]+/).filter(Boolean), out = [];
+  const fm = String(text).match(/^\s*(?:flat|flt|apartment|apt|unit)?\s*(\d{1,4}[a-z]?|(?<=[a-z]\s)[a-z])[\s,]+(?=[a-z])/i), flat = fm ? fm[1].toUpperCase() : '', tb = D.bld({addr:String(text).slice(fm ? fm[0].length : 0)}); // "Flat 7, Ashgrove House"
   for(const d of doors){ const n = nk(d.name), full = nk([d.name || d.label, d.addr, d.pc].join(' ')); let s = 0;
     if(n && n === q) s = 5; else if(a.length >= 4 && d.aKey === a && (!pc || !pcOf(d) || pcOf(d) === pc)) s = 4; else if(n && n.startsWith(q)) s = 3;
     else if(a.length >= 5 && /\d/.test(a) && d.aKey && d.aKey.startsWith(a) && (!pc || !pcOf(d) || pcOf(d) === pc)) s = 2;
     else if(n && words.length && words.every(w => full.includes(w)) && words.some(w => w.length > 2 && n.includes(w))) s = 1;
-    if(s) out.push({d, s:s + (d.auto ? 0 : 0.5), exact:s >= 4, pc:!!pc && pcOf(d) === pc}) }
+    const inB = tb && s < 5 && D.bld(d) === tb && (!pc || !pcOf(d) || pcOf(d) === pc); if(inB) s = Math.max(s, 4);
+    if(s) out.push({d, ...(inB ? {bld:true, flat} : {}), s:s + (d.auto ? 0 : 0.5), exact:s >= 4, pc:!!pc && pcOf(d) === pc}) }
   return out.sort((x, y) => y.s - x.s) };
 
 /* ---------- phone <-> cloud ---------- */
@@ -60,7 +73,7 @@ D.spot = m => (+m.eLat).toFixed(6) + ',' + (+m.eLon).toFixed(6);
 D.merge = (doors, rows, noteOf, setNote, synced, ok) => { let n = 0; const t = r => Date.parse(r.changed_at) || 0;
   for(const r of rows.slice().sort((x, y) => t(x) - t(y))){ if(!r.client_id || !ok({lat:r.lat, lon:r.lon})) continue; const sig = D.sig(r);
     let m = doors.find(d => String(d.id) === r.client_id), own = !!m;
-    if(!m) m = doors.find(d => (nk(d.name) === nk(r.name)) && ((r.match_key && d.key === r.match_key) || (r.match_address && d.aKey === r.match_address && M(at(d), r) < 600) || (r.name && M(at(d), r) < 150)));
+    if(!m) m = doors.find(d => (nk(d.name) === nk(r.name)) && !clash(D.bld(d), D.bld({name:r.name, label:r.label, addr:r.address, food:r.is_pickup})) && ((r.match_key && d.key === r.match_key) || (r.match_address && d.aKey === r.match_address && M(at(d), r) < 600) || (r.name && M(at(d), r) < 150)));
     if(!m){ m = put({id:r.client_id}, r); m.up = t(r); doors.push(m); if(r.note) setNote(m, r.note); m.sg = D.sig(D.row(m, noteOf(m))); synced[m.id] = sig; n++; continue }
     if(!own && !synced[m.id]){ m.id = r.client_id; own = true } // the same door, saved on another phone: one copy from now on
     const mine = D.sig(D.row(m, noteOf(m))); if(own) synced[m.id] = sig; if(mine === sig) { m.sg = mine; continue }

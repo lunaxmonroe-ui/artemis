@@ -41,6 +41,9 @@ A.learn = function(list){ if(!D) return 0; for(const s of D.street.values()) if(
 /* does this street name exist in more than one part of town? Hops along its own pieces from one end and sees whether any are left far behind */
 const twice = s => { if(s.twice != null) return s.twice; const P = D.lines(s.name).flat().map(q => ({lon:q[0], lat:q[1]})); let left = P.slice(1), todo = P.slice(0, 1); const got = todo.slice();
   while(todo.length){ const p = todo.pop(), rest = []; for(const q of left) if(M(p, q) < 300){ todo.push(q); got.push(q) } else rest.push(q); left = rest } return s.twice = left.some(q => got.every(p => M(p, q) > 1000)) };
+/* are these two spots by the same piece of this street, or by two different streets that share a name ("North Road" N7 and N6)? */
+const samePiece = (s, a, b) => { let left = D.lines(s.name).flat().map(q => ({lon:q[0], lat:q[1]})); const by = r => p => M(p, a) < r, todo = left.filter(by(300)); left = left.filter(p => !by(300)(p));
+  while(todo.length){ const p = todo.pop(); if(M(p, b) < 300) return true; const rest = []; for(const q of left) (M(p, q) < 300 ? todo : rest).push(q); left = rest } return false };
 const offLine = (p, a, b) => { const x = (a[0] - p.lon) * 69200, y = (a[1] - p.lat) * 110540, dx = (b[0] - a[0]) * 69200, dy = (b[1] - a[1]) * 110540, q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, -(x * dx + y * dy) / q)) : 0; return Math.hypot(x + t * dx, y + t * dy) };
 A._rows = s => D.street.get(key(s)).rows;
 /* which side of the road this number is on: 1 = right of the road's own direction (q.brg), -1 = left, 0 = can't tell.
@@ -115,6 +118,7 @@ A.parse = function(text, typed){ const L = A.parseAll(text, typed); return L[0] 
 /* every address that could be in this text, best first: {num, flat, street, block, name, pc, score, line}. typed: she wrote the building's name herself, so it's never swapped for a similar one */
 A.parseAll = function(text, typed){
   if(!D) return [];
+  const labelled = /\bf[li1]at\s*\/\s*(?:unit\s*\/\s*floor|suite)\b/i.test(text || ''); // Uber's own label for the flat: what's typed there can be all small letters
   text = String(text || '').replace(/\bbuilding name\s*[:;]\s*/gi, '').replace(/\bf[li1]at\s*\/\s*(?:unit\s*\/\s*floor|suite)\s*[:;]?\s*(?:(?:flat|unit|apartment|apt)\s+)?/gi, 'Flat ').replace(/\bstreet number and name\s*[:;]\s*/gi, ''); // the labels on Uber's drop-off screen
   const lines = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.replace(/[|•·®©™_*~]+/g, ' ').trim()).filter(Boolean), toks = [];
   lines.forEach((l, li) => { for(const m of l.matchAll(/[A-Za-z0-9][A-Za-z0-9'.]*(?:[-–][A-Za-z0-9']+)*|[,;:]/g)){ const raw = m[0]; if(/^[,;:]$/.test(raw)){ if(toks.length) toks[toks.length-1].cut = true } else toks.push({raw:raw.replace(/\.+$/, ''), li, cut:false}) } });
@@ -136,21 +140,22 @@ A.parseAll = function(text, typed){
   const flatNear = (i, j) => { // "Flat 3" before or after the street, or a bare "3/24"
     for(let q = Math.max(0, i - 6); q < Math.min(n - 1, j + 6); q++) if(FLAT.test(toks[q].raw) && Math.abs(toks[q].li - toks[i].li) <= 2 && !(q > i && pcs.some(p => p.i < q && p.i > j))){ const t = toks[q+1].raw; if(/^[A-Za-z]$/.test(t)) return {f:t.toUpperCase(), q:q+1}; if(q + 1 === i - 1 && !toks[q+1].cut && toks[q+1].li === toks[i].li && !/^(flat|flt|fiat)/i.test(toks[q].raw)) {} const v = asNum(t); if(v && !/-/.test(v.num)) return {f:v.num, q:q+1} } return null }; // "Unit 23-39" is a shop's unit, not somebody's flat
   const near = (s, c, r) => s.rows.some(x => M(x, c) < r) || D.lines(s.name).some(l => l.some(q => M({lon:q[0], lat:q[1]}, c) < r));
+  const taken = (h, c) => hits.some(x => x.s !== h.s && !x.e && near(x.s, c, 260) && x.i > 0 && asNum(toks[x.i-1].raw, true) && (pcFor(x) || {gap:99}).gap <= 4); // that postcode is written right after another address
   for(const h of hits){
     const fl = flatNear(h.i, h.j); let num = null, at = h.i - 1;
     if(at >= 0 && toks[h.i].li - toks[at].li <= 1 && !(fl && fl.q === at)){ num = asNum(toks[at].raw) ; if(!num && at > 0 && /^[A-Za-z]$/.test(toks[at].raw)){ const v = asNum(toks[at-1].raw, true); if(v && !/[A-Z]$/.test(v.num)){ num = {num:v.num + toks[at].raw.toUpperCase(), fix:0} } } }
     let pc = pcFor(h);
-    if(!pc && num){ const one = [...new Set(pcs.filter(p => p.real).map(p => p.pc))], c1 = one.length === 1 && A.centre(one[0]); if(c1 && pcs.some(p => p.pc === one[0] && !p.fixes) && near(h.s, c1, 260) && !h.s.rows.some(r => A.covers(r.num, num.num) && M(r, c1) > 400)) pc = {...pcs.find(p => p.pc === one[0]), gap:8, far:true} } // "Street number and name: 23 / north road … Postcode: N7 9PY": the one postcode on the card, further down or above, and right by this street
+    if(!pc && num){ const one = [...new Set(pcs.filter(p => p.real).map(p => p.pc))], c1 = one.length === 1 && A.centre(one[0]); if(c1 && pcs.some(p => p.pc === one[0] && !p.fixes) && near(h.s, c1, 260) && !h.s.rows.some(r => A.covers(r.num, num.num) && M(r, c1) > 400 && (taken(h, c1) || samePiece(h.s, c1, r)))) pc = {...pcs.find(p => p.pc === one[0]), gap:8, far:true} } // "Street number and name: 25 / north road … Postcode: N7 9PY": the one postcode on the card, further down or above, and right by this street. A house with that number on another street of the same name doesn't matter
     if(pc && num && !(pc.real && near(h.s, A.centre(pc.pc), 700))){ // the postcode doesn't go with this street: was one character misread?
       const alt = h.s.rows.filter(r => r.pc && A.covers(r.num, num.num)).map(r => [r.pc, edits(r.pc.replace(' ', '').toLowerCase(), pc.pc.replace(' ', '').toLowerCase(), 2)]).sort((x, y) => x[1] - y[1])[0]; if(alt && alt[1] <= 1) pc = {...pc, pc:alt[0], real:true, fixes:pc.fixes + 1} }
-    if(pc && pc.real && num){ const cc = A.centre(pc.pc), mine = cc ? h.s.rows.filter(r => !r.mine && A.covers(r.num, num.num) && M(r, cc) < 1500) : []; if(mine.length && mine.every(r => M(r, cc) > 400 && r.pc !== pc.pc)) pc = null } // "2 Holloway Road" above a drop-off's "667 Holloway Road, N19 5SE": that postcode is the other end of the street
+    if(pc && pc.real && num){ const cc = A.centre(pc.pc), mine = cc ? h.s.rows.filter(r => !r.mine && A.covers(r.num, num.num) && M(r, cc) < 1500 && (M(r, cc) <= 400 || samePiece(h.s, cc, r))) : []; if(mine.length && mine.every(r => M(r, cc) > 400 && r.pc !== pc.pc)) pc = null } // "2 Holloway Road" above a drop-off's "667 Holloway Road, N19 5SE": that postcode is the other end of the street
     const c = pc && A.centre(pc.pc), tail = STREETY.test(h.s.k); let score = 0;
     if(num) score += 4 - num.fix; if(tail) score += 1; score -= h.e * 1.2;
     if(pc){ score += pc.real ? 3 : 1; score -= pc.fixes * 0.3 + Math.max(0, pc.gap - 4) * 0.15; if(c){ if(near(h.s, c, 260)) score += 4; else if(h.s.rows.length || D.lines(h.s.name).length) score -= near(h.s, c, 700) ? 1 : 5 } }
     if(num && h.s.rows.some(r => A.covers(r.num, num.num))) score += 1.5;
     if(!num && !pc) score -= 4; score += Math.min(1.5, h.k.length * 0.06);
     const o = {num:num ? num.num : '', flat:fl ? fl.f : '', street:h.s.name, block:'', pc:pc ? pc.pc : '', score, line:toks[h.i].li, i:h.i, j:h.j, e:h.e}; out.push(o);
-    if(pc && pc.far && !fl) for(let q = h.j + 1; q < Math.min(n - 2, h.j + 30); q++){ if(!FLAT.test(toks[q].raw)) continue; const v = asNum(toks[q+1].raw, true); if(!v || /-/.test(v.num)) continue; o.flat = v.num; // the card's own "Flat/Suite: 42 Lambfold house", further down
+    if(pc && pc.far && !fl) for(let q = h.j + 1; q < Math.min(n - 2, h.j + 30); q++){ if(!FLAT.test(toks[q].raw)) continue; const v = asNum(toks[q+1].raw, true); if(!v || /-/.test(v.num)) continue; o.flat = v.num; // the card's own "Flat/Suite: 12 Ashgrove house", further down
       const w = []; for(let e = q + 2; e < Math.min(n, q + 6) && toks[e].li - toks[q].li <= 1 && /^[A-Za-z][A-Za-z'’-]+$/.test(toks[e].raw) && !SKIP.has(toks[e].raw.toLowerCase()); e++){ w.push(toks[e].raw); if(BLOCKY.test(toks[e].raw.toLowerCase()) || toks[e].cut) break }
       if(w.length > 1 && BLOCKY.test(w[w.length-1].toLowerCase())) o.name = w.map(x => x[0].toUpperCase() + x.slice(1)).join(' '); break }
   }
@@ -179,7 +184,7 @@ A.parseAll = function(text, typed){
     if(b < q && !/^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(toks[q-1].raw)){ o.name = toks.slice(b, q + 1).map(t => t.raw).join(' '); if(!o.flat){ const f = flatNear(b, q), v = !f && !o.num && b > 0 && toks[b-1].li === toks[q].li && asNum(toks[b-1].raw, true); if(f) o.flat = f.f; else if(v && !/-/.test(v.num)) o.flat = v.num } } }
   // "6 Gough Street / Flat 26 Ipswich House": the building named after the flat
   for(const o of keep) if(!o.block && !o.name && o.flat) for(let q = o.j + 1; q < Math.min(n - 2, o.j + 7); q++){ if(!FLAT.test(toks[q].raw) || toks[q+1].raw.toUpperCase() !== String(o.flat).toUpperCase()) continue;
-    const w = []; for(let e = q + 2; e < Math.min(n, q + 6) && toks[e].li - toks[q].li <= 1 && /^[A-Z][A-Za-z'’-]+$/.test(toks[e].raw); e++){ w.push(toks[e].raw); if(BLOCKY.test(toks[e].raw.toLowerCase())) break } if(w.length > 1 && BLOCKY.test(w[w.length-1].toLowerCase())) o.name = w.join(' '); break }
+    const w = []; for(let e = q + 2; e < Math.min(n, q + 6) && toks[e].li - toks[q].li <= 1 && (labelled ? /^[A-Za-z][A-Za-z'’-]+$/ : /^[A-Z][A-Za-z'’-]+$/).test(toks[e].raw) && !SKIP.has(toks[e].raw.toLowerCase()); e++){ w.push(toks[e].raw); if(BLOCKY.test(toks[e].raw.toLowerCase())) break } if(w.length > 1 && BLOCKY.test(w[w.length-1].toLowerCase())) o.name = w.map(x => x[0].toUpperCase() + x.slice(1)).join(' '); break }
   // "Flat 22 Didbin House" and nothing else on screen: a building that isn't on the map, with no street or postcode. Kept, so the check card shows it and only the postcode needs adding
   // Also "37 Eton House / London, N51" beside another drop-off on a Trip Guide: there the half postcode under it shows it's an address
   const alone = !keep.length; for(let q = 0; q + 1 < n; q++){ const isF = FLAT.test(toks[q].raw), f0 = isF ? q + 1 : q; if(f0 + 1 >= n || (!isF && q > 0 && toks[q-1].li === toks[q].li)) continue;
@@ -267,7 +272,7 @@ A.locate = function(a, here){
     const b = between(); if(b && b.off <= 15) return b;
     const rg = rows.filter(r => A.covers(r.num, a.num)).sort(rank)[0]; if(rg) return {lat:rg.lat, lon:rg.lon, how:'building', off:15, pc:a.pc || rg.pc};
     if(b) return b;
-    const e = onStreet(s, n, c, rows); if(e) return {...(countTo(s, n, c, rows, e) || e), pc:a.pc};
+    const e = onStreet(s, n, c, rows); if(e) return {...byPostcode(countTo(s, n, c, rows, e) || e, c, s), pc:a.pc};
     if(!c && !rows.length && !s.rows.length){ // no numbers mapped and no postcode: only a short street that exists once is any use
       const P = D.lines(s.name).flat().map(q => ({lon:q[0], lat:q[1]})); if(P.length){ const m = P.reduce((b, p) => { const w = Math.max(...P.map(q => M(p, q))); return !b || w < b.w ? {p, w} : b }, null);
         if(m.w <= 200){ const f = onStreet(s, 0, m.p, []); if(f) return {...f, off:Math.max(f.off, Math.round(m.w)), est:'nearest part of the street', pc:''} } } }
@@ -275,6 +280,9 @@ A.locate = function(a, here){
   if(s && !a.num && c){ const e = onStreet(s, 0, c, []); if(e) return M(e, c) < 120 ? {...e, lat:c.lat, lon:c.lon, off:50, est:'around the postcode', pc:a.pc} : {...e, pc:a.pc} } // no house number: the postcode says which building better than the road does (a block set back from it)
   return c ? {lat:c.lat, lon:c.lon, how:'postcode', off:60, pc:a.pc} : null;
 };
+/* a guess that slid well away from the postcode, with no number known by the postcode to back it up: the postcode's centre is the better clue */
+const SLID = 70, BACKED = 40;
+const byPostcode = (e, c, s) => c && M(e, c) > SLID && !s.rows.some(r => bare(r.num) && M(r, c) < BACKED) ? {lat:c.lat, lon:c.lon, how:'street', off:60, est:'around the postcode'} : e;
 /* what a half-typed address could be, for the list under the search box: {a, q} each, nearest first. "31 beac" finds 31 Beacon Hill,
    and a street name found in several places gives one of each instead of asking */
 A.options = function(text, here, max = 5){

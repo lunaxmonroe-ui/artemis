@@ -465,22 +465,22 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612270500"></script>
-<script src="bays.js?v=202612270500"></script>
-<script src="router.js?v=202612270500"></script>
-<script src="speeds.js?v=202612270500"></script>
-<script src="coord.js?v=202612270500"></script>
-<script src="address.js?v=202612270500"></script>
-<script src="names.js?v=202612270500"></script>
-<script src="doors.js?v=202612270500"></script>
-<script src="aim.js?v=202612270500"></script>
-<script src="shift.js?v=202612270500"></script>
-<script src="photo.js?v=202612270500"></script>
-<script src="offer.js?v=202612270500"></script>
+<script src="vehicles.js?v=202612271200"></script>
+<script src="bays.js?v=202612271200"></script>
+<script src="router.js?v=202612271200"></script>
+<script src="speeds.js?v=202612271200"></script>
+<script src="coord.js?v=202612271200"></script>
+<script src="address.js?v=202612271200"></script>
+<script src="names.js?v=202612271200"></script>
+<script src="doors.js?v=202612271200"></script>
+<script src="aim.js?v=202612271200"></script>
+<script src="shift.js?v=202612271200"></script>
+<script src="photo.js?v=202612271200"></script>
+<script src="offer.js?v=202612271200"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612270500';
+const VERSION = '202612271200';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -980,7 +980,7 @@ let sugT, sugSeq = 0;
 function photonLabel(p){
   const line1 = p.housenumber ? `${p.housenumber} ${p.street || p.name || ''}`.trim() : (p.name || p.street || 'Dropped pin');
   const extra = [p.name && p.housenumber && p.name !== p.street ? p.name : '', p.street && !p.housenumber && p.name ? p.street : '', p.district || p.locality || '', p.postcode || ''].filter(Boolean);
-  return {title: line1, sub: extra.join(', ')};
+  return {title: line1, sub: extra.join(', '), src:'online'};
 }
 let nmRest = 0, phRest = 0; // it didn't answer: leave it alone for 2 minutes instead of trying on every letter
 async function photon(q, typing){
@@ -1141,10 +1141,10 @@ async function flatMatch(v, typing){
   const full = num + letter.toUpperCase(), flatTxt = letter ? `, flat ${letter.toUpperCase()}` : '';
   if(hit && !letter) return null; // the normal results already show it
   if(hit){ const p = hit.properties;
-    return {title:`${full} ${p.street || rest}`, sub:`No. ${num}, flat ${letter.toUpperCase()}${p.postcode ? ' · ' + p.postcode : ''}`, lat:hit.geometry.coordinates[1], lon:hit.geometry.coordinates[0], pc:p.postcode || '', num:full, street:p.street || ''} }
+    return {title:`${full} ${p.street || rest}`, sub:`No. ${num}, flat ${letter.toUpperCase()}${p.postcode ? ' · ' + p.postcode : ''}`, lat:hit.geometry.coordinates[1], lon:hit.geometry.coordinates[0], pc:p.postcode || '', num:full, street:p.street || '', src:'online'} }
   const st = fs.find(f => onStreet(f) && !f.properties.housenumber), out = !typing && !!st && offList({lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0]});
   if(out) try{ const o = await osmAddr(num, streetQ.split(',')[0].trim());
-    if(o) return {title:`${full} ${o.street}`, sub:`No. ${o.hn}${flatTxt}${o.pc ? ' · ' + o.pc : ''}`, lat:o.lat, lon:o.lon, pc:o.pc, num:full, street:o.street} }catch(e){}
+    if(o) return {title:`${full} ${o.street}`, sub:`No. ${o.hn}${flatTxt}${o.pc ? ' · ' + o.pc : ''}`, lat:o.lat, lon:o.lon, pc:o.pc, num:full, street:o.street, src:'online'} }catch(e){}
   if(out) try{ const e = await within(interpAddr(num, st ? (st.properties.name || st.properties.street) : streetQ.split(',')[0].trim(), st ? {lat:st.geometry.coordinates[1], lon:st.geometry.coordinates[0]} : null), 9000);
     if(e) return {title:`${full} ${e.street}`, sub:`Estimated: ${e.est}${flatTxt}${e.pc ? ' · ' + e.pc : ''}`, lat:e.lat, lon:e.lon, pc:e.pc, num:full, street:e.street, est:e.est} }catch(e){}
   if(st){ const p = st.properties;
@@ -1233,8 +1233,10 @@ async function geoPull(){ if(geoPulling) return; geoPulling = true; try{ await g
   const r = await sbFetch('/rest/v1/geocodes?select=source,key,lat,lon,postcode,like,fetched_at,expires_at&order=fetched_at.desc&limit=1000', {}, tok); if(!r.ok) return;
   const L = await r.json(); if(!Array.isArray(L)) return; for(const x of L){ const o = geoAll()[geoId(x)]; if(CO.live(x, Date.now()) && (!o || o.fetched_at < x.fetched_at)) geoAll()[geoId(x)] = x } geoKeep(); S.set('geoPullT', Date.now()) }catch(e){} finally{ geoPulling = false } }
 setTimeout(geoPull, 10000); document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') setTimeout(geoPull, 7000) });
+/* a building the map doesn't have ("Flat 12, Ashgrove House"): the door you saved for it does for every flat */
+const savedBlock = a => { const m = a && a.name && !a.block && BLD.test(a.name) ? DR.block(doors, a.name, a.pc) : null; return m && !m.auto && CO.ok(DR.at(m)) ? m : null };
 async function resolvePlace(a, at){ // at: where it is, when you've already picked one of several streets with the same name
-  learnDoors();
+  learnDoors(); const saved = savedBlock(a); if(saved) return addrPlace(a, {lat:+saved.eLat, lon:+saved.eLon, how:'exact', off:5, mine:true, pc:a.pc || saved.pc || ''});
   const here = me || HUB; let q = at || AD.locate(a, here);
   const gOn = S.get('gfind', false) && !!S.get('gkey', '') && !!a.num && !!a.street; // Google's exact house is used for every numbered address, unless you've delivered there yourself
   const sure = q && !q.ambiguous && (q.mine || (!gOn && (q.how === 'exact' || (q.how === 'between' && q.off <= 15) || (q.how === 'block' && !osKey()))));
@@ -1248,12 +1250,14 @@ async function resolvePlace(a, at){ // at: where it is, when you've already pick
 }
 function addrPlace(a, q){
   const rough = q.how === 'postcode', title = a.block ? a.block : a.num && a.street ? a.num + ' ' + a.street : a.street || a.name || a.pc || '';
-  const p = {title, sub:[a.flat && 'Flat ' + a.flat, a.name, a.block && a.num && a.num + ' ' + a.street, a.pc || q.pc].filter(x => x && x !== title).join(' · '), lat:q.lat, lon:q.lon, pc:a.pc || q.pc || '', num:a.num, street:a.street, flat:a.flat, how:q.how, off:q.off}; if(a.via) p.via = a.via;
+  const p = {title, sub:[a.flat && 'Flat ' + a.flat, a.name, a.block && a.num && a.num + ' ' + a.street, a.pc || q.pc].filter(x => x && x !== title).join(' · '), lat:q.lat, lon:q.lon, pc:a.pc || q.pc || '', num:a.num, street:a.street, flat:a.flat, how:q.how, off:q.off}; if(a.via) p.via = a.via; if(a.name && !a.block && BLD.test(a.name)) p.bld = a.name;
   p.src = q.mine ? 'yours' : q.google ? 'google' : q.os ? 'os' : q.web ? 'online' : 'map'; // where the pin came from, for the ride report
   if(q.mine) p.been = true; if(a.block) p.block = true; if(rough) p.rough = true; if(q.est) p.est = q.est; if(q.like) p.like = q.like; if(!rough && q.off > 20) p.near = true; return p;
 }
 const noNum = p => !!p && !p.num && !p.block && !p.food && !p.pickup && !p.rough && !!p.street && normAddr(p.title) === normAddr(p.street) && !findDoorMark(p), NO_NUM = 'No house number. Check Uber for the entrance';
-const SURE = p => p.rough ? '' : p.how === 'fsa' ? `Exact door not on the map: pin is within about ${p.off} m. Check the shop front` : noNum(p) ? NO_NUM : p.like ? `Approximate: ${p.num} isn’t on the map, so the pin is on ${p.like}` : p.near ? `House not on the map yet: pin is within about ${Math.ceil(p.off / 10) * 10} m${p.est && p.est !== 'nearest part of the street' ? ', ' + p.est : ''}` : p.been ? 'You’ve delivered here before' : p.how === 'between' ? 'Pinned between its neighbours' : '';
+/* Google or an online map can put the house in the wrong place: metres from the middle of its postcode, when that's over 150. 0 = nothing to say, and always for your own doors */
+const FAR_PIN = 150, farPin = p => { if(!p || !p.pc || p.rough || p.been || !/^(google|online|mbx)$/.test(p.src || '')) return 0; const c = AD && AD.ready() && AD.centre(postcodeOf(p.pc) || p.pc), d = c ? Math.round(dist(p, c)) : 0; return d > FAR_PIN && !findDoorMark(p) ? d : 0 };
+const SURE = p => p.rough ? '' : farPin(p) ? `Check this pin: it’s ${farPin(p)} m from the middle of ${p.pc}${p.like ? `. ${p.num} isn’t on the map, so it’s on ${p.like}` : ''}` : p.how === 'fsa' ? `Exact door not on the map: pin is within about ${p.off} m. Check the shop front` : noNum(p) ? NO_NUM : p.like ? `Approximate: ${p.num} isn’t on the map, so the pin is on ${p.like}` : p.near ? `House not on the map yet: pin is within about ${Math.ceil(p.off / 10) * 10} m${p.est && p.est !== 'nearest part of the street' ? ', ' + p.est : ''}` : p.been ? 'You’ve delivered here before' : p.how === 'between' ? 'Pinned between its neighbours' : '';
 /* the house isn't known: ask for it here on the card. No pin and no route until there's a real door */
 async function pickNumber(p){
   const box = $('cNums'); box.classList.add('hide'); $('card').classList.remove('asking'); if(!p.rough) return;
@@ -1345,7 +1349,7 @@ async function oldSearch(raw){
     try{
       const [mb, centre] = await Promise.all([mapbox(text.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i, '').trim(), 5), centreP]);
       const ok = (num || (pc && !PC_ONLY.test(text))) ? pick(mb, centre) : null; // a bare name with no number or postcode: let the list below decide, never guess
-      if(ok){ showPlace({title:title(ok), sub:[sub, ok.sub].filter(Boolean).join(' · '), lat:ok.lat, lon:ok.lon, pc:ok.pc || pc, num: num || ok.num, street:ok.street}, true); return true }
+      if(ok){ showPlace({title:title(ok), sub:[sub, ok.sub].filter(Boolean).join(' · '), lat:ok.lat, lon:ok.lon, pc:ok.pc || pc, num: num || ok.num, street:ok.street, src:'online'}, true); return true }
     }catch(e){}
   }
   const tries = [streetM && `${num} ${streetM[2]} ${pc}`, blockM && `${blockM[1]} ${pc}`, text.replace(/\b(flat|apt|apartment|unit)\s*[0-9A-Z]+,?/i,'')].filter(Boolean);
@@ -1357,14 +1361,14 @@ async function oldSearch(raw){
       if(num || streetM) best = pick(cands, centre);
       else if(blockM && q.startsWith(blockM[1])) best = cands.find(c => (c.title || '').toLowerCase().includes(blockM[1].toLowerCase()) && addrOk(c, {pc}, centre) && (!area || AD.inArea(c, area))) || null; // "Beacon Court N7 9LY"
       else if(pc && !PC_ONLY.test(text)) best = cands.find(c => addrOk(c, {pc}, centre)) || null;
-      if(best){ showPlace({title:title(best), sub: sub || best.sub, lat:best.lat, lon:best.lon, pc: pc || best.pc, num: num || best.num, street: best.street || (streetM ? streetM[2] : '')}, true); return true }
+      if(best){ showPlace({title:title(best), sub: sub || best.sub, lat:best.lat, lon:best.lon, pc: pc || best.pc, num: num || best.num, street: best.street || (streetM ? streetM[2] : ''), src:'online'}, true); return true }
     }catch(e){}
   }
   if(ambiguous){ toast(`There's more than one ${streetM ? streetM[2].trim() : 'match'} in London. Pick the right one, or add the postcode`, 5000); $('q').value = text; suggest(text); return false }
   const far = streetM && num && offList(await centreP, streetM[2].trim());
   if(far){
     try{ const [o, centre] = await Promise.all([osmAddr(baseNum(num), streetM[2].trim()), centreP]);
-      if(o && addrOk({lat:o.lat, lon:o.lon, pc:o.pc, num:o.hn, street:o.street}, want, centre)){ showPlace({title:`${num.toUpperCase()} ${o.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], o.pc || pc].filter(Boolean).join(' · '), lat:o.lat, lon:o.lon, pc:o.pc || pc, num, street:o.street}, true); return true } }catch(e){}
+      if(o && addrOk({lat:o.lat, lon:o.lon, pc:o.pc, num:o.hn, street:o.street}, want, centre)){ showPlace({title:`${num.toUpperCase()} ${o.street}`, sub:[flat && 'Flat '+flat, blockM && blockM[1], o.pc || pc].filter(Boolean).join(' · '), lat:o.lat, lon:o.lon, pc:o.pc || pc, num, street:o.street, src:'online'}, true); return true } }catch(e){}
   }
   if(far){
     try{ const centre = await centreP, e = await within(interpAddr(num, streetM[2].trim(), centre), 9000);
@@ -1431,7 +1435,7 @@ function confirmScan(list, txt){
   learnDoors();
   return new Promise(done => {
     const many = list.length > 2 && list.every(a => AD.roleIn(txt, a)), L = list.slice(0, many ? 4 : 2), role = L.map((a, i) => many ? AD.roleIn(txt, a) : scanGuess(txt, a, i, L.length, L)), pair = L.length === 2 && role[0] !== role[1]; // two orders: every stop on Uber's list, each under its own heading
-    const CANT = 'Not on the map yet: add the street or postcode', how = a => { const q = AD.locate(a, me); if(!q) return a.name && !a.street && !a.pc ? `${a.name} isn’t on the map: add the postcode (or street) and Artemis will find it` : 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
+    const CANT = 'Not on the map yet: add the street or postcode', how = a => { if(savedBlock(a)) return 'Your saved door for ' + a.name; const q = AD.locate(a, me); if(!q) return a.name && !a.street && !a.pc ? `${a.name} isn’t on the map: add the postcode (or street) and Artemis will find it` : 'Not found on the map: check the street and postcode'; if(q.ambiguous) return 'That street is in more than one area: check the postcode';
       if(a.name && q.how !== 'exact') return q.how === 'postcode' ? `${a.name} isn’t on the map: you can place it yourself on the next card` : `${a.name} isn’t on the map yet: pin goes near the street number`;
       return q.mine ? 'You’ve delivered here before: pin goes to that door' : q.how === 'exact' || q.how === 'block' ? 'Found on the map' : q.like ? `Approximate: ${a.num} isn’t on the map, so the pin goes on ${q.like}` : q.how === 'between' ? 'Number not mapped: pinned between its neighbours' : q.how === 'postcode' ? 'Add the house number and street: the postcode alone isn’t enough' : !a.num ? 'No house number: the pin goes near the postcode. Check Uber for the entrance' : `Number ${a.num || ''} isn’t on the map yet: pin goes ${q.est && q.est !== 'nearest part of the street' ? q.est : a.pc ? 'near the postcode' : 'on the street: check the number when you get there'}` };
     modal(`<h3>${L.length > 1 ? 'Is this what it says?' : 'Is this the address?'}</h3>${L.map((a, i) => { const raw = scanLine(txt, a);
@@ -1658,11 +1662,12 @@ const BLD = /\b(house|court|lodge|mansions?|tower|point|building|estate|heights|
 function saveDoor(p, lat, lon, placed = false){
   const bad = CO.why({lat, lon}); if(bad){ toast(CO.SAY[bad].replace('no pin was dropped', "the door wasn't saved"), 3500); return null }
   lat = +lat; lon = +lon;
-  const name = DR.nameOf(p); let m = findDoorMark(p); if(m && m.name && DR.nk(m.name) !== DR.nk(name)) m = null; // two kitchens at one address each keep their own door
+  const name = DR.nameOf(p); let m = findDoorMark(p); if(m && m.name && DR.nk(m.name) !== DR.nk(name) && !(DR.bld(p) && DR.bld(p) === DR.bld(m))) m = null; // two kitchens at one address each keep their own door
   if(m) Object.assign(m, {eLat:lat, eLon:lon, auto:false});
   else { const at = p.rough || p.near ? {lat, lon} : p; m = {id:uid(), key:noteKey(p.pc, p.num), aKey: /\d/.test(p.title || '') && !name || BLD.test(p.title || '') ? normAddr(p.title) : '', lat:at.lat, lon:at.lon, label:p.title, eLat:lat, eLon:lon}; doors.push(m) }
   m.how = placed ? 'placed' : 'gps'; if(name && !m.name) m.name = name; if(p.food || p.pickup) m.food = true;
   if(!m.pc && p.pc) m.pc = p.pc; if(!m.num && p.num) m.num = String(p.num); if(!m.street && p.street) m.street = p.street; if(!m.addr) m.addr = p.addr || (p.num && p.street ? p.num + ' ' + p.street : p.street || '');
+  if(p.bld && !DR.bld(m)) m.addr = [p.bld, m.addr].filter(Boolean).join(', '); // the building's own name, so any flat in it finds this door
   doorKerb(m); nameCache.clear(); clearTimeout(saveDoor.t); saveDoor.t = setTimeout(doorSync, 1500);
   S.set('doors', doors); if(p === dest){ $('doorBtn').textContent = 'Move entrance'; updateDoor(p) }
   return m;
@@ -1722,7 +1727,7 @@ const doorPlace = m => ({title:m.name || m.label || 'Saved door', sub:['Your sav
 const doorHits = v => PC_ONLY.test(v) ? [] : DR.find(doors, v, normAddr);
 const sameSpot = (x, L) => L.some(m => nameKey(m.title) === nameKey(x.title) && dist(m, x) < 150);
 /* the one saved door typed out in full. Without a postcode an address only counts when nothing else is known, as another street can have the same name, and a name goes through the name search, as another branch may be closer */
-const doorTyped = (v, sure) => { const L = doorHits(v).filter(h => h.exact); return L.length && (L[0].pc || (L.length === 1 && sure && !L[0].d.name)) ? doorPlace(L[0].d) : null };
+const doorTyped = (v, sure) => { const L = doorHits(v).filter(h => h.exact); return L.length && (L[0].pc || (L.length === 1 && sure && (!L[0].d.name || L[0].bld))) ? L[0].bld ? {...doorPlace(L[0].d), flat:L[0].flat, sub:[L[0].flat && 'Flat ' + L[0].flat, doorPlace(L[0].d).sub].filter(Boolean).join(' · ')} : doorPlace(L[0].d) : null };
 function findDoorMark(p){
   const k = noteKey(p.pc, p.num), a = typeof normAddr === 'function' ? normAddr(p.title) : '';
   const best = DR.match(doors, p, k, a); if(!best) return null;
@@ -1812,13 +1817,15 @@ function updateDoor(p){
   if(p !== dest) return;
   let door = null; const mine = findDoorMark(p);
   if(mine && !mine.auto && CO.ok({lat:mine.eLat, lon:mine.eLon})) door = {lat:mine.eLat, lon:mine.eLon, kind:'mine', tip:mine.tip || '', exact:mine.how === 'placed'};
-  if(!door) door = flatsDoor(p); // "Flats 1-12" on the entrance itself beats everything but your own mark
+  const unsure = !!p.bld && (p.near || farPin(p) > 0); // a building that isn't on the map, at a rough pin: the doors round here may be another block's, so none is guessed
+  if(!door && !unsure) door = flatsDoor(p); // "Flats 1-12" on the entrance itself beats everything but your own mark
   if(!door && mine){ const l = loggedDoor(p); door = {lat:l ? l.lat : mine.eLat, lon:l ? l.lon : mine.eLon, kind:'hist', tip:mine.tip || ''} } // the latest drop you logged here beats the first one
   if(!door && p.rough){ p.door = null; doorMarker?.remove(); $('cDoor').classList.add('hide'); return } // postcode only: any door would be a wild guess
   // last time's door, but only one you marked yourself: older auto-picked ones may be on the wrong building
   if(!door){ const h = dropsFor(p).find(d => d.door && (d.door.kind === 'mine' || d.door.kind === 'hist')); if(h) door = {lat:h.door.lat, lon:h.door.lon, kind:'hist'} }
   // where you really stood on an earlier logged drop at this exact address
   if(!door){ const l = loggedDoor(p); if(l) door = {...l, kind:'hist'} }
+  if(!door && unsure){ p.door = null; doorMarker?.remove(); $('cDoor').classList.add('hide'); return }
   // a mapped door only counts if it's on the same building as where you're going (and, for a shop, right by the shop)
   const shop = door ? null : shopFor(p), at = shop || p, ring = door ? null : buildingRing(at);
   if(!door){ let best = Infinity, hit = null; const lines = streetLines(p, shop), reach = shop ? 12 : ring ? (p.via ? 90 : 45) : 20;
@@ -5321,7 +5328,7 @@ let flow = Object.assign({stage:'idle'}, S.get('flow', {}));
 if(flow.stage === 'pickup' && Date.now() - (flow.t || 0) > 3 * 3600000) flow = {stage:'idle'};
 if(dlJob && !['drop','door'].includes(flow.stage)) flow = {stage:'drop', t:Date.now(), pickup: dlJob.restaurant ? {title:dlJob.restaurant, lat:dlJob.pkDoor.lat, lon:dlJob.pkDoor.lon, pickup:dlJob.restaurant} : null, drop:null};
 let soft = null; // a takeaway you've been standing at with nothing pasted yet: only used once a drop is pasted
-const placeOf = p => p ? Object.fromEntries(['title','sub','lat','lon','pc','num','street','flat','food','pickup','rough','est','like','block','near','off','via','how','src','by'].filter(k => p[k] != null && p[k] !== '').map(k => [k, p[k]])) : null;
+const placeOf = p => p ? Object.fromEntries(['title','sub','lat','lon','pc','num','street','flat','food','pickup','rough','est','like','block','bld','near','off','via','how','src','by'].filter(k => p[k] != null && p[k] !== '').map(k => [k, p[k]])) : null;
 const flowSave = () => { S.set('flow', flow); try{ lostAdd(flow.drop); lostAdd(flow.dr2) }catch(e){} setTimeout(() => { try{ busySend() }catch(e){} }, 0) };
 function stage(s, o){ Object.assign(flow, o || {}, {stage:s, t:Date.now()}); flowSave(); navigator.vibrate?.(30); paintJob(); try{ popJob() }catch(e){ console.warn('flow', e) } }
 const gpsOk = (ms = 6000) => me && Date.now() - me.t < ms;
