@@ -1,1 +1,1 @@
-{"id": "202612272100", "date": "25 Dec 2026", "items": ["The Shortcut now says how big a block is: “Big block, about 40 flats” or “Small block of flats”", "No warning for buildings with 6 homes or fewer", "If the size isn’t known it just says “Block of flats”"]}
+{"id": "202612272200", "date": "25 Dec 2026", "items": ["When a block’s size isn’t known, the Shortcut says so: “Block of flats, size not known”", "It still says “Big block, about 40 flats” or “Small block of flats” when it knows"]}
