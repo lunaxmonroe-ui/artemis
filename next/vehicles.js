@@ -4,9 +4,10 @@
 (function(root){
 'use strict';
 const V = {};
+// home: minutes before the finish time when offers start counting the ride home
 V.LIST = {
-  bicycle: {id:'bicycle', name:'Bicycle', motor:false, start:'Starting cycling route'},
-  moped: {id:'moped', name:'Moped', motor:true, start:'Starting moped route',
+  bicycle: {id:'bicycle', name:'Bicycle', motor:false, home:45, start:'Starting cycling route'},
+  moped: {id:'moped', name:'Moped', motor:true, home:30, start:'Starting moped route',
     top:14.3,                    // m/s: 32 mph, never timed any faster
     pace:11.4, paceMin:7, paceMax:14.3, // m/s it averages between junctions on an open road, until her own rides say better
     lights:15, night:7,          // usual wait at traffic lights, and after 11 at night

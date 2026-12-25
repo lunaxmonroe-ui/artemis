@@ -465,22 +465,22 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612271500"></script>
-<script src="bays.js?v=202612271500"></script>
-<script src="router.js?v=202612271500"></script>
-<script src="speeds.js?v=202612271500"></script>
-<script src="coord.js?v=202612271500"></script>
-<script src="address.js?v=202612271500"></script>
-<script src="names.js?v=202612271500"></script>
-<script src="doors.js?v=202612271500"></script>
-<script src="aim.js?v=202612271500"></script>
-<script src="shift.js?v=202612271500"></script>
-<script src="photo.js?v=202612271500"></script>
-<script src="offer.js?v=202612271500"></script>
+<script src="vehicles.js?v=202612271600"></script>
+<script src="bays.js?v=202612271600"></script>
+<script src="router.js?v=202612271600"></script>
+<script src="speeds.js?v=202612271600"></script>
+<script src="coord.js?v=202612271600"></script>
+<script src="address.js?v=202612271600"></script>
+<script src="names.js?v=202612271600"></script>
+<script src="doors.js?v=202612271600"></script>
+<script src="aim.js?v=202612271600"></script>
+<script src="shift.js?v=202612271600"></script>
+<script src="photo.js?v=202612271600"></script>
+<script src="offer.js?v=202612271600"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612271500';
+const VERSION = '202612271600';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -4409,7 +4409,7 @@ function openOffer(){
     if(shift) return save();
     modal(`<h3>No shift running</h3><p>Start a shift now and log this ${took ? 'job' : 'skip'}?</p>
       <div class="row"><button class="btn p" id="ofYes">Start shift</button><button class="btn" id="ofNo">Not now</button></div>`);
-    $('ofYes').onclick = () => askVehicle(v => { startShift(v); save() });
+    $('ofYes').onclick = () => askVehicle((v, end) => { startShift(v, end); save() });
     $('ofNo').onclick = closeModal;
   };
   $('ofTook').onclick = () => logOffer(true); $('ofSkip').onclick = () => logOffer(false);
@@ -4430,7 +4430,7 @@ function paintShift(){
   $('shiftChip').innerHTML = `${VEH.motor ? VEH.name + ' · ' : '⏱ '}${hms(Date.now() - shift.start)} · £${t.pay.toFixed(2)} · £${t.perHour.toFixed(2)}/h · ${shift.jobs.length} job${shift.jobs.length === 1 ? '' : 's'}<div style="font-size:13px;font-weight:600;color:#9fe3b8;margin-top:2px">${cheat()}</div>`;
   $('shiftChip').classList.toggle('hide', !!nav); $('shiftBtn').classList.add('on'); $('shiftBtn').textContent = 'Shift';
 }
-function startShift(v = VEH.id){ shift = {start:Date.now(), jobs:[], vehicle:v}; S.set('vehicle', v); S.set('shift', shift); clearInterval(shiftI); shiftI = setInterval(paintShift, 1000); paintShift(); toast('Shift started') }
+function startShift(v = VEH.id, end = null){ shift = {start:Date.now(), jobs:[], vehicle:v, end}; S.set('vehicle', v); S.set('shift', shift); clearInterval(shiftI); shiftI = setInterval(paintShift, 1000); paintShift(); shiftSend(); toast(end && !S.get('qk2_home', null)?.lat ? 'Shift started. Set Home in the menu, so offers can end near it' : 'Shift started', end ? 4000 : undefined) }
 function addShiftJob(j){
   shift.jobs.push(j); S.set('shift', shift);
   if(j.pickup){ myJobs.push({pickup:j.pickup, pay:j.pay, miles:j.miles || 0, min:j.min}); S.set('jobs', myJobs); drawPickups() }
@@ -4439,10 +4439,17 @@ function addShiftJob(j){
 /* Bicycle or Moped? Asked at the start of every shift. A different one from last time needs its own map and memory, so Artemis reloads */
 function askVehicle(then){
   if(nav) return toast('Finish this ride first');
-  modal(`<h3>Bicycle or Moped?</h3>${Object.values(VH.LIST).map(v => `<button class="btn big${v.id === VEH.id ? ' p' : ''}" data-v="${v.id}" style="width:100%;margin:0 0 12px;min-height:76px;font-size:24px">${v.name}</button>`).join('')}<div class="row"><button class="btn" id="vhC">Cancel</button></div>`);
-  $('vhC').onclick = closeModal; $('mbox').querySelectorAll('[data-v]').forEach(b => b.onclick = () => { closeModal(); then(b.dataset.v); if(b.dataset.v !== VEH.id){ toast('Switching to ' + VH.get(b.dataset.v).name + '…'); setTimeout(() => location.reload(), 700) } });
+  const was = shift ? shift.end : endAt(S.get('endHM', '')), hm = was ? new Date(was).toTimeString().slice(0, 5) : ''; modal(`<h3>Bicycle or Moped?</h3><label for="vhEnd">Finish time, if you have one</label><input id="vhEnd" type="time" value="${hm}" style="min-height:56px;font-size:22px;margin-bottom:14px">${Object.values(VH.LIST).map(v => `<button class="btn big${v.id === VEH.id ? ' p' : ''}" data-v="${v.id}" style="width:100%;margin:0 0 12px;min-height:76px;font-size:24px">${v.name}</button>`).join('')}<div class="row"><button class="btn" id="vhC">Cancel</button></div>`);
+  $('vhC').onclick = closeModal; $('mbox').querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const v = $('vhEnd').value, end = v === hm && was ? was : endAt(v); S.set('endHM', v); closeModal(); then(b.dataset.v, end); if(b.dataset.v !== VEH.id){ toast('Switching to ' + VH.get(b.dataset.v).name + '…'); setTimeout(() => location.reload(), 700) } });
 }
-const setVehicle = v => { shift.vehicle = v; S.set('vehicle', v); S.set('shift', shift) };
+const setVehicle = (v, end) => { shift.vehicle = v; shift.end = end; S.set('vehicle', v); S.set('shift', shift); shiftSend() };
+/* "23:00" -> the next time it's that o'clock. Under a minute away, or over 18 hours, is a time left over from another day */
+const endAt = v => { const m = /^(\d\d):(\d\d)$/.exec(v || ''); if(!m) return null; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); if(d - Date.now() < 60000) d.setDate(d.getDate() + 1); return d - Date.now() > 18 * 3600000 ? null : +d };
+/* minutes left when the last stretch has started (45 before the finish time on the bicycle, 30 on the moped), else null */
+const homeTime = () => { if(!shift || !shift.end) return null; const l = (shift.end - Date.now()) / 60000; return l < VEH.home && l > -OF.LATE ? l : null };
+/* the finish time and Home, so the Shortcut counts the ride home near the end. Sent when either changes, and emptied when the shift ends. A phone memory that never sent one never wipes another's */
+let shiftOut = false; async function shiftSend(){ const h = S.get('qk2_home', null), b = shift && shift.end && h && h.lat ? {end:new Date(shift.end).toISOString(), win:VH.get(shift.vehicle).home, vehicle:shift.vehicle || 'bicycle', home:{lat:+(+h.lat).toFixed(5), lon:+(+h.lon).toFixed(5)}} : null, sig = b ? JSON.stringify(b) : ''; if(shiftOut || sig === S.get('shiftSig', '') || !navigator.onLine) return; shiftOut = true; let ok = false;
+  try{ const tok = await sbToken(); if(tok) ok = (await sbFetch('/rest/v1/offer_setup?user_id=not.is.null', {method:'PATCH', keepalive:true, headers:{Prefer:'return=minimal'}, body:JSON.stringify({shift:b})}, tok)).ok; if(ok) S.set('shiftSig', sig) }catch(e){} finally{ shiftOut = false } if(ok) shiftSend() }
 function openShift(){
   if(!shift){ askVehicle(startShift); return }
   const t = shiftTotals();
@@ -4453,7 +4460,7 @@ function openShift(){
       <div style="flex:1;background:#eef3f0;border-radius:14px;padding:10px"><b style="font-size:22px">£${t.pay.toFixed(2)}</b><div class="sub">earned</div></div>
       <div style="flex:1;background:#eef3f0;border-radius:14px;padding:10px"><b style="font-size:22px">£${t.perHour.toFixed(2)}</b><div class="sub">per hour</div></div>
       <div style="flex:1;background:#eef3f0;border-radius:14px;padding:10px"><b style="font-size:22px">${shift.jobs.length}</b><div class="sub">jobs</div></div></div>
-    <div class="row"><button class="btn" id="sjV">${VEH.name} · change</button></div>
+    <div class="row"><button class="btn" id="sjV">${VEH.name}${shift.end ? ' · finish ' + new Date(shift.end).toTimeString().slice(0, 5) : ' · no finish time'} · change</button></div>
     <h3 style="margin-top:14px">Add a job</h3>
     <div style="display:flex;gap:8px"><div style="flex:1"><label for="sjPay">Pay £</label><input id="sjPay" type="number" inputmode="decimal" step="0.01"></div>
     <div style="flex:1"><label for="sjMin">Minutes</label><input id="sjMin" type="number" inputmode="decimal"></div>
@@ -4474,7 +4481,7 @@ function openShift(){
     const t2 = shiftTotals(), st = new Date(shift.start), en = new Date();
     const txt = `Shift ${st.toLocaleDateString('en-GB')} ${st.toTimeString().slice(0,5)}–${en.toTimeString().slice(0,5)} · ${t2.hrs.toFixed(2)} h · £${t2.pay.toFixed(2)} · £${t2.perHour.toFixed(2)}/h · ${shift.jobs.length} jobs\n` +
       shift.jobs.map(j => `- ${new Date(j.t).toTimeString().slice(0,5)} ${j.pickup || 'job'} £${j.pay.toFixed(2)}${j.miles ? ' (' + j.miles + ' mi' + (j.min ? ', ' + j.min + ' min' : '') + ')' : j.min ? ' (' + j.min + ' min)' : ''}`).join('\n');
-    shift = null; S.set('shift', null); clearInterval(shiftI); paintShift();
+    shift = null; S.set('shift', null); clearInterval(shiftI); paintShift(); shiftSend();
     modal(`<h3>Shift done</h3><p style="white-space:pre-wrap;font-size:14px">${esc(txt)}</p><p style="color:var(--mut);font-size:13px">Copy this and paste it to Claude to add it to your Shift log workbook.</p>
       ${lostList().length ? `<div class="row"><button class="btn p" id="seLost">Couldn't find · ${lostList().length}</button></div>` : ''}<div class="row"><button class="btn p" id="seCopy">Copy summary</button><button class="btn" id="seC">Close</button></div>`);
     $('seCopy').onclick = async () => { try{ await navigator.clipboard.writeText(txt); toast('Copied') }catch(e){ toast("Couldn't copy") } };
@@ -5788,7 +5795,7 @@ $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.sc
     $('proPts').value = cur; $('proPts').oninput = run; run(); $('proC').onclick = closeModal;
   };
 
-  for(const [id, f] of [['spotBtn', () => openSpots(false)], ['proBtn', openPro], ['wnBtn', () => whatsNew(true)]]){ const x = document.createElement('button'); x.id = id; x.className = 'hide'; x.onclick = f; document.body.appendChild(x) }
+  for(const [id, f] of [['spotBtn', () => openSpots(homeTime() != null)], ['proBtn', openPro], ['wnBtn', () => whatsNew(true)]]){ const x = document.createElement('button'); x.id = id; x.className = 'hide'; x.onclick = f; document.body.appendChild(x) }
   TOOLS.push(['spotBtn', LINE.loc, 'Waiting spots'], ['proBtn', LINE.ok, 'Uber Pro'], ['wnBtn', LINE.ok, "What's new"]);
 }
 /* place card: one big Go, the rest under More */
@@ -5848,7 +5855,9 @@ function ohDone(j, row, real){ const L = S.get('ohLive', []).filter(x => Date.no
 /* where to wait next: your own past jobs, fetched twice a day. Speaks up only when somewhere close has clearly paid you more */
 let ohGet = false; async function ohRows(){ if(ohGet || !navigator.onLine || Date.now() - S.get('ohRows', {t:0}).t < 12 * 3600000) return; ohGet = true;
   try{ const tok = await sbToken(); if(tok){ const u = await sbFetch('/rest/v1/offer_log?select=at,pay,real_min,wait_min,from_town,delivered_at,taken,sure,source&taken=is.true&source=neq.test&real_min=not.is.null&order=at.desc&limit=600', {}, tok); if(u.ok) S.set('ohRows', {t:Date.now(), L:await u.json()}) } }catch(e){} finally{ ohGet = false } }
-const waitTip = () => { try{ return me && OF ? window.ArtemisShift.better(S.get('ohRows', {}).L, OF.TOWN, me, {inZone:p => zoneOf(p) === true}) : null }catch(e){ return null } };
+/* near the end of a shift only places on the way home are worth waiting at, and after it none */
+const onWay = p => { const l = homeTime(), h = S.get('qk2_home', null); if(l == null || !h || !h.lat) return true; const now = dist(me, h); return l > 0 && dist(p, h) < now - 150 && dist(me, p) + dist(p, h) - now < 750 };
+const waitTip = () => { try{ return me && OF ? window.ArtemisShift.better(S.get('ohRows', {}).L, OF.TOWN, me, {inZone:p => zoneOf(p) === true && onWay(p)}) : null }catch(e){ return null } };
 let ohOn = false; async function ohSend(){ if(ohOn || !navigator.onLine) return; const Q = S.get('ohQ', {}), k = Object.keys(Q); if(!k.length) return; ohOn = true;
   try{ const tok = await sbToken(); if(tok) for(const sig of k){ const was = JSON.stringify(Q[sig]), u = await sbFetch('/rest/v1/offer_log?sig=eq.' + encodeURIComponent(sig), {method:'PATCH', headers:{Prefer:'return=minimal'}, body:was}, tok); if(!u.ok) break; const N = S.get('ohQ', {}); if(JSON.stringify(N[sig]) === was){ delete N[sig]; S.set('ohQ', N) } } }catch(e){} finally{ ohOn = false } }
 /* where an offer's restaurant is. Where you've collected from it before comes first, then the branch the card names, then what the offer checker found: it once took "Morley's Chicken Holloway" for the one in Chalk Farm */
@@ -5882,7 +5891,7 @@ function ofTook(o){ const k = ofSame(o), free = () => ['idle', 'done'].includes(
 setTimeout(() => { for(const o of ofOpen()) ofTook(o) }, 1200);
 async function offerCheck(){
   if(ofBusy || document.visibilityState !== 'visible') return; ofBusy = true;
-  busySend(); rulesSync(); ohSend(); ohRows(); try{ if(ofNext && Date.now() - ofNext.at > 60 * 60000){ ofNext = null; S.set('ofNext', null) }
+  busySend(); shiftSend(); rulesSync(); ohSend(); ohRows(); try{ if(ofNext && Date.now() - ofNext.at > 60 * 60000){ ofNext = null; S.set('ofNext', null) }
     if(ofNext && ['idle', 'done'].includes(flow.stage)){ const o = ofNext; ofNext = null; S.set('ofNext', null); return await offerStart(o.o) }
     if(!navigator.onLine) return; const tok = await sbToken();
     if(!tok){ if(!dlSess && !nav && flow.stage === 'idle' && !askCur && $('modal').classList.contains('hide') && Date.now() - S.get('ofAskIn', 0) > 864e5){ S.set('ofAskIn', Date.now()); askShow({kind:'signin', gone:true, ms:20000, title:'Sign in to load your offers', sub:'This Artemis is signed out, so green offers can’t open here', btns:[{t:'Sign in', cls:'y', fn:() => dlAccount()}, {t:'Not now'}]}) } return }

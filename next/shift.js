@@ -5,6 +5,7 @@
 const SLOW = 600; // a 10-minute wait counts as slow
 const PER_ORDER = 10; // points Uber gives for one order (a double is two orders)
 const TIERS = [['Gold', 400], ['Platinum', 800], ['Diamond', 1200]];
+const DETOUR = 750; // metres: 2 minutes' ride
 const M = (a, b) => Math.hypot((a.lon - b.lon) * 69200, (a.lat - b.lat) * 110540); // metres, near London
 
 // waits in seconds, oldest first: the usual (median) of the last 10
@@ -44,9 +45,8 @@ function spots(pickups, pins, now, o = {}){
   const all = [...learned, ...mine];
   for(const s of all){ s.away = o.me ? M(o.me, s) : null; s.home = o.home ? M(o.home, s) : null }
   let L = all;
-  if(o.homeward && o.home && o.me){ const now0 = M(o.me, o.home); L = all.filter(s => s.home < now0 - 150) } // only spots that bring you closer to home
-  L.sort((a, b) => o.homeward && o.home ? a.home - b.home || b.score - a.score
-    : (b.score - a.score) || (a.away ?? 0) - (b.away ?? 0));
+  if(o.homeward && o.home && o.me){ const now0 = M(o.me, o.home); L = all.filter(s => s.home < now0 - 150 && s.away + s.home - now0 < DETOUR) } // only spots on the way home: closer to it, and hardly a detour
+  L.sort((a, b) => (b.score - a.score) || (a.away ?? 0) - (b.away ?? 0));
   const best = L.filter(s => s.kind === 'learned').slice(0, 3), pinned = L.filter(s => s.kind === 'pin').sort((a, b) => o.homeward ? a.home - b.home : (a.away ?? 0) - (b.away ?? 0));
   return {busiest:best, mine:pinned};
 }
