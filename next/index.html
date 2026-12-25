@@ -465,21 +465,22 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612270400"></script>
-<script src="router.js?v=202612270400"></script>
-<script src="speeds.js?v=202612270400"></script>
-<script src="coord.js?v=202612270400"></script>
-<script src="address.js?v=202612270400"></script>
-<script src="names.js?v=202612270400"></script>
-<script src="doors.js?v=202612270400"></script>
-<script src="aim.js?v=202612270400"></script>
-<script src="shift.js?v=202612270400"></script>
-<script src="photo.js?v=202612270400"></script>
-<script src="offer.js?v=202612270400"></script>
+<script src="vehicles.js?v=202612270500"></script>
+<script src="bays.js?v=202612270500"></script>
+<script src="router.js?v=202612270500"></script>
+<script src="speeds.js?v=202612270500"></script>
+<script src="coord.js?v=202612270500"></script>
+<script src="address.js?v=202612270500"></script>
+<script src="names.js?v=202612270500"></script>
+<script src="doors.js?v=202612270500"></script>
+<script src="aim.js?v=202612270500"></script>
+<script src="shift.js?v=202612270500"></script>
+<script src="photo.js?v=202612270500"></script>
+<script src="offer.js?v=202612270500"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612270400';
+const VERSION = '202612270500';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -2273,7 +2274,7 @@ function loadHeights(){ return heightsT || (heightsT = (async () => { const k = 
 function leftSide(p, from){ const mine = !!nav?.wantLeft; if((!mine && !S.get('leftIn', true)) || nav?.anySide || !p || dist(from, p.door || p) < 110) return null; const q = doorAt(p); return q && {...q, sec: mine ? 180 : DR.LOOP_S} }
 /* the building, when it's really known which side of the road it's on */
 function doorAt(p){ if(!p || p.face != null) return null; try{ const m = p.door && ['mine','hist'].includes(p.door.kind) && findDoorMark(p), s = m && m.kf === DR.spot(m) && dist(DR.at(m), p.door) < 1 && DR.sidePoint(m); if(s) return s; if(p.rough) return null; const v = lookSpot({...p, title:'', flat:''}); return v.known ? {lat:v.t.lat, lon:v.t.lon} : null }catch(e){ return null } }
-const curDest = () => dest;
+const curDest = () => nav?.bay || dest, goal = () => nav?.bay || dest.door || dest; // where the route ends: the bay on a moped when you can't stop at the door
 async function localChoices(pts, brg = null, dest = curDest()){ // dest: whose door it's for, when that isn't where you're going now
   await within(loadHeights(), 2500);
   if(!AR || pts.length !== 2) return null;
@@ -2379,7 +2380,7 @@ async function overSync(){ if(!SP || overBusy || !navigator.onLine) return; over
 setTimeout(overSync, 8000); setInterval(() => { overSync(); if(overSig !== overLive().map(x => x.id).join()) overApply() }, 60000); // a block that has run out comes off by itself
 /* a new route from here, straight away, after a street is blocked or freed */
 async function overRoute(){ if(!nav || !me || nav.arrived || nav.mode !== 'bike') return; for(let i = 0; nav && nav.rerouting && i < 20; i++) await new Promise(ok => setTimeout(ok, 250)); if(!nav) return; const n = nav; n.rerouting = true;
-  try{ const r = await routeFromHere([me, dest.door || dest]); if(nav === n && r){ n.alts = []; clearAlts(); setNavRoute(r); refreshAlts(true) } }catch(e){} finally{ n.rerouting = false } if(nav === n) try{ navTick() }catch(e){} }
+  try{ const r = await routeFromHere([me, goal()]); if(nav === n && r){ n.alts = []; clearAlts(); setNavRoute(r); refreshAlts(true) } }catch(e){} finally{ n.rerouting = false } if(nav === n) try{ navTick() }catch(e){} }
 /* Blocked, while riding: the street just ahead on your route. The same button is Undo for 5 seconds */
 let blkNow = null, blkT = null;
 const blkBtn = on => { const b = $('blkBtn'); b.classList.toggle('undo', on); b.innerHTML = on ? 'Undo' : LINE.block + 'Blocked' };
@@ -2656,15 +2657,15 @@ async function refreshAlts(force){
   nav.altBusy = true; nav.altFetch = Date.now(); nav.altAt = {lat:me.lat, lon:me.lon};
   const route0 = nav.route;
   try{
-    const to = dest.door || dest, from = {lat:me.lat, lon:me.lon}, pts = [from, {lat:to.lat, lon:to.lon}];
+    const to = goal(), dd = curDest(), from = {lat:me.lat, lon:me.lon}, pts = [from, {lat:to.lat, lon:to.lon}];
     if(dist(from, pts[1]) < 300) return; // nearly there: no point
     const brg = me.speed > 1.5 && me.course != null ? me.course : null;
     const own = nav.mode === 'bike' ? await localChoices(pts, brg) : null;
     if(own){
       if(!nav || nav.route !== route0) return;
       // search stretch by stretch for other ways about as quick, a piece at a time so the map stays smooth
-      const base = own[0], f = base.edges && AR.finder ? AR.finder(from, {...pts[1], street:dest.via || dest.street, block:!!dest.block, side:leftSide(dest, from)}, routeOpts({brg}), base) : null;
-      if(f){ while(f.step()){ await new Promise(r => setTimeout(r, 30)); if(!nav || nav.route !== route0) return } f.found.forEach(r => { r.side = r.side || AR.arriveSide(r, doorAt(dest)) }); own.push(...f.found) }
+      const base = own[0], f = base.edges && AR.finder ? AR.finder(from, {...pts[1], street:dd.via || dd.street, block:!!dd.block, side:leftSide(dd, from)}, routeOpts({brg}), base) : null;
+      if(f){ while(f.step()){ await new Promise(r => setTimeout(r, 30)); if(!nav || nav.route !== route0) return } f.found.forEach(r => { r.side = r.side || AR.arriveSide(r, doorAt(dd)) }); own.push(...f.found) }
       const pool = [...own, ...(nav.alts || []).filter(a => a.local && distToLine(me, a.geometry.coordinates) < 40)];
       nav.alts = pickAlts(pool, nav.route);
       fasterAsk(own);
@@ -2856,10 +2857,12 @@ async function startNav(mode, direct=false){
       pre = null; if(!dest || dist(dest, d0) > 3 || nav) return; // you've moved on to another address since
       r = await showChoices(rs, mode); if(!r) return; pref = r.pref;
     } else { r = await routeFor(pts, mode); if(run !== startNav.n) return; pref = mode === 'bike' && routePref() === 'quiet' ? 'quiet' : 'fast' }
+    const bf = VEH.motor ? await bayFirst(r) : null; if(bf){ if(run !== startNav.n || !dest || nav) return; r = bf.r }
     window.nav_active = true;
     if(mode === 'bike' && !r.local) toast('Online route: shortcuts and steps aren’t checked', 4000);
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
     nav = {mode, wantLeft:r.kind === 'left', own:!!r.local, route:r, steps:flatSteps(r), i:1, at:0, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : [], altFetch: pick && r.others?.length ? Date.now() : 0};
+    if(bf){ nav.bay = bf.bay; nav.stopWhy = bf.why; try{ bayShow() }catch(e){} }
     stepAts(r, nav.steps); nameSteps(r);
     try{ drawNavAlts() }catch(e){} leg2Show().catch(() => {});
     try{ applySat() }catch(e){}
@@ -2877,7 +2880,7 @@ async function startNav(mode, direct=false){
   recenter(); navTick();
   try{ // say the first turn straight away, however far off it is
     const s = nav && !nav.arrived && !nav.near && !nav.spoke[nav.i + 'f'] && !nav.spoke[nav.i + 'n'] && nav.steps[nav.i];
-    if(s && s._at != null){ const d = Math.max(0, s._at - nav.at); speak(`In ${spokenDist(d)}, ${stepText(s)}`, true) } }catch(e){}
+    if(s && s._at != null){ const d = Math.max(0, s._at - nav.at); speak((nav.stopWhy ? bayWords() + '. ' : '') + `In ${spokenDist(d)}, ${stepText(s)}`, true) } }catch(e){}
 }
 $('goBike').onclick = () => startNav('bike');
 let keepAwake = S.get('awake', false);
@@ -2917,16 +2920,16 @@ async function navTick(){
   if(!nav || !me) return;
   const st = nav.steps, near = 25;
   // arrival
-  const toDest = dist(me, dest.door || dest);
+  const toDest = dist(me, goal());
   if(!nav.near && toDest < 110){
     nav.near = true; try{ plainMap() }catch(e){} if(dest.door?.kind !== 'mine') try{ updateDoor(dest) }catch(e){} nav.side = sureSide(); // close enough for the buildings to be loaded: look again
     const sideTxt = nav.side === 'left' ? 'on your left' : nav.side === 'right' ? 'on your right' : 'ahead';
     if(dest.door){ const c = nav.route.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
     if(!doorNow()) recenter(17.8); // zoom in so the door path is in view
-    speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : '') + (dest.door?.gate ? `. There's a ${dest.door.gate.t.toLowerCase()} close by, the way in may be through it` : ''));
+    if(nav.bay) speak(`${BAYS.name(nav.bay)} ${sideTxt}, then ${bayWalk()} on foot to the door`); else speak(`Your destination is ${sideTxt}` + (nav.mode === 'bike' && nav.walkLeft > 10 ? `, then about ${fmtDist(nav.walkLeft).replace(' m', ' metres')} on foot` : '') + (dest.door?.gate ? `. There's a ${dest.door.gate.t.toLowerCase()} close by, the way in may be through it` : ''));
   }
   for(const m of [110, 70]) if(!nav.spoke['wd' + m] && toDest > m && toDest <= m + Math.max(4, me.speed || 0) * 5){ nav.spoke['wd' + m] = 1; warmVoice() }
-  try{ doorTick(toDest) }catch(e){ console.warn('door', e) }
+  try{ doorTick(nav.bay ? dist(me, dest.door || dest) : toDest) }catch(e){ console.warn('door', e) }
   try{ if(!nav.arrived) parkTick(toDest) }catch(e){ console.warn('park', e) }
   // "arrived" means at the door: within 12 m, or stopped close by, or starting to ride past it. It used to be said 22 m short every time
   const pastIt = toDest > (nav.minDest ?? 1e9) + 6; nav.minDest = Math.min(nav.minDest ?? 1e9, toDest);
@@ -2938,7 +2941,7 @@ async function navTick(){
       if(nav.mode === 'bike') learnSpeed(nav.plan, act, nav.dist0, own0);
       rideSave(); setTimeout(() => { try{ dlReportUp() }catch(e){} }, 1500);
       const door = dest.door; rlog('arrival', {door: door ? door.kind : null, walk: door ? Math.round(dist(me, door)) : null, pin: Math.round(dist(me, dest)), how: dest.how || null, src: dest.src || null, side: nav.side || null});
-      if(flow.stage === 'idle' && !onward && !findDoorMark(dest)){ const p0 = dest; askShow({kind:'door', title:'Is this the right spot?', sub:'Tap when you’re at the door and Artemis will bring you here next time', until:() => me && dist(me, p0) < 200, btns:[{t:'Save this spot', cls:'y', fn:() => { if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); const m = saveDoor(p0, me.lat, me.lon); askTip(m) }}, {t:'No'}]}) }
+      if(flow.stage === 'idle' && !onward && !nav.bay && !findDoorMark(dest)){ const p0 = dest; askShow({kind:'door', title:'Is this the right spot?', sub:'Tap when you’re at the door and Artemis will bring you here next time', until:() => me && dist(me, p0) < 200, btns:[{t:'Save this spot', cls:'y', fn:() => { if(!gpsOk(20000)) return toast('Waiting for GPS. Try again in a moment'); const m = saveDoor(p0, me.lat, me.lon); askTip(m) }}, {t:'No'}]}) }
       if(door && dist(me, door) > 10) arriveWatch = {t:Date.now(), door, day: rday().arrivals.length - 1};
       const pk = dest.pickup || nearPickup(dest) || (dest.food ? dest.title : null); if(pk && !waitS && !onward) startWait(pk);
     }catch(e){}
@@ -2947,11 +2950,12 @@ async function navTick(){
     const sd = nav.side || sureSide(), sideTxt = sd === 'left' ? ', on your left' : sd === 'right' ? ', on your right' : '';
     const sv = findDoorMark(dest), ds = nav.doorSay, heard = !!ds && !ds.cut, more = heard ? '' : sv ? DR.say({lock:sv.lock, gate:sv.gate, tip:dest.door?.tip || sv.tip, note:n && n.text}) : n ? 'Note: ' + n.text : noNum(dest) ? NO_NUM : ''; // the details were said at 70 m: only again if a turn cut them off, or there was no chance
     const wait = heard && !ds.done; // still being read out: arrive after it, not over it
-    if(onward){ speak('You’re at your stop' + sideTxt + (sv && more ? '. ' + more : '') + '. Ride off when you’re ready', wait); popWay() } else speak('You have arrived' + sideTxt + walk + (dest.food ? '. Pickup at ' + dest.title : '') + (more ? '. ' + more : '') + extra, wait);
+    if(nav.bay && !onward) speak(`Park here${sideTxt}. It’s ${bayWalk()} on foot to the door, follow the dotted line. Check the signs` + (more ? '. ' + more : '') + extra, wait);
+    else if(onward){ speak('You’re at your stop' + sideTxt + (sv && more ? '. ' + more : '') + '. Ride off when you’re ready', wait); popWay() } else speak('You have arrived' + sideTxt + walk + (dest.food ? '. Pickup at ' + dest.title : '') + (more ? '. ' + more : '') + extra, wait);
     $('navDist').textContent = sd === 'left' ? 'Arrived · ◀ left' : sd === 'right' ? 'Arrived · right ▶' : 'Arrived'; $('navText').textContent = dest.title + (n ? ' · ' + n.text : '');
     $('navArrow').innerHTML = `<path d="${ARROWS.arrive}"/>`; $('navSum').innerHTML = '<b>Arrived</b>'; try{ parkTick(toDest) }catch(e){} return;
   }
-  if(nav.arrived && toDest < 80) return; // stay on 'Arrived' instead of going back to the last turn
+  if(nav.arrived && (nav.bay || toDest < 80)) return; // stay on 'Arrived' instead of going back to the last turn
   hazardTick(); try{ laneTick() }catch(e){} try{ altTick() }catch(e){}
   // where you are along the route; a turn is done once you're past it along the road (or right on top of it)
   const pr = progressOn(nav.route, me, nav.at), onIt = pr.off < 35;
@@ -3007,7 +3011,7 @@ async function navTick(){
         S.set(AVOID_KEY, av.slice(-800)); } catch(e){} }
       if(Date.now() - (nav.saidOwn || 0) > 120000){ nav.saidOwn = Date.now(); speak(own ? 'Following your way' : 'Rerouting') } else chime(); // say it once, then just a soft tone
       try{
-        const pts = [me, dest.door || dest];
+        const pts = [me, goal()];
         const r = await routeFromHere(pts);
         rlog('reroute', {lat:CO.r6(me.lat), lon:CO.r6(me.lon), off:Math.round(offD), mode:nav.mode, own});
         if(nav){ nav.alts = []; clearAlts(); setNavRoute(r); refreshAlts(true) }
@@ -3017,11 +3021,11 @@ async function navTick(){
   } else { nav.off = 0; nav.lastOff = 0 }
 }
 /* the same, but only when it's really known: never from a guessed door */
-const sureSide = () => { if(!nav || !dest) return null; if(nav.route.side || ['mine', 'hist', 'mapped'].includes(dest.door?.kind)) return destSide(); const q = AR && doorAt(dest); return q ? AR.arriveSide(nav.route, q) || null : null };
+const sureSide = () => { if(!nav || !dest) return null; if(nav.bay || nav.route.side || ['mine', 'hist', 'mapped'].includes(dest.door?.kind)) return destSide(); const q = AR && doorAt(dest); return q ? AR.arriveSide(nav.route, q) || null : null };
 /* which side of you the destination is, from your direction of travel at the end of the route */
 function destSide(){
-  if(!nav || !dest) return null; if(nav.route.side) return nav.route.side; if(AR){ const q = doorAt(dest), s = q && AR.arriveSide(nav.route, q); if(s) return s }
-  const c = nav.route.geometry.coordinates, door = dest.door || dest; if(c.length < 2) return null;
+  if(!nav || !dest) return null; if(nav.route.side) return nav.route.side; if(AR){ const q = doorAt(curDest()), s = q && AR.arriveSide(nav.route, q); if(s) return s }
+  const c = nav.route.geometry.coordinates, door = goal(); if(c.length < 2) return null;
   const end = {lon:c[c.length-1][0], lat:c[c.length-1][1]};
   let j = c.length - 2; while(j > 0 && dist({lon:c[j][0], lat:c[j][1]}, end) < 15) j--;
   const prev = {lon:c[j][0], lat:c[j][1]}, k = Math.cos(end.lat*Math.PI/180)*111320, K = 110540;
@@ -3383,7 +3387,7 @@ async function routeToDoor(place){
   if(place !== dest){ showPlace(place, false); updateDoor(place) }
   if(nav && me){ // riding: swap the route for one that ends at this door
     toast('Door saved · rerouting to it', 2500); nav.rerouting = true;
-    try{ const pts = [me, dest.door || dest], r = nav.mode === 'bike' ? await routeFromHere(pts) : nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.mode);
+    try{ const pts = [me, goal()], r = nav.mode === 'bike' ? await routeFromHere(pts) : nav.pref === 'quiet' ? await routeFor(pts, nav.mode) : await getRoute(pts, nav.mode);
       if(nav){ nav.alts = []; clearAlts(); setNavRoute(r, {near:false}); refreshAlts(true);
         if(dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) }
         speak('Route updated to the door') }
@@ -3671,9 +3675,9 @@ function parkFor(p){ const R = 130, out = [];
 /* left, right or ahead, from the way you're actually heading */
 function sideOf(q){ const c = me.course ?? (dispH != null ? dispH : null); if(c == null) return 'ahead'; const b = Math.atan2((q.lon - me.lon) * Math.cos(me.lat * Math.PI / 180), q.lat - me.lat) * 180 / Math.PI, a = ((b - c + 540) % 360) - 180;
   return Math.abs(a) < 22 ? 'ahead' : Math.abs(a) > 140 ? 'behind you' : a < 0 ? 'on the left' : 'on the right' }
-function clearPark(){ parkMark?.remove(); parkMark = null; try{ askDone('park') }catch(e){} }
+function clearPark(){ parkMark?.remove(); parkMark = null; bayMarks.forEach(m => m.remove()); bayMarks = []; try{ askDone('park') }catch(e){} }
 function parkTick(toDest){
-  if(VEH.motor) return; // these are cycle stands
+  if(VEH.motor) return bayTick(toDest); // these are cycle stands
   if(!nav || nav.mode !== 'bike' || !me) return;
   if(toDest < 400 && (!nav.park || nav.parkTo !== (dest.door || dest)) && !nav.parkSaid){ if(!parkAll){ loadParking(); if(!parkMine.length) return }
     nav.parkTo = dest.door || dest; nav.park = parkFor(nav.parkTo); parkMark?.remove(); parkMark = null;
@@ -3686,6 +3690,33 @@ function parkTick(toDest){
   askShow({kind:'park', gone:true, ms:20000, title:`${q.yours ? 'Your parking spot' : 'Cycle parking'} ${side}`, sub:[far ? far + ' m away' : '', q.cap ? q.cap + ' spaces' : '', q.note || '', q.tip || ''].filter(Boolean).join(' · '),
     btns:[{t:'OK', cls:'y'}, {t:'Not there', fn:() => { if(q.yours){ parkMine = parkMine.filter(x => dist(x, q) > 5); S.set('parks', parkMine) } else { parkBad.push(spotKey(q)); S.set('parksBad', parkBad) } clearPark(); toast('Artemis won’t suggest that one again') }}]});
 }
+/* ---------- Moped: where you can stop (bays.js, pack/bays.json from TfL and the councils) ---------- */
+const BAYS = window.ArtemisBays; let bayMarks = [], bayLoad = null;
+function loadBays(){ if(!VEH.motor || BAYS.ready()) return Promise.resolve(); const k = 'pack:bays1:' + Math.floor(Date.now() / 6048e5);
+  return bayLoad = bayLoad || (async () => { try{ let d = await OVC.get(k).catch(() => null); if(!d){ const q = await fetch('../pack/bays.json?w=1.' + k.slice(-4)); if(!q.ok) return; d = await q.json(); OVC.put(k, d) } BAYS.load(d) }catch(e){} finally{ bayLoad = null } })() }
+if(VEH.motor) setTimeout(loadBays, 4000);
+const bayWalk = () => { const d = nav.walkLeft > 10 ? nav.walkLeft : dist(nav.bay, dest.door || dest); return `about ${Math.max(10, Math.round(d / 10) * 10)} metres` };
+const bayWords = () => nav.bay ? `No stopping at the door, ${nav.stopWhy.toLowerCase()}. Going to a ${BAYS.name(nav.bay).toLowerCase()}, ${bayWalk()} from it` : `No stopping at the door, ${nav.stopWhy.toLowerCase()}, and no bay found close by. Check the signs`;
+/* a route to the door: if you can't stop where it ends, one to the nearest bay instead. {r, bay, why} */
+async function bayFirst(r){ if(!r || !dest) return {r}; if(!BAYS.ready()) await within(loadBays(), 2500);
+  const door = dest.door || dest, c = r.geometry.coordinates, e = c[c.length-1], m = r.duration / 60, s = BAYS.stop({lat:e[1], lon:e[0]}, door, Date.now(), m); if(!s.no) return {r};
+  for(const b of BAYS.near(door, Date.now(), m).slice(0, 4)){ const bay = {...b, title:BAYS.name(b), rough:true}, L = await within(localChoices([me, bay], null, bay), 6000), q = L && L[0]; if(!q) continue;
+    const f = q.geometry.coordinates, z = f[f.length-1]; if(dist({lat:z[1], lon:z[0]}, bay) < 30 && q.duration < r.duration + 360) return {r:q, bay, why:s.why} } // not one round the back of a wall, nor 6 minutes out of the way
+  return {r, why:s.why} }
+/* the bays near the door on the map, and a card that goes away by itself */
+function bayShow(){ clearPark(); if(!dest) return; const door = dest.door || dest, L = nav.bay ? [nav.bay] : BAYS.near(door, Date.now(), 0, 250).slice(0, 3);
+  bayMarks = L.map(b => { const el = document.createElement('div'); el.className = 'pk'; el.textContent = 'P'; return new maplibregl.Marker({element:el}).setLngLat([b.lon, b.lat]).addTo(map) });
+  if(nav.stopWhy){ const b = nav.bay; askShow({kind:'park', gone:true, ms:20000, title:b ? `${BAYS.name(b)}, ${bayWalk().replace('about ', '')} walk` : 'No stopping at the door', sub:b ? `No stopping at the door (${nav.stopWhy.toLowerCase()}) · ${BAYS.text(b)}` : `${nav.stopWhy}, and no bay found close by · check signs`,
+    btns:b ? [{t:'OK', cls:'y'}, {t:'Go to the door', fn:() => { if(!nav) return; nav.bay = null; nav.stopWhy = null; nav.noBay = true; clearPark(); overRoute() }}] : [{t:'OK', cls:'y'}]}) } }
+/* once more when you're close, by the clock and the street you're really on; then what's near for a door you can stop at */
+function bayTick(toDest){ if(!nav || !me || nav.arrived || nav.mode !== 'bike' || nav.bay) return;
+  if(toDest < 400 && !nav.bayAgain && !nav.noBay && !nav.stopWhy && !nav.rerouting && BAYS.ready()){ nav.bayAgain = true; const n = nav; n.rerouting = true;
+    bayFirst({...n.route, duration:Math.min(n.route.duration, 60)}).then(x => { if(nav !== n || n.arrived) return; if(x.why){ n.stopWhy = x.why; n.bay = x.bay; if(x.bay){ n.alts = []; clearAlts(); setNavRoute(x.r, {near:false}); const c = x.r.geometry.coordinates, z = c[c.length-1]; drawDoorPath({lon:z[0], lat:z[1]}, dest.door || dest).then(len => { if(nav === n) n.walkLeft = len }) } bayShow(); speak(bayWords()) } }).catch(() => {}).finally(() => { n.rerouting = false }); return }
+  if(toDest > 120 || nav.parkSaid || nav.stopWhy) return; nav.parkSaid = true; const b = BAYS.ready() && BAYS.near(dest.door || dest, Date.now(), 0, 250)[0];
+  askShow({kind:'park', gone:true, ms:12000, title:'Check signs before you stop', sub:b ? `${BAYS.name(b)} ${Math.round(b.d / 10) * 10} m away${b.street ? ', ' + b.street : ''} · ${BAYS.text(b)}` : 'No bay known close by', btns:[{t:'OK', cls:'y'}]}) }
+async function openBays(){ await within(loadBays(), 5000); const at = nav && dest ? dest.door || dest : me || HUB, L = BAYS.ready() ? BAYS.near(at, Date.now(), 0, 600).filter((b, i, A) => !b.street || A.findIndex(x => x.street === b.street && x.kind === b.kind) === i).slice(0, 5) : []; // the nearest on each street
+  modal(`<h3>Parking</h3><p class="sub" style="margin:0 0 8px">Near ${nav && dest ? 'your stop' : 'you'}, open now. Signs always win.</p>${L.map((b, i) => `<div class="li"><div>${esc(BAYS.name(b))}${b.street ? ', ' + esc(b.street) : ''}<small>${Math.round(b.d / 10) * 10} m · ${esc(BAYS.text(b))}</small></div><button class="ib" data-sh="${i}">Show</button></div>`).join('') || `<p class="sub">${BAYS.ready() ? 'None known within 600 m. Check signs.' : 'The parking list hasn’t loaded. Check your signal, and check signs.'}</p>`}<div class="row"><button class="btn" id="pkX">Close</button></div>`);
+  $('mbox').querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const q = L[+b.dataset.sh]; closeModal(); follow = false; map.flyTo({center:[q.lon, q.lat], zoom:18}) }); $('pkX').onclick = closeModal }
 /* note where you leave it: you rode here, got off and walked away, close to where you were going */
 function learnPark(at, tip){ const q = parkMine.find(x => x.v === 'cycle' && dist(x, at) < 20);
   if(q){ q.n++; q.t = Date.now(); if(tip) q.tip = tip; else { q.lat += (at.lat - q.lat) / q.n; q.lon += (at.lon - q.lon) / q.n } } else parkMine.push({lat:+at.lat.toFixed(6), lon:+at.lon.toFixed(6), v:'cycle', n:1, t:Date.now(), tip:tip || ''});
@@ -3698,7 +3729,7 @@ function parkWatch(){
   if(now - parkFast < 15000 || dist(parkStop, me) < 14 || v > 2.2) return; // walked away from it
   const at = parkStop, tgt = [dest, flow.pickup, flow.drop].filter(Boolean).some(q => dist(q, at) < 250); parkStop = null; parkFast = 0; if(tgt) learnPark(at) }
 setInterval(() => { try{ parkWatch() }catch(e){} }, 1000); setTimeout(loadParking, 6000);
-function openParking(){
+function openParking(){ if(VEH.motor) return openBays();
   const L2 = parkMine.filter(q => q.v === 'cycle').map(q => ({...q, d: me ? dist(me, q) : 0})).sort((a, b) => a.d - b.d).slice(0, 20);
   modal(`<h3>Parking</h3><p class="sub" style="margin:0 0 8px">Artemis finds cycle parking near each stop.</p>
     <label for="pkTip">Parked now? Save it with a note if you like</label><input id="pkTip" maxlength="80" placeholder="e.g. railings by the side gate"><div class="row"><button class="btn p" id="pkSave">Save where I’m parked</button></div>
