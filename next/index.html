@@ -465,21 +465,21 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612262300"></script>
-<script src="router.js?v=202612262300"></script>
-<script src="speeds.js?v=202612262300"></script>
-<script src="coord.js?v=202612262300"></script>
-<script src="address.js?v=202612262300"></script>
-<script src="names.js?v=202612262300"></script>
-<script src="doors.js?v=202612262300"></script>
-<script src="aim.js?v=202612262300"></script>
-<script src="shift.js?v=202612262300"></script>
-<script src="photo.js?v=202612262300"></script>
-<script src="offer.js?v=202612262300"></script>
+<script src="vehicles.js?v=202612270300"></script>
+<script src="router.js?v=202612270300"></script>
+<script src="speeds.js?v=202612270300"></script>
+<script src="coord.js?v=202612270300"></script>
+<script src="address.js?v=202612270300"></script>
+<script src="names.js?v=202612270300"></script>
+<script src="doors.js?v=202612270300"></script>
+<script src="aim.js?v=202612270300"></script>
+<script src="shift.js?v=202612270300"></script>
+<script src="photo.js?v=202612270300"></script>
+<script src="offer.js?v=202612270300"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612262300';
+const VERSION = '202612270300';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1188,7 +1188,7 @@ async function osPlaces(a){
   if(r.status === 401 || r.status === 403){ toast('Your Ordnance Survey key needs checking (menu › Exact addresses)', 4000); return null } if(!r.ok) return null;
   const L = ((await r.json()).results || []).map(x => x.DPA || x.LPI).filter(x => x && CO.ok({lat:x.LAT, lon:x.LNG})).map(x => ({lat:+x.LAT, lon:+x.LNG, pc:x.POSTCODE || x.POSTCODE_LOCATOR || '', adr:String(x.ADDRESS || '').toUpperCase(), m:+x.MATCH || 0}));
   const loose = !a.pc && !a.street, n = String(a.num || '').toUpperCase(), bk = AD.key(a.block || (loose ? a.name : '') || ''), fl = a.flat, here = me || HUB; // a name alone counts only when there's no street or postcode to go by
-  const ok = L.filter(x => (!a.pc || x.pc === a.pc) && (!n || new RegExp('\\b' + n + '\\b').test(x.adr)) && (!bk || AD.key(x.adr).includes(bk)) && (!loose || (bk && dist(x, here) < 12000)));
+  const ok = L.filter(x => (!a.pc || x.pc === a.pc) && (!n || new RegExp('\\b' + n + '\\b').test(x.adr)) && (!bk || AD.key(x.adr).includes(bk)) && (!loose || (bk && dist(x, here) < 12000)) && (!a.area || a.pc || x.pc.split(' ')[0] === a.area));
   return (fl && ok.find(x => new RegExp('\\b(FLAT|APARTMENT|UNIT|STUDIO|ROOM)\\s+' + fl + '\\b').test(x.adr))) || ok[0] || null;
 }
 function osSetup(){
@@ -1297,7 +1297,7 @@ async function smartSearch(raw, given, at){
   toast('Finding address…', 1500);
   const last = () => { const d = !given && doorTyped(text, true); if(d){ showPlace(d, true); return true } return oldSearch(raw) };
   const A = await within(addrPack(), 9000); if(!A) return last();
-  const a = given || A.parse(raw); if(!given && a && !a.pc) a.area = A.area(text); if(!given && a) a.via = A.viaStreet(raw, a, A.locate(a, me || HUB));
+  const a = given || A.parse(raw); if(!given && a && !a.pc) a.area = A.area(text, a); if(!given && a) a.via = A.viaStreet(raw, a, A.locate(a, me || HUB));
   if(!given && a && a.pc && !a.num && !a.block && !a.flat && !PC_ONLY.test(text)){ const s = await shopAt(text, a); if(s){ showPlace(s, true); return true } } // "Zambrero, N7 6AG": the shop, not a question about house numbers
   if(!a || !(a.num || a.block || a.pc || (a.name && a.flat))){ if(!given && A.options(text, me || HUB).length){ toast('Pick the right one', 3000); $('q').value = text; suggest(text); return false } return last() }
   const p = await resolvePlace(a, at); if(!p) return last(); if(p.rough && a.num){ const d = !given && doorTyped(text, true); if(d){ showPlace(d, true); return true } }
@@ -4127,6 +4127,8 @@ async function scoreMain(routes){
 let RL = S.get('rlog', {days:{}});
 function rday(){ const k = new Date().toLocaleDateString('en-CA'); if(!RL.days[k]) RL.days[k] = {fixes:0, acc:[0,0,0,0], rejected:0, gaps:0, movSec:0, movM:0, reroutes:[], misses:[], arrivals:[], trips:[], errors:{}, scans:[], pins:[]}; const ks = Object.keys(RL.days).sort(); while(ks.length > 14) delete RL.days[ks.shift()]; return RL.days[k] }
 let rlT; function rsave(){ clearTimeout(rlT); rlT = setTimeout(() => S.set('rlog', RL), 3000) }
+/* a Delivered that was undone: its pin record goes too, so the door scorecard only counts real drops */
+function pinUndo(id){ try{ if(!id) return; for(const d of Object.values(RL.days)) if(d.pins) d.pins = d.pins.filter(x => x.job !== id); rsave() }catch(e){} }
 function rlog(kind, data){
   try{ const d = rday();
     if(kind === 'reroute') d.reroutes.push({t:Date.now(), ...data});
@@ -4183,7 +4185,7 @@ function rideReport(only){
       L.push(`Own routes: ${st ? 'map ' + (st.built || '').slice(0, 10) + ' · ' + st.shortcuts + ' learned shortcuts · ' + st.ridden + ' ridden stretches · ' + (st.timed || 0) + ' timed · ' + (st.avoided || 0) + ' avoided · ' + S.get(TL_KEY, []).length + ' timeline trips · ' + S.get(DROPTR_KEY, []).length + ' drop traces' : 'map not loaded'} · ${nr} recorded rides · your speed ${(cruiseMs() * 3.6).toFixed(1)} km/h`) }
     if(d.reroutes.length){ L.push(`Reroutes (${d.reroutes.length}):`); d.reroutes.forEach(r => L.push(`  ${new Date(r.t).toTimeString().slice(0,5)} near ${r.lat},${r.lon} · ${r.off} m off · ${r.mode}${r.own ? ' · following your way' : ''}`)) }
     if(d.arrivals.length){ L.push(`Arrivals (${d.arrivals.length}):`); d.arrivals.forEach(a => L.push(`  ${new Date(a.t).toTimeString().slice(0,5)} door: ${a.door || 'none'} · ${a.walk != null ? a.walk + ' m from door on arrival' : ''}${a.pin != null ? ' · stopped ' + a.pin + ' m from the pin' : ''}${a.toDoor != null ? ' · reached door in ' + a.toDoor + 's' : ''}${a.side ? ' · side ' + a.side : ''}`)) }
-    if(d.pins?.length){ L.push(`Pins against the real door (${d.pins.length}):`); d.pins.forEach(x => L.push(`  ${new Date(x.t).toTimeString().slice(0,5)} ${x.adr || '?'} · ${x.src || '?'}/${x.how || '?'}${x.off != null ? ' · said ±' + x.off + ' m' : ''}${x.marked ? ' · your saved door' : ''} · delivered ${x.err} m from the pin (GPS ±${x.acc} m)`)) }
+    if(d.pins?.length){ L.push(`Pins against the real door (${d.pins.length}):`); d.pins.forEach(x => L.push(`  ${new Date(x.t).toTimeString().slice(0,5)} ${x.adr || '?'} · ${x.src || '?'}/${x.how || '?'}${x.off != null ? ' · said ±' + x.off + ' m' : ''}${x.marked ? ' · your saved door' : ''} · delivered ${x.err} m from the pin (GPS ±${x.acc} m)${x.seen === false ? ' · not seen stopping there, so not counted' : ''}`)) }
     if(d.scans?.length){ L.push(`Scans (${d.scans.length}):`); d.scans.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} read ${m.read.join(' | ') || 'nothing'}${m.cancelled ? ' · cancelled' : ` → ${m.final.join(' | ')} · ${m.how.join(', ')}${m.edited ? ' · FIXED BY HAND' : ''}`}`)) }
     if(d.misses.length){ L.push(`Search problems (${d.misses.length}):`); d.misses.forEach(m => L.push(`  ${new Date(m.t).toTimeString().slice(0,5)} ${m.kind} · area ${m.area}`)) }
     const er = Object.entries(d.errors); if(er.length) L.push('Server errors: ' + er.map(([h, n]) => `${h} ×${n}`).join(', '));
@@ -4783,7 +4785,7 @@ function dlDeliver(o = {}){ // o = {t, pos, to}: logged as of when you stood at 
     trace: j.trace.filter(p => p[2] * 1000 + j.pickedUp <= now + 2000)
   };
   // the pin against the real door: where Artemis put the pin, how it found it, the error it stated, and how far she really delivered from it
-  try{ if(to && Number.isFinite(to.lat) && at.acc !== 99){ const mk = findDoorMark(to), r5 = CO.r6; rlog('pin', {adr:to.title || null, how:to.how || (to.rough ? 'postcode' : null), src:to.src || null, off:to.off ?? null, est:to.est || null, marked:!!(mk && !mk.auto), pin:[r5(to.lat), r5(to.lon)], door:[r5(at.lat), r5(at.lon)], acc:Math.round(at.acc || 0), err:Math.round(dist(at, to)), tap:!!o.tap}) } }catch(e){}
+  try{ if(to && Number.isFinite(to.lat) && at.acc !== 99){ const mk = findDoorMark(to), r5 = CO.r6; rlog('pin', {adr:to.title || null, how:to.how || (to.rough ? 'postcode' : null), src:to.src || null, off:to.off ?? null, est:to.est || null, marked:!!(mk && !mk.auto), pin:[r5(to.lat), r5(to.lon)], door:[r5(at.lat), r5(at.lon)], acc:Math.round(at.acc || 0), err:Math.round(dist(at, to)), tap:!!o.tap, job:j.id, ...(o.seen === false ? {seen:false} : {})}) } }catch(e){}
   try{ const mk = to && findDoorMark(to); if(to && !to.rough && o.seen !== false && (!mk || (mk.auto && o.tap)) && dist(at, to) < (o.tap ? 120 : 35) && (at.acc || 99) <= (o.tap ? 20 : 10)){ saveDoor(to, at.lat, at.lon).auto = true; S.set('doors', doors) } }catch(e){}
   if(VEH.motor){ row.vehicle = VEH.id; row.motor_trace = row.trace; row.trace = null } // the main app learns bicycle routes from every trace it finds: this keeps the moped's out of it
   let ohReal = null; try{ const L = S.get('ofLive', null); if(L && L.name === (j.restaurant || '') && now - L.t < 2 * 3600000){ const prev = dlLog[0] ? Date.parse(dlLog[0].delivered_at) || 0 : 0, real = (now - Math.max(L.t, prev < now ? prev : 0)) / 60000; if(real >= 2 && real <= 150) ohReal = r1(real); if(real >= 2 && real <= 150) S.set('ofReal', [...S.get('ofReal', []).filter(x => x.id !== L.id), {id:L.id, t:now, name:L.name, uber:L.uber, real:r1(real), orders:L.orders}].slice(-200)) } }catch(e){} // Uber's minutes against the clock, from taking it (or finishing the one before) to the door
@@ -5337,7 +5339,7 @@ function openWay(){
     box.querySelectorAll('.wy').forEach(b => b.onclick = () => goVia(L[+b.dataset.i]));
     for(let i = 0; i < L.length; i++){ await new Promise(r => setTimeout(r, 20)); if(me2 !== seq || !$('wyL')) return; const m = wayExtra(L[i]), el = box.querySelector(`[data-i="${i}"] i`); if(el) el.textContent = m == null ? '' : m === 0 ? 'No extra time' : '+' + m + ' min' } };
   const find = async (v, typing) => { const me2 = ++seq; v = v.trim(); if(v.length < 3) return; note('Searching…'); const sv = doorTyped(v); if(sv) return show([sv]); const out = []; let ask = '';
-    const P = await within(addrPack(), 5000), a = P && P.parse(v); if(a && !a.pc) a.area = P.area(v); if(a && (a.num || a.block || a.pc)){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous && !p.rough) out.push(p); else if(p) ask = p.ambiguous ? 'There’s more than one ' + a.street + '. Add the postcode' : a.num ? a.num + ' ' + (a.street || a.pc) + ' isn’t on the map. Check the number and postcode' : 'Add the house number and street, so it goes to the door' }
+    const P = await within(addrPack(), 5000), a = P && P.parse(v); if(a && !a.pc) a.area = P.area(v, a); if(a && (a.num || a.block || a.pc)){ const p = await resolvePlace(a).catch(() => null); if(p && !p.ambiguous && !p.rough) out.push(p); else if(p) ask = p.ambiguous ? 'There’s more than one ' + a.street + '. Add the postcode' : a.num ? a.num + ' ' + (a.street || a.pc) + ' isn’t on the map. Check the number and postcode' : 'Add the house number and street, so it goes to the door' }
     if(a && a.pc && !a.num && !a.block && !PC_ONLY.test(v)){ const s = await shopAt(v, a).catch(() => null); if(s) out.push(s) }
     if(!out.length){ const d = doorTyped(v, true); if(d){ out.push(d); ask = '' } }
     const op = P && !out.length && !PC_ONLY.test(v) ? P.options(v, me) : []; out.push(...op.filter(o => o.q.how !== 'street').map(optPlace));
@@ -5585,9 +5587,9 @@ wnLater(5000); setTimeout(() => { try{ staleJob() }catch(e){ console.warn('stale
 let undone = null; // the pickup you just undid: if you go forward again soon, its real time and trace come back
 function stepBack(){
   if(flow.stage === 'done'){ // not delivered after all
-    const x = flow.done; dlJob = x.job; dlLog = dlLog.filter(l => l.client_id !== x.id); dlQueue = dlQueue.filter(l => l.client_id !== x.id); dlSave();
+    const x = flow.done; dlJob = x.job; dlLog = dlLog.filter(l => l.client_id !== x.id); dlQueue = dlQueue.filter(l => l.client_id !== x.id); dlSave(); pinUndo(x.id);
     stage('drop', {done:null, door:null}); toast('Back to the drop-off'); if(flow.drop) goTo(flow.drop); return }
-  if(flow.was && ['drop','door'].includes(flow.stage)){ const w = flow.was; dlJob = w.job; dlLog = dlLog.filter(l => l.client_id !== w.job.id); dlQueue = dlQueue.filter(l => l.client_id !== w.job.id); dlSave(); // the first of two wasn't delivered after all
+  if(flow.was && ['drop','door'].includes(flow.stage)){ const w = flow.was; dlJob = w.job; dlLog = dlLog.filter(l => l.client_id !== w.job.id); dlQueue = dlQueue.filter(l => l.client_id !== w.job.id); dlSave(); pinUndo(w.job.id); // the first of two wasn't delivered after all
     stage('drop', {drop:w.drop, dr2:flow.drop, second:false, was:null, door:null, at:null}); toast('Back to the first drop-off'); goTo(flow.drop); return }
   if(flow.stage === 'pickup' && flow.pk1){ if(waitS) stopWait(false); stage('pickup', {pickup:flow.pk1, pk2:flow.pickup, pk1:null, near:null}); toast('Back to the first pickup'); goTo(flow.pickup); return }
   if(['drop','door'].includes(flow.stage)){

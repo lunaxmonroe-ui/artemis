@@ -64,7 +64,7 @@ A.ready = () => !!D;
 A.inBox = p => !!p && p.lat >= 51.515 && p.lat <= 51.618 && p.lon >= -0.170 && p.lon <= -0.035;
 A.has = street => !!(D && street && D.street.has(key(street)));
 /* "2 Station Road, N11": half a postcode still says which one. '' if there's none, or a whole postcode */
-A.area = function(text){ const t = String(text || '').trim(); if(!D || /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(t)) return ''; const m = t.replace(/[\s,]+(london|uk|united kingdom)\b/gi, '').match(/[\s,]([A-Z]{1,2}\d[A-Z\d]?)(?:\s+\d)?[\s,.]*$/i), o = m && m[1].toUpperCase(); return o && OUT.test(o) && areaPts(o).length ? o : '' };
+A.area = function(text, a){ const t = String(text || '').trim(); if(!D || /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(t)) return ''; const m = t.replace(/[\s,]+(london|uk|united kingdom)\b/gi, '').match(/[\s,]([A-Z]{1,2}\d)([A-Z\d]?)(?:\s+\d)?[\s,.]*$/i); return m ? areaPick(m[1].toUpperCase(), m[2].toUpperCase(), a && fitsStreet(a.street)) : '' };
 const areaPts = o => { if(!D.areas){ D.areas = new Map(); for(const p in D.pcc){ const k = p.split(' ')[0]; if(!D.areas.has(k)) D.areas.set(k, []); D.areas.get(k).push({lat:D.pcc[p][0], lon:D.pcc[p][1]}) } } return D.areas.get(o) || [] };
 A.inArea = (p, o) => p.pc ? p.pc.split(' ')[0] === o : areaPts(o).some(c => M(c, p) < 200);
 A.key = key;
@@ -115,7 +115,7 @@ A.parse = function(text, typed){ const L = A.parseAll(text, typed); return L[0] 
 /* every address that could be in this text, best first: {num, flat, street, block, name, pc, score, line}. typed: she wrote the building's name herself, so it's never swapped for a similar one */
 A.parseAll = function(text, typed){
   if(!D) return [];
-  text = String(text || '').replace(/\bbuilding name\s*[:;]\s*/gi, '').replace(/\bf[li1]at\s*\/\s*unit\s*\/\s*floor\s*[:;]?\s*(?:(?:flat|unit|apartment|apt)\s+)?/gi, 'Flat '); // the labels on Uber's drop-off screen
+  text = String(text || '').replace(/\bbuilding name\s*[:;]\s*/gi, '').replace(/\bf[li1]at\s*\/\s*(?:unit\s*\/\s*floor|suite)\s*[:;]?\s*(?:(?:flat|unit|apartment|apt)\s+)?/gi, 'Flat ').replace(/\bstreet number and name\s*[:;]\s*/gi, ''); // the labels on Uber's drop-off screen
   const lines = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.replace(/[|•·®©™_*~]+/g, ' ').trim()).filter(Boolean), toks = [];
   lines.forEach((l, li) => { for(const m of l.matchAll(/[A-Za-z0-9][A-Za-z0-9'.]*(?:[-–][A-Za-z0-9']+)*|[,;:]/g)){ const raw = m[0]; if(/^[,;:]$/.test(raw)){ if(toks.length) toks[toks.length-1].cut = true } else toks.push({raw:raw.replace(/\.+$/, ''), li, cut:false}) } });
   const n = toks.length, pcs = [], out = [];
@@ -140,17 +140,23 @@ A.parseAll = function(text, typed){
     const fl = flatNear(h.i, h.j); let num = null, at = h.i - 1;
     if(at >= 0 && toks[h.i].li - toks[at].li <= 1 && !(fl && fl.q === at)){ num = asNum(toks[at].raw) ; if(!num && at > 0 && /^[A-Za-z]$/.test(toks[at].raw)){ const v = asNum(toks[at-1].raw, true); if(v && !/[A-Z]$/.test(v.num)){ num = {num:v.num + toks[at].raw.toUpperCase(), fix:0} } } }
     let pc = pcFor(h);
+    if(!pc && num){ const one = [...new Set(pcs.filter(p => p.real).map(p => p.pc))], c1 = one.length === 1 && A.centre(one[0]); if(c1 && pcs.some(p => p.pc === one[0] && !p.fixes) && near(h.s, c1, 260) && !h.s.rows.some(r => A.covers(r.num, num.num) && M(r, c1) > 400)) pc = {...pcs.find(p => p.pc === one[0]), gap:8, far:true} } // "Street number and name: 23 / north road … Postcode: N7 9PY": the one postcode on the card, further down or above, and right by this street
     if(pc && num && !(pc.real && near(h.s, A.centre(pc.pc), 700))){ // the postcode doesn't go with this street: was one character misread?
       const alt = h.s.rows.filter(r => r.pc && A.covers(r.num, num.num)).map(r => [r.pc, edits(r.pc.replace(' ', '').toLowerCase(), pc.pc.replace(' ', '').toLowerCase(), 2)]).sort((x, y) => x[1] - y[1])[0]; if(alt && alt[1] <= 1) pc = {...pc, pc:alt[0], real:true, fixes:pc.fixes + 1} }
+    if(pc && pc.real && num){ const cc = A.centre(pc.pc), mine = cc ? h.s.rows.filter(r => !r.mine && A.covers(r.num, num.num) && M(r, cc) < 1500) : []; if(mine.length && mine.every(r => M(r, cc) > 400 && r.pc !== pc.pc)) pc = null } // "2 Holloway Road" above a drop-off's "667 Holloway Road, N19 5SE": that postcode is the other end of the street
     const c = pc && A.centre(pc.pc), tail = STREETY.test(h.s.k); let score = 0;
     if(num) score += 4 - num.fix; if(tail) score += 1; score -= h.e * 1.2;
     if(pc){ score += pc.real ? 3 : 1; score -= pc.fixes * 0.3 + Math.max(0, pc.gap - 4) * 0.15; if(c){ if(near(h.s, c, 260)) score += 4; else if(h.s.rows.length || D.lines(h.s.name).length) score -= near(h.s, c, 700) ? 1 : 5 } }
     if(num && h.s.rows.some(r => A.covers(r.num, num.num))) score += 1.5;
     if(!num && !pc) score -= 4; score += Math.min(1.5, h.k.length * 0.06);
-    out.push({num:num ? num.num : '', flat:fl ? fl.f : '', street:h.s.name, block:'', pc:pc ? pc.pc : '', score, line:toks[h.i].li, i:h.i, j:h.j, e:h.e});
+    const o = {num:num ? num.num : '', flat:fl ? fl.f : '', street:h.s.name, block:'', pc:pc ? pc.pc : '', score, line:toks[h.i].li, i:h.i, j:h.j, e:h.e}; out.push(o);
+    if(pc && pc.far && !fl) for(let q = h.j + 1; q < Math.min(n - 2, h.j + 30); q++){ if(!FLAT.test(toks[q].raw)) continue; const v = asNum(toks[q+1].raw, true); if(!v || /-/.test(v.num)) continue; o.flat = v.num; // the card's own "Flat/Suite: 42 Lambfold house", further down
+      const w = []; for(let e = q + 2; e < Math.min(n, q + 6) && toks[e].li - toks[q].li <= 1 && /^[A-Za-z][A-Za-z'’-]+$/.test(toks[e].raw) && !SKIP.has(toks[e].raw.toLowerCase()); e++){ w.push(toks[e].raw); if(BLOCKY.test(toks[e].raw.toLowerCase()) || toks[e].cut) break }
+      if(w.length > 1 && BLOCKY.test(w[w.length-1].toLowerCase())) o.name = w.map(x => x[0].toUpperCase() + x.slice(1)).join(' '); break }
   }
   for(const h of bh){
-    const pc = pcFor(h), c = pc && A.centre(pc.pc), b = c ? h.b.slice().sort((x, y) => M(x, c) - M(y, c))[0] : h.b[0]; if(c && M(b, c) > 450) continue; if(!pc && h.b.length > 1) continue;
+    const pc = pcFor(h), c = pc && A.centre(pc.pc), ar = pc ? '' : areaAt(lines, toks[h.i].li), hb = ar ? h.b.filter(x => A.inArea(x, ar)) : h.b; if(!hb.length) continue; // "37 Eton House, London, N51" is in N5: never Acton House in E8
+    const b = c ? hb.slice().sort((x, y) => M(x, c) - M(y, c))[0] : hb[0]; if(c && M(b, c) > 450) continue; if(!pc && hb.length > 1) continue;
     if(!c && hits.some(x => !x.e && x.i > h.j && x.i - h.j <= 4 && (x.s.rows.length || D.lines(x.s.name).length) && !near(x.s, b, 600))) continue; // a block of that name, but nowhere near the street it's written with
     if(!BLOCKY.test(h.k) && h.k.length < 9) continue;
     const fl = flatNear(h.i, h.j), p0 = h.i > 0 && !fl ? asNum(toks[h.i-1].raw, true) : null, p = p0 && !/-/.test(p0.num) ? p0 : null; // "12 Kestrel House" = flat 12
@@ -165,7 +171,8 @@ A.parseAll = function(text, typed){
     else out.push({num:'', flat:'', street:'', block:'', pc:p.pc, score:1.5 + (p.real ? 1 : 0) - p.fixes * 0.4, line:toks[p.i].li, i:p.i, j:p.j, e:0}) }
   out.sort((a, b) => b.score - a.score);
   // one per place on the page: overlapping guesses and weaker readings of the same postcode drop out
-  const keep = []; for(const o of out) if(o.score > 1 && !keep.some(k => (o.i <= k.j && k.i <= o.j) || (o.pc && o.pc === k.pc && Math.abs(o.line - k.line) <= 2))) keep.push(o);
+  const keep = []; for(const o of out) if(o.score > 1 && !keep.some(k => (o.i <= k.j && k.i <= o.j) || (o.pc && o.pc === k.pc && Math.abs(o.line - k.line) <= 2))){
+    const k = o.num && o.street && keep.find(k => k.num === o.num && k.street === o.street && (!o.pc || !k.pc || o.pc === k.pc)); if(k){ if(!k.flat && o.flat) k.flat = o.flat; continue } keep.push(o) } // the same house again in the customer's note ("Flat 6b in 48 Arthur road"): one stop, with the flat
   // a building name that isn't on the map is still kept, so you can see it at the door
   for(const o of keep) if(!o.block) for(let q = Math.max(1, o.i - 8); q < Math.min(n, o.i); q++){ if(!BLOCKY.test(toks[q].raw.toLowerCase()) || toks[o.i].li - toks[q].li > 2) continue;
     let b = q; while(b > 0 && q - b < 3 && toks[b-1].li === toks[q].li && !toks[b-1].cut && /^[A-Z][A-Za-z'’-]+$/.test(toks[b-1].raw) && !FLAT.test(toks[b-1].raw)) b--;
@@ -174,21 +181,30 @@ A.parseAll = function(text, typed){
   for(const o of keep) if(!o.block && !o.name && o.flat) for(let q = o.j + 1; q < Math.min(n - 2, o.j + 7); q++){ if(!FLAT.test(toks[q].raw) || toks[q+1].raw.toUpperCase() !== String(o.flat).toUpperCase()) continue;
     const w = []; for(let e = q + 2; e < Math.min(n, q + 6) && toks[e].li - toks[q].li <= 1 && /^[A-Z][A-Za-z'’-]+$/.test(toks[e].raw); e++){ w.push(toks[e].raw); if(BLOCKY.test(toks[e].raw.toLowerCase())) break } if(w.length > 1 && BLOCKY.test(w[w.length-1].toLowerCase())) o.name = w.join(' '); break }
   // "Flat 22 Didbin House" and nothing else on screen: a building that isn't on the map, with no street or postcode. Kept, so the check card shows it and only the postcode needs adding
-  if(!keep.length) for(let q = 0; q + 2 < n; q++){ if(!FLAT.test(toks[q].raw)) continue; const t = toks[q+1].raw, v = asNum(t, true), fl = v ? v.num : /^[A-Za-z]$/.test(t) ? t.toUpperCase() : ''; if(!fl) continue;
-    const w = []; for(let e = q + 2; e < n && w.length < 4 && toks[e].li - toks[q+1].li <= 1; e++){ const r = toks[e].raw; if(!/^[A-Za-z][A-Za-z'’-]+$/.test(r) || SKIP.has(r.toLowerCase())) break; w.push(r); if(BLOCKY.test(r.toLowerCase()) || toks[e].cut) break }
+  // Also "37 Eton House / London, N51" beside another drop-off on a Trip Guide: there the half postcode under it shows it's an address
+  const alone = !keep.length; for(let q = 0; q + 1 < n; q++){ const isF = FLAT.test(toks[q].raw), f0 = isF ? q + 1 : q; if(f0 + 1 >= n || (!isF && q > 0 && toks[q-1].li === toks[q].li)) continue;
+    const t = toks[f0].raw, v = asNum(t, true), fl = v && !/-/.test(v.num) ? v.num : isF && /^[A-Za-z]$/.test(t) ? t.toUpperCase() : ''; if(!fl) continue;
+    const w = []; for(let e = f0 + 1; e < n && w.length < 4 && toks[e].li - toks[f0].li <= 1; e++){ const r = toks[e].raw; if(!/^[A-Za-z][A-Za-z'’-]+$/.test(r) || SKIP.has(r.toLowerCase())) break; w.push(r); if(BLOCKY.test(r.toLowerCase()) || toks[e].cut) break }
     if(w.length < 2 || !BLOCKY.test(w[w.length-1].toLowerCase()) || !/^[A-Z]/.test(w[0]) || /^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(w[0])) continue;
-    keep.push({num:'', flat:fl, street:'', block:'', name:w.map(x => x[0].toUpperCase() + x.slice(1)).join(' '), pc:'', score:2, line:toks[q].li, i:q, j:q + 1 + w.length, e:0}); break }
+    const j = f0 + w.length, ar = areaAt(lines, toks[j].li), name = w.map(x => x[0].toUpperCase() + x.slice(1)).join(' ');
+    if(!(alone && isF) && (!ar || keep.some(k => (q <= k.j && k.i <= j) || Math.abs(k.line - toks[q].li) <= 1 || (k.name || k.block) === name))) continue;
+    keep.push({num:'', flat:fl, street:'', block:'', name, pc:'', area:ar, score:2, line:toks[q].li, i:q, j, e:0}); if(alone && isF) break }
   // "10 Wells Square / London, WC1X 0": Uber cut the postcode short, but half of it still says which area (and that it's an address)
-  for(const o of keep) if(!o.pc && o.street){ const ar = areaAt(lines, o.line); if(ar){ o.area = ar; o.score += 1 } }
+  for(const o of keep) if(!o.pc && o.street){ const ar = areaAt(lines, o.line, fitsStreet(o.street)); if(ar){ o.area = ar; o.score += 1 } }
   return keep;
 };
 /* the half postcode on an address's own line or the two below it: "WC1X 0", "WCIX O", "N7". '' if none, or a whole postcode is there */
-function areaAt(lines, li){
+function areaAt(lines, li, fits){
   for(let k = li; k < Math.min(lines.length, li + 3); k++){ const l = lines[k].replace(/[\s,]+(london|uk|gb|united kingdom|england)\b/gi, '').trim();
     if(/\b[A-Z]{1,2}[0-9IO][A-Z\d]?\s*[0-9O][A-Z]{2}\b/.test(l)) return '';
     const m = l.match(/(?:^|[\s,])([A-Z]{1,2})([0-9IO])([0-9A-Z]?)(?:\s+[0-9O])?[\s,.]*$/); if(!m) continue;
-    const o = m[1] + m[2].replace('I', '1').replace('O', '0') + m[3]; if(OUT.test(o) && areaPts(o).length) return o }
+    const o = areaPick(m[1] + m[2].replace('I', '1').replace('O', '0'), m[3], fits); if(o) return o }
   return '' }
+/* "N51" or "N19": Uber can run the half postcode's sector digit into the area ("N5 1", "N1 9"). The area the street really is in wins */
+function areaPick(head, tail, fits){
+  const L = [head + tail]; if(/^\d$/.test(tail)) L.push(head); const real = L.filter(o => OUT.test(o) && areaPts(o).length);
+  return (fits && real.find(fits)) || real[0] || '' }
+const fitsStreet = name => { const s = name && D.street.get(key(name)); return s ? o => s.rows.some(r => A.inArea(r, o)) || D.lines(s.name).some(l => l.some((q, i) => i % 3 === 0 && A.inArea({lon:q[0], lat:q[1]}, o))) : null };
 /* which end the screen files this address under: Uber's lists say "Pick-up +1 order" or "Drop-off · 1 order" above each one. '' if no heading */
 const HEAD = /^\W*(?:(pick[\s-]?up|collect(?:ion)?)|(drop[\s-]?off|deliver(?:y)?(?: to)?))\b/i;
 /* the "Expected by 18:38" Uber puts under this address's own heading -> '18:38', or '' */
