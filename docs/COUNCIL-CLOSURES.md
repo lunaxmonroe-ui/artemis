@@ -6,10 +6,10 @@ No official data found for Camden, Westminster, Tower Hamlets, Barnet or Enfield
 
 | Council | Fetched | Already on the map | Filters added | Closures and School Streets added or changed | School Streets with no times (shut all day) | Turns banned | One-ways changed | Not used |
 |---|---|---|---|---|---|---|---|---|
-| Hackney | 2026-12-24 | 123 | 40 | 41 | 31 | 0 | 0 | 20 |
-| Islington | 2026-12-24 | 52 | 6 | 31 | 0 | 0 | 0 | 3 |
-| Haringey | 2026-12-24 | 47 | 6 | 25 | 0 | 0 | 0 | 0 |
-| City of London | 2026-12-24 | 118 | 7 | 28 | 0 | 36 | 22 | 0 |
+| Hackney | 2026-12-25 | 123 | 40 | 41 | 31 | 0 | 0 | 20 |
+| Islington | 2026-12-25 | 52 | 6 | 31 | 0 | 0 | 0 | 3 |
+| Haringey | 2026-12-25 | 47 | 6 | 25 | 0 | 0 | 0 | 0 |
+| City of London | 2026-12-25 | 118 | 7 | 28 | 0 | 36 | 22 | 0 |
 
 ## Hackney
 
