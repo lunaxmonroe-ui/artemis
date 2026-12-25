@@ -1,11 +1,11 @@
 // The offer Shortcut asks here: POST {key, text, lat, lon} -> {say, url, ...}. The rules and maps are the app's own files, fixed to one saved version.
 // The key is checked against its SHA-256 in offer_setup, so there's no sign-in on the Shortcut. Reads doors, photos and drops, writes only to offers and offer_log.
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/2bb19f8a48566ad6331bbe7644c19c58416ffcf9/next/router.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/2bb19f8a48566ad6331bbe7644c19c58416ffcf9/next/address.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/2bb19f8a48566ad6331bbe7644c19c58416ffcf9/next/names.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/2bb19f8a48566ad6331bbe7644c19c58416ffcf9/next/doors.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/2bb19f8a48566ad6331bbe7644c19c58416ffcf9/next/offer.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/2bb19f8a48566ad6331bbe7644c19c58416ffcf9/supabase/functions/offer/brain.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/e146d29a022a7c1ce7e9ac349b669fb33d3b02d1/next/router.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/e146d29a022a7c1ce7e9ac349b669fb33d3b02d1/next/address.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/e146d29a022a7c1ce7e9ac349b669fb33d3b02d1/next/names.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/e146d29a022a7c1ce7e9ac349b669fb33d3b02d1/next/doors.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/e146d29a022a7c1ce7e9ac349b669fb33d3b02d1/next/offer.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/e146d29a022a7c1ce7e9ac349b669fb33d3b02d1/supabase/functions/offer/brain.js";
 
 const W = globalThis as any, B = W.ArtemisBrain, SITE = "https://lunaxmonroe-ui.github.io/artemis/";
 const lib = { R: W.ArtemisRouter, A: W.ArtemisAddress, N: W.ArtemisNames, D: W.ArtemisDoors, O: W.ArtemisOffer };
@@ -16,7 +16,7 @@ const rows = async (path: string) => { const r = await db(path); if (!r.ok) thro
 const sign = async (path: string) => { if (!/^[0-9a-f-]{36}\/[\w-]+\.jpg$/.test(path)) throw new Error("path"); const r = await fetch(URL0 + "/storage/v1/object/sign/door-photos/" + path, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: '{"expiresIn":600}' }); if (!r.ok) throw new Error("sign " + r.status); return URL0 + "/storage/v1" + (await r.json()).signedURL };
 
 // the maps start downloading as soon as the function wakes up: the weekly ones from the site, or the ones saved with this version
-const SAVED = "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/2bb19f8a48566ad6331bbe7644c19c58416ffcf9/";
+const SAVED = "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/e146d29a022a7c1ce7e9ac349b669fb33d3b02d1/";
 const pack = async (f: string) => { for (const from of [SITE, SAVED]) { const r = await fetch(from + "pack/offer/" + f).catch(() => null); if (r?.ok) return await r.text(); await r?.body?.cancel() } throw new Error(f + " not found") };
 const file = pack("base.json"); file.catch(() => {});
 let ready = false, loading: Promise<void> | null = null; const areas = new Map<string, unknown>();
