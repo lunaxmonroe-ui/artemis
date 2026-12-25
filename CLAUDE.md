@@ -1,7 +1,10 @@
+## Start here
+- Read "Artemis: everything in one place" (https://claude.ai/artifact/FxNCzL7rZYWVmTHpkGCafG) before planning a change: every choice that stands, the ones it replaced, what's waiting and new ideas. It's a private Claude Doc, so if it won't open, say so and carry on with this file and `docs/AUTOPILOT.md`. Newest choice wins. Keep it up to date when a choice changes.
+
 ## Courier Bike Nav Rules
 - Minimize UI: One-handed push-bike design for North London (Holloway, Islington, Camden, Finsbury Park). Large buttons, zero clutter. Delete unused bloat rather than adding extra screens.
 - Two vehicles: Bicycle and Moped, asked at the start of each shift. Everything that differs is in `next/vehicles.js`. No vehicle given means Bicycle, and Bicycle must behave exactly as it did before Moped (`tools/compare-bicycle.mjs`).
-- Bicycle Routing (Bicycle mode only): Cycling routes only (use cycleways, LTNs/cut-throughs, contraflow lanes).
+- Bicycle Routing (Bicycle mode only): the fastest route, and show faster routes only. Main roads are fine wherever bicycles are allowed. Use cycleways, LTNs/cut-throughs and contraflow lanes when they're quicker. (Her choice of 19 Dec 2026; it replaces "cycling routes only".)
 - Moped Routing (Moped mode only, about 32 mph, ridden on a CBT): the fastest legal route on roads open to motors.
   - Never cycle paths, parks, towpaths, footpaths, walking cut-throughs or cycle-only contraflows.
   - Obey one-ways, banned turns and low-traffic closures, including timed ones. If the times aren't clear, treat it as shut. Exception: School Streets with no times given are shut Monday to Friday, 7:30am to 4:45pm.
