@@ -39,3 +39,6 @@ export function turnRule(t){
   const own = t['restriction:bicycle']; if(own) return /^(no|only)_/.test(own) ? own : '';
   return /^(no|only)_/.test(t.restriction || '') && !/bicycle/.test(t.except || '') ? t.restriction : '';
 }
+/* a crossing (or the island in the middle of one) the map says bikes may ride over: often the only link between a cycle path and the road it leads to.
+   One that doesn't say so is for walking, and pavements stay out */
+export const bikeCrossing = t => /^(crossing|traffic_island)$/.test(t.footway || '') && t.highway !== 'steps' && !whyNot(t);

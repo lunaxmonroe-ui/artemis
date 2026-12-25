@@ -2,7 +2,7 @@
 // saved as pack/graph.json so Artemis can work out routes on the phone instead of asking busy public servers.
 // Run by .github/workflows/graph.yml every week (and whenever this file changes).
 import {writeFileSync, mkdirSync, existsSync} from 'node:fs';
-import {BIKE, whyNot, oneWay, barrierShut, turnRule} from './cycle-rules.mjs';
+import {BIKE, whyNot, oneWay, barrierShut, turnRule, bikeCrossing} from './cycle-rules.mjs';
 
 const CELL = 0.04;
 const MAIN_AREA = {w:-0.170, s:51.515, e:-0.035, n:51.618}; // same area as the zone pack: what pack/graph.json (the main app) covers
@@ -213,10 +213,10 @@ try{
     if(t.towpath === 'yes' || /towpath|canal (walk|path)/i.test(t.name || '')) return true;
     const at = [.25, .5, .75].map(k => { const i = Math.min(pts.length - 2, Math.floor(k * (pts.length - 1))), f = k * (pts.length - 1) - i, a = pts[i], b = pts[i+1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f] });
     return at.filter(q => inGreen(q) || (t.highway !== 'service' && byWater(q))).length >= 2 };
-  const ix = new Map(), N2 = [], W2 = [], nm2 = names.slice(), nmIx = new Map(names.map((x, i) => [x, i])), why = {}, km = {};
+  const ix = new Map(), N2 = [], W2 = [], nm2 = names.slice(), nmIx = new Map(names.map((x, i) => [x, i])), why = {}, km = {}; let crossings = 0;
   const id2 = id => { let i = ix.get(id); if(i == null){ const c = nodes.get(id); if(!c) return -1; i = N2.length / 2; ix.set(id, i); N2.push(Math.round(c[0] * 1e6), Math.round((c[1] - 51) * 1e6)) } return i };
   for(const w of ways.values()){
-    const t = w.tags || {}; if(t.highway === 'steps' || !usable({...t, access:'', foot:''})) continue;
+    const t = w.tags || {}; const cross = bikeCrossing(t); if(t.highway === 'steps' || !usable({...t, access:'', foot:'', ...(cross && {footway:''})})) continue; if(cross) crossings++;
     const cls = classOf(t), pts = (w.nodes || []).map(id => nodes.get(id)).filter(Boolean); if(pts.length < 2) continue;
     const no = whyNot(t), mid = pts[Math.floor(pts.length / 2)], off = offRoad(t, pts), foot = no && (cls >= 5 || /^(no|dismount)$/.test(t.bicycle || ''));
     const shut = cls >= 2 && !/24\/7/.test(t.opening_hours || '') && (shutAt(mid[0], mid[1]) || /\d/.test(t.opening_hours || ''));
@@ -232,7 +232,7 @@ try{
     const adj = ns => ns.flatMap((id, i) => id === v ? [ns[i-1], ns[i+1]] : []).filter(has).map(id => ix.get(id)).filter(has);
     for(const a of adj(fw)) for(const b of adj(tw)) if(a !== b || /u_turn/.test(k)) res2.push([/^only/.test(k) ? 1 : 0, a, V, b]) }
   writeFileSync('pack/graph-next.json', JSON.stringify({v:2, built:out.built, area:AREA, scale:1e6, lat0:51, nodes:N2, ways:W2, names:nm2, sig:[...signals].map(id => ix.get(id)).filter(has), bar:bar2, blk:blk2, res:res2}));
-  console.log(`\ntest app: ${W2.length} ways, ${N2.length / 2} nodes, ${blk2.length} barriers shut to bikes, ${res2.length} banned turns, ${areas.length} parks, ${water.length} canal pieces`);
+  console.log(`\ntest app: ${W2.length} ways, ${N2.length / 2} nodes, ${blk2.length} barriers shut to bikes, ${res2.length} banned turns, ${areas.length} parks, ${water.length} canal pieces, ${crossings} crossings bikes may ride over`);
   for(const k of Object.keys(why).sort()) console.log(`  ${k}: ${why[k]} (${km[k].toFixed(1)} km)`);
   const bc = {}; for(const [, t] of barriers){ const k = t.barrier + (barrierShut(t) ? ' shut' : ' open'); bc[k] = (bc[k] || 0) + 1 } console.log('  barriers', JSON.stringify(bc));
   // barriers shut to bikes on a way that's otherwise fine to ride: worth a look, one could be a modal filter that's tagged badly
