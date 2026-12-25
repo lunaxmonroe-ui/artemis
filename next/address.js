@@ -155,7 +155,7 @@ A.parseAll = function(text, typed){
       if(w.length > 1 && BLOCKY.test(w[w.length-1].toLowerCase())) o.name = w.map(x => x[0].toUpperCase() + x.slice(1)).join(' '); break }
   }
   for(const h of bh){
-    const pc = pcFor(h), c = pc && A.centre(pc.pc), ar = pc ? '' : areaAt(lines, toks[h.i].li), hb = ar ? h.b.filter(x => A.inArea(x, ar)) : h.b; if(!hb.length) continue; // "37 Eton House, London, N51" is in N5: never Acton House in E8
+    const pc = pcFor(h), c = pc && A.centre(pc.pc), ar = c ? '' : pc ? areaPick(pc.pc.split(' ')[0], '') : areaAt(lines, toks[h.i].li), hb = ar ? h.b.filter(x => A.inArea(x, ar)) : h.b; if(!hb.length || (!c && !ar && h.e >= 1)) continue; /* a name that's a letter out, with nothing on the page to say where: asked about, not guessed */ // "12 Ecton House, London, N51" is in N5: never Acton House in E8
     const b = c ? hb.slice().sort((x, y) => M(x, c) - M(y, c))[0] : hb[0]; if(c && M(b, c) > 450) continue; if(!pc && hb.length > 1) continue;
     if(!c && hits.some(x => !x.e && x.i > h.j && x.i - h.j <= 4 && (x.s.rows.length || D.lines(x.s.name).length) && !near(x.s, b, 600))) continue; // a block of that name, but nowhere near the street it's written with
     if(!BLOCKY.test(h.k) && h.k.length < 9) continue;
@@ -176,7 +176,7 @@ A.parseAll = function(text, typed){
   // a building name that isn't on the map is still kept, so you can see it at the door
   for(const o of keep) if(!o.block) for(let q = Math.max(1, o.i - 8); q < Math.min(n, o.i); q++){ if(!BLOCKY.test(toks[q].raw.toLowerCase()) || toks[o.i].li - toks[q].li > 2) continue;
     let b = q; while(b > 0 && q - b < 3 && toks[b-1].li === toks[q].li && !toks[b-1].cut && /^[A-Z][A-Za-z'’-]+$/.test(toks[b-1].raw) && !FLAT.test(toks[b-1].raw)) b--;
-    if(b < q && !/^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(toks[q-1].raw)){ o.name = toks.slice(b, q + 1).map(t => t.raw).join(' '); if(!o.flat){ const f = flatNear(b, q); if(f) o.flat = f.f } } }
+    if(b < q && !/^(public|coffee|steak|pizza|tea|ale|curry)$/i.test(toks[q-1].raw)){ o.name = toks.slice(b, q + 1).map(t => t.raw).join(' '); if(!o.flat){ const f = flatNear(b, q), v = !f && !o.num && b > 0 && toks[b-1].li === toks[q].li && asNum(toks[b-1].raw, true); if(f) o.flat = f.f; else if(v && !/-/.test(v.num)) o.flat = v.num } } }
   // "6 Gough Street / Flat 26 Ipswich House": the building named after the flat
   for(const o of keep) if(!o.block && !o.name && o.flat) for(let q = o.j + 1; q < Math.min(n - 2, o.j + 7); q++){ if(!FLAT.test(toks[q].raw) || toks[q+1].raw.toUpperCase() !== String(o.flat).toUpperCase()) continue;
     const w = []; for(let e = q + 2; e < Math.min(n, q + 6) && toks[e].li - toks[q].li <= 1 && /^[A-Z][A-Za-z'’-]+$/.test(toks[e].raw); e++){ w.push(toks[e].raw); if(BLOCKY.test(toks[e].raw.toLowerCase())) break } if(w.length > 1 && BLOCKY.test(w[w.length-1].toLowerCase())) o.name = w.join(' '); break }

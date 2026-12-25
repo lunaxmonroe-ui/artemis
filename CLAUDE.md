@@ -4,7 +4,7 @@
 - Bicycle Routing (Bicycle mode only): Cycling routes only (use cycleways, LTNs/cut-throughs, contraflow lanes).
 - Moped Routing (Moped mode only, about 32 mph, ridden on a CBT): the fastest legal route on roads open to motors.
   - Never cycle paths, parks, towpaths, footpaths, walking cut-throughs or cycle-only contraflows.
-  - Obey one-ways, banned turns and low-traffic closures, including timed ones. If the times aren't clear, treat it as shut.
+  - Obey one-ways, banned turns and low-traffic closures, including timed ones. If the times aren't clear, treat it as shut. Exception: School Streets with no times given are shut Monday to Friday, 7:30am to 4:45pm.
   - Route as if bus lanes can't be used. No motorways or fast dual carriageways (e.g. A406); crossing them is fine.
   - No legal route found: say so. Never fall back to a bicycle route.
   - Learned shortcuts, speeds and ETAs are kept per vehicle and never mixed. Moped traces never go in `jobs.trace`. Saved doors are shared.

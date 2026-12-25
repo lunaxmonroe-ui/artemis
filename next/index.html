@@ -465,21 +465,21 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612270300"></script>
-<script src="router.js?v=202612270300"></script>
-<script src="speeds.js?v=202612270300"></script>
-<script src="coord.js?v=202612270300"></script>
-<script src="address.js?v=202612270300"></script>
-<script src="names.js?v=202612270300"></script>
-<script src="doors.js?v=202612270300"></script>
-<script src="aim.js?v=202612270300"></script>
-<script src="shift.js?v=202612270300"></script>
-<script src="photo.js?v=202612270300"></script>
-<script src="offer.js?v=202612270300"></script>
+<script src="vehicles.js?v=202612270400"></script>
+<script src="router.js?v=202612270400"></script>
+<script src="speeds.js?v=202612270400"></script>
+<script src="coord.js?v=202612270400"></script>
+<script src="address.js?v=202612270400"></script>
+<script src="names.js?v=202612270400"></script>
+<script src="doors.js?v=202612270400"></script>
+<script src="aim.js?v=202612270400"></script>
+<script src="shift.js?v=202612270400"></script>
+<script src="photo.js?v=202612270400"></script>
+<script src="offer.js?v=202612270400"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612270300';
+const VERSION = '202612270400';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1327,7 +1327,7 @@ async function oldSearch(raw){
     showPlace({...nm[0]}, true); if(nm.length > 1) toast(`Best of ${nm.length} found. Add the street to the name for others`, 3500); return true }catch(e){ return null } };
   const nameOnly = !streetM && !blockM && !pc; if(nameOnly){ toast('Looking for that name…', 2000); const r = await byName(); if(r !== null) return r }
   toast('Finding address…', 1500);
-  const want = {num, street: streetM ? streetM[2].trim() : '', pc}, centreP = pcCentre(pc);
+  const want = {num, street: streetM ? streetM[2].trim() : '', pc}, centreP = pcCentre(pc), area = !pc && typeof AD !== 'undefined' && AD.ready() ? AD.area(text) : ''; // a building's name with half a postcode: only one in that area will do
   const exactNum = c => !num || String(c.num || '').toLowerCase() === num.toLowerCase();
   const here = me || HUB;
   let ambiguous = false;
@@ -1354,7 +1354,7 @@ async function oldSearch(raw){
       const cands = fs.map(f => { const pr = f.properties; return {...photonLabel(pr), lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], pc:pr.postcode || '', num:pr.housenumber || '', street:pr.street || (pr.type === 'street' ? pr.name : '') || ''} });
       let best = null;
       if(num || streetM) best = pick(cands, centre);
-      else if(blockM && q.startsWith(blockM[1])) best = cands.find(c => (c.title || '').toLowerCase().includes(blockM[1].toLowerCase()) && addrOk(c, {pc}, centre)) || null; // "Beacon Court N7 9LY"
+      else if(blockM && q.startsWith(blockM[1])) best = cands.find(c => (c.title || '').toLowerCase().includes(blockM[1].toLowerCase()) && addrOk(c, {pc}, centre) && (!area || AD.inArea(c, area))) || null; // "Beacon Court N7 9LY"
       else if(pc && !PC_ONLY.test(text)) best = cands.find(c => addrOk(c, {pc}, centre)) || null;
       if(best){ showPlace({title:title(best), sub: sub || best.sub, lat:best.lat, lon:best.lon, pc: pc || best.pc, num: num || best.num, street: best.street || (streetM ? streetM[2] : '')}, true); return true }
     }catch(e){}
@@ -2252,7 +2252,7 @@ function loadGraph(){
   arLoad = (async () => {
     try{
       const wk = Math.floor((Date.now() - 2808e5) / 6048e5); // rebuilt on Sundays before 6. Kept on the phone, so directions still work out with no signal
-      if(VEH.motor){ const k = 'pack:' + VEH.id + '2:'; AR.load(await packKeep(VEH.id + '2', k + wk, '../pack/' + VEH.graph + '?w=2.' + wk, k + (wk - 1), true)) } else AR.load(await packKeep('graph', 'pack:graph1:' + wk, '../pack/graph-next.json?w=1.' + wk, 'pack:graph1:' + (wk - 1), true)); learnRides(); loadHeights(); overApply(); speedsOn(); return true;
+      if(VEH.motor){ const k = 'pack:' + VEH.id + '3:'; AR.load(await packKeep(VEH.id + '3', k + wk, '../pack/' + VEH.graph + '?w=3.' + wk, k + (wk - 1), true)) } else AR.load(await packKeep('graph', 'pack:graph1:' + wk, '../pack/graph-next.json?w=1.' + wk, 'pack:graph1:' + (wk - 1), true)); learnRides(); loadHeights(); overApply(); speedsOn(); return true;
     }catch(e){ arFail = Date.now(); try{ rlog('error', 'own routes: map not loaded') }catch(x){} return false }
     finally{ arLoad = null }
   })();

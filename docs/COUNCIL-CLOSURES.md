@@ -4,60 +4,61 @@ Written by tools/build-filters.mjs each time the map is built. Where a council a
 
 No official data found for Camden, Westminster, Tower Hamlets, Barnet or Enfield: those use the public map only. None of the four councils below states an open licence for these maps.
 
-| Council | Fetched | Already on the map | Filters added | Closures and School Streets added or changed | School Streets with no times (shut all day) | Turns banned | One-ways changed | Not used |
+| Council | Fetched | Already on the map | Filters added | Closures and School Streets added or changed | School Streets with no times (shut Mon to Fri, 7:30am to 4:45pm) | Turns banned | One-ways changed | Not used |
 |---|---|---|---|---|---|---|---|---|
-| Hackney | 2026-12-25 | 123 | 40 | 41 | 31 | 0 | 0 | 20 |
+| Hackney | 2026-12-25 | 117 | 46 | 41 | 31 | 0 | 0 | 20 |
 | Islington | 2026-12-25 | 52 | 6 | 31 | 0 | 0 | 0 | 3 |
 | Haringey | 2026-12-25 | 47 | 6 | 25 | 0 | 0 | 0 | 0 |
 | City of London | 2026-12-25 | 118 | 7 | 28 | 0 | 36 | 22 | 0 |
 
 ## Hackney
 
-- **Queensbridge Primary School (consultation stage): Albion Drive** (51.539432, -0.070903): Albion Drive: open all day on the public map, now shut all day, as no times are given
+- **Queensbridge Primary School (consultation stage): Albion Drive** (51.539432, -0.070903): Albion Drive: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
 - **William Patten Primary School (SS9): Lancell Street / Dumont Road / Dynevor Road** (51.560885, -0.075456): Dynevor Road: the public map has other times or misses part of it, now shut at the council’s times
 - **Morningside Primary: Chatham Place** (51.546483, -0.050737): Ram Place, Chatham Place: the public map has other times or misses part of it, now shut at the council’s times
-- **Northwold Primary School: Geldeston Road** (51.562218, -0.063778): Geldeston Road: open all day on the public map, now shut all day, as no times are given
-- **Jubilee Primary School: Filey Avenue** (51.566497, -0.066186): Filey Avenue: open all day on the public map, now shut all day, as no times are given
+- **Northwold Primary School: Geldeston Road** (51.562218, -0.063778): Geldeston Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Jubilee Primary School: Filey Avenue** (51.566497, -0.066186): Filey Avenue: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
 - **Rushmore Primary: Elderfield Road & Rushmore Road** (51.554666, -0.046816): Rushmore Road: the public map has other times or misses part of it, now shut at the council’s times
-- **St John of Jerusalem Church of England Primary School: Kingshold Road** (51.540006, -0.049902): Kingshold Road: open all day on the public map, now shut all day, as no times are given
-- **Parkwood Primary School: Queen's Drive & Somerfield Road** (51.564984, -0.099267): Princess Crescent, Queen's Drive, Somerfield Road: open all day on the public map, now shut all day, as no times are given
-- **Orchard Primary School: Holcroft Road** (51.540619, -0.048978): Holcroft Road, Balcorne Street: open all day on the public map, now shut all day, as no times are given
-- **Holy Trinity CofE School: Roseberry Pl** (51.544534, -0.074513): Roseberry Place: open all day on the public map, now shut all day, as no times are given
-- **Holmleigh Primary School (formerly Sir Thomas Abney School): Fairholt Street, Fairholt Close** (51.569895, -0.081052): Fairholt Road: open all day on the public map, now shut all day, as no times are given
+- **St John of Jerusalem Church of England Primary School: Kingshold Road** (51.540006, -0.049902): Kingshold Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Parkwood Primary School: Queen's Drive & Somerfield Road** (51.564984, -0.099267): Princess Crescent, Queen's Drive, Somerfield Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Orchard Primary School: Holcroft Road** (51.540619, -0.048978): Holcroft Road, Balcorne Street: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Holy Trinity CofE School: Roseberry Pl** (51.544534, -0.074513): Roseberry Place: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Holmleigh Primary School (formerly Sir Thomas Abney School): Fairholt Street, Fairholt Close** (51.569895, -0.081052): Fairholt Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
 - **The Olive School: St John's Church Road, Clapton Square, Sutton Place, Halidon Close** (51.550178, -0.052076): a side road, Halidon Close: the public map has other times or misses part of it, now shut at the council’s times
 - **Kingsmead Primary School: Kingsmead Way** (51.552562, -0.03342): Lindisfarne Way, a side road, Edwin's Mead, Jarrow Way, Offa's Mead, Kingsmead Way, Penda's Mead, Oswald's Mead: the public map has other times or misses part of it, now shut at the council’s times
-- **Springfield Primary School: Castlewood Road** (51.576211, -0.065066): Castlewood Road: open all day on the public map, now shut all day, as no times are given
-- **Simon Marks: Kyverdale Road** (51.566202, -0.068344): Kyverdale Road, Filey Avenue: open all day on the public map, now shut all day, as no times are given
+- **Springfield Primary School: Castlewood Road** (51.576211, -0.065066): Castlewood Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Simon Marks: Kyverdale Road** (51.566202, -0.068344): Kyverdale Road, Filey Avenue: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
 - **St John and St James: Isabella Road and Mehetabel Road** (51.547786, -0.049559): Mehetabel Road: the public map has other times or misses part of it, now shut at the council’s times
-- **De Beauvoir Primary School and Our Lady and St Joseph Roman Catholic Primary School: Tottenham Road, Culford Road, and Buckingham Road** (51.54523, -0.080449): Tottenham Road, Buckingham Road, Culford Road: open all day on the public map, now shut all day, as no times are given
-- **Grazebrook Primary School: Grayling Road** (51.565003, -0.083375): Grayling Road: open all day on the public map, now shut all day, as no times are given
-- **St Scholastica's: Rendlesham Road & Kenninghall Road (bus gate)** (51.558982, -0.063891): Rendlesham Road, Goldcrest Mews, Maury Road: open all day on the public map, now shut all day, as no times are given
-- **Mossbourne Parkside Primary School: Sigdon Road** (51.549267, -0.06276): Sigdon Road: open all day on the public map, now shut all day, as no times are given
+- **De Beauvoir Primary School and Our Lady and St Joseph Roman Catholic Primary School: Tottenham Road, Culford Road, and Buckingham Road** (51.54523, -0.080449): Tottenham Road, Buckingham Road, Culford Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Grazebrook Primary School: Grayling Road** (51.565003, -0.083375): Grayling Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **St Scholastica's: Rendlesham Road & Kenninghall Road (bus gate)** (51.558982, -0.063891): Rendlesham Road, Goldcrest Mews, Maury Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Mossbourne Parkside Primary School: Sigdon Road** (51.549267, -0.06276): Sigdon Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
 - **Betty Layward Primary School: Clissold Rd** (51.558965, -0.084868): a side road, Sattar Mews: the public map has other times or misses part of it, now shut at the council’s times
-- **Daubeney Primary School: Meeson Street, Daubeney Road, Durrington Road** (51.552246, -0.037968): Daubeney Road, Durrington Road, Meeson Street: open all day on the public map, now shut all day, as no times are given
-- **Benthal Primary School: Benthal Road** (51.558366, -0.066026): Benthal Road: open all day on the public map, now shut all day, as no times are given
-- **Harrington Hill Primary School: Mount Pleasant Lane & Harrington Hill** (51.567546, -0.053898): Mount Pleasant Lane, Harrington Hill, a side road: open all day on the public map, now shut all day, as no times are given
-- **Lauriston Primary: Connor Street** (51.53659, -0.044921): Morpeth Road, Connor Street: open all day on the public map, now shut all day, as no times are given
-- **Thomas Fairchild Primary: Napier Grove & Godwin Close** (51.532989, -0.091921): Bletsoe Walk, a side road, Godwin Close, Napier Grove: open all day on the public map, now shut all day, as no times are given
-- **St Matthias: Cowper Road** (51.553093, -0.080103): Cowper Road, Bennett Road: open all day on the public map, now shut all day, as no times are given
+- **Daubeney Primary School: Meeson Street, Daubeney Road, Durrington Road** (51.552246, -0.037968): Daubeney Road, Durrington Road, Meeson Street: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Benthal Primary School: Benthal Road** (51.558366, -0.066026): Benthal Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Harrington Hill Primary School: Mount Pleasant Lane & Harrington Hill** (51.567546, -0.053898): Mount Pleasant Lane, Harrington Hill, a side road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Lauriston Primary: Connor Street** (51.53659, -0.044921): Morpeth Road, Connor Street: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Thomas Fairchild Primary: Napier Grove & Godwin Close** (51.532989, -0.091921): Bletsoe Walk, a side road, Godwin Close, Napier Grove: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **St Matthias: Cowper Road** (51.553093, -0.080103): Cowper Road, Bennett Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
 - **Millfields Community School: Hilsea Street / Elmcroft Street / Rushmore Road** (51.555564, -0.050992): Rushmore Road: the public map has other times or misses part of it, now shut at the council’s times
-- **Shacklewell Primary School: Shacklewell Row** (51.5528, -0.071978): Shacklewell Row: open all day on the public map, now shut all day, as no times are given
-- **Woodberry Down: Woodberry Grove** (51.573099, -0.092967): a side road, Woodberry Grove, Katherine Close: open all day on the public map, now shut all day, as no times are given
-- **Princess May Primary School: Wordsworth Rd, Princess May Rd, Barrett's Gr** (51.552452, -0.077946): Wordsworth Road, Princess May Road, Barrett's Grove, a side road, Cressington Close: open all day on the public map, now shut all day, as no times are given
-- **St John the Baptist (SS1): Crondall Street** (51.531222, -0.08384): Crondall Street, a side road: open all day on the public map, now shut all day, as no times are given
-- **Hoxton Garden Primary: Ivy Street** (51.533321, -0.081816): Ivy Street, Fern Close: open all day on the public map, now shut all day, as no times are given
-- **NIghtingale Primary School: Tiger Way** (51.556248, -0.060158): Tiger Way, Gliddon Drive: open all day on the public map, now shut all day, as no times are given
-- **Southwold Primary School (SS7): Detmold Road** (51.563303, -0.053707): Detmold Road: open all day on the public map, now shut all day, as no times are given
+- **Shacklewell Primary School: Shacklewell Row** (51.5528, -0.071978): Shacklewell Row: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Woodberry Down: Woodberry Grove** (51.573099, -0.092967): a side road, Woodberry Grove, Katherine Close: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Princess May Primary School: Wordsworth Rd, Princess May Rd, Barrett's Gr** (51.552452, -0.077946): Wordsworth Road, Princess May Road, Barrett's Grove, a side road, Cressington Close: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **St John the Baptist (SS1): Crondall Street** (51.531222, -0.08384): Crondall Street, a side road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Hoxton Garden Primary: Ivy Street** (51.533321, -0.081816): Ivy Street, Fern Close: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **NIghtingale Primary School: Tiger Way** (51.556248, -0.060158): Tiger Way, Gliddon Drive: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Southwold Primary School (SS7): Detmold Road** (51.563303, -0.053707): Detmold Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
 - **Sebright Primary School (SS6): Audrey Street / Dove Row** (51.534092, -0.065877): Audrey Street, a side road: the public map has other times or misses part of it, now shut at the council’s times
-- **Clapton Girls' Academy: Laura Place and Almack Road** (51.554429, -0.052262): Laura Place, Almack Road, Mayola Road: open all day on the public map, now shut all day, as no times are given
-- **Hackney New Primary School: Enfield Road and Hertford Road** (51.539928, -0.077764): Hertford Road, Enfield Road: open all day on the public map, now shut all day, as no times are given
-- **Grasmere Primary School: Church Walk** (51.556567, -0.083214): Church Walk: open all day on the public map, now shut all day, as no times are given
+- **Clapton Girls' Academy: Laura Place and Almack Road** (51.554429, -0.052262): Laura Place, Almack Road, Mayola Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Hackney New Primary School: Enfield Road and Hertford Road** (51.539928, -0.077764): Hertford Road, Enfield Road: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
+- **Grasmere Primary School: Church Walk** (51.556567, -0.083214): Church Walk: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
 - **The Urswick School: Paragon Road** (51.545278, -0.052967): Trelawney Estate: the public map has other times or misses part of it, now shut at the council’s times
-- **Shoreditch Park Primary School: Bridport Place** (51.535523, -0.085305): Bridport Place, Northport Street, Gopsall Street, Grange Street: open all day on the public map, now shut all day, as no times are given
+- **Shoreditch Park Primary School: Bridport Place** (51.535523, -0.085305): Bridport Place, Northport Street, Gopsall Street, Grange Street: open all day on the public map, now shut Monday to Friday 7:30am to 4:45pm, as no times are given
 - **clapton common north side (Bollards)** (51.57166, -0.064807): no road of that name open to motors there: not used
 - **nevill road wordsworth road (Bollards)** (51.554966, -0.079147): no road of that name open to motors there: not used
 - **nevill road wordsworth road (Bollards)** (51.554711, -0.079168): no road of that name open to motors there: not used
 - **gillett street (Bollards)** (51.548926, -0.076445): no road of that name open to motors there: not used
+- **Enfield Road (Footway & bollards)** (51.540741, -0.078274): open on the public map: now shut
 - **downs road east (Bollards)** (51.555655, -0.058485): no road of that name open to motors there: not used
 - **mare street narrowway (None)** (51.549148, -0.055092): no road of that name open to motors there: not used
 - **mare street narrowway (None)** (51.548843, -0.055135): no road of that name open to motors there: not used
@@ -71,6 +72,7 @@ No official data found for Camden, Westminster, Tower Hamlets, Barnet or Enfield
 - **packington street bridge (Bollards)** (51.534247, -0.094549): no road of that name open to motors there: not used
 - **Cornthwaite Road (Gate)** (51.558822, -0.053016): open on the public map: now shut
 - **Wattisfield Road (Gate)** (51.559714, -0.050968): open on the public map: now shut
+- **Almack Road (Footway & bollards)** (51.553511, -0.049966): open on the public map: now shut
 - **Lawley Street (Gate)** (51.554802, -0.048611): open on the public map: now shut
 - **Mayola Road (Gate)** (51.555928, -0.047604): open on the public map: now shut
 - **Mildenhall Road (Gate)** (51.557552, -0.046795): open on the public map: now shut
@@ -78,7 +80,10 @@ No official data found for Camden, Westminster, Tower Hamlets, Barnet or Enfield
 - **Leagrave Street (Gate)** (51.560695, -0.046964): open on the public map: now shut
 - **Portland Avenue (Footway & sSeffield stands)** (51.571937, -0.067264): open on the public map: now shut
 - **Denver Road (Gate)** (51.57327, -0.081295): open on the public map: now shut
+- **Princess Crescent (Gate)** (51.565965, -0.098865): open on the public map: now shut
 - **Gloucester Drive (Gate)** (51.565759, -0.100559): open on the public map: now shut
+- **Queen's Drive (Gate)** (51.564774, -0.099739): open on the public map: now shut
+- **Somerfield Road (Gate)** (51.564548, -0.100358): open on the public map: now shut
 - **Wilberforce Road (Gate)** (51.565141, -0.102445): open on the public map: now shut
 - **Kings Crescent (Gate)** (51.56192, -0.095112): open on the public map: now shut
 - **Queen's Drive (Gate)** (51.560872, -0.092129): open on the public map: now shut
@@ -101,6 +106,7 @@ No official data found for Camden, Westminster, Tower Hamlets, Barnet or Enfield
 - **Brooke Road (Open Closure with Planters - Diagonal)** (51.56012, -0.062958): open on the public map: now shut
 - **Brooke Road (Closure with Planters and flexible bollards)** (51.560513, -0.063632): open on the public map: now shut
 - **pritchards road cat and mutton bridge (Open Closure with Planters - Bus Filter)** (51.535373, -0.062616): no road of that name open to motors there: not used
+- **Roseberry Place (Open Closure with Planters)** (51.544066, -0.074602): open on the public map: now shut
 - **Kenninghall Road (Open Closure with Planters)** (51.558303, -0.057831): open on the public map: now shut
 - **Gore Road (Open Closure with Planters)** (51.53654, -0.043945): open on the public map: now shut
 - **meeson road (Open Closure with Planters)** (51.552344, -0.035321): no road of that name open to motors there: not used

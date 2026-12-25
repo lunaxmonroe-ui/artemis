@@ -165,6 +165,9 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
 { const shot = 'Drop-off - 1 order\nAhmet A.\nAddress\nFlat 22 Didbin house\nLondon\nView details\nO,\nSTOP NEW REQUESTS\nDrop-off -1 order\nAhmet A.\nAddress\nFlat 22 Didbin house\nLondon\nView details', L = A.parseAll(shot);
   ok(L.length === 1 && L[0].flat === '22' && L[0].name === 'Didbin House' && !L[0].street && !L[0].pc && A.text(L[0]) === 'Flat 22, Didbin House', `scan with only a flat and building: kept as "${L[0] && A.text(L[0])}"`);
   const pc = A.parse('Flat 22, Didbin House, N7 9LY', true); ok(pc && pc.flat === '22' && pc.name === 'Didbin House' && pc.pc === 'N7 9LY', `postcode added on the check card keeps the flat: ${pc && A.text(pc)}`);
+  const ec = t => A.parse('Drop-off · 1 order\nSam K.\nExpected by 20:10\nAddress\n' + t + '\nView details'), isEc = a => a && a.flat === '12' && a.name === 'Ecton House' && !a.block; // made up, one letter from a real Acton House in E8
+  ok(isEc(ec('12 Ecton House\nLondon, N51')) && !A.locate(ec('12 Ecton House\nLondon, N51')) && isEc(A.parse('12 Ecton House, London, N5 1DZ')) && !(ec('12 Ecton House\nLondon') || {}).block, 'a building not on the map is never swapped for a similar name: half a postcode, a whole one, or none');
+  ok(A.parse('Flat 12, Acton House, E8 4').block === 'Acton House' && A.parse('Flat 12, Acton House, London, E84').block === 'Acton House', 'and the real one is still found');
   ok(!A.parseAll('Pick up at Public House').length && !A.parseAll('Flat white £3.20\nCoffee House').length, 'no flat number, no made-up building');
   const k = A.parse('Flat 3 Kestrel House, 12 Hornsey Road N7'); ok(k && k.num === '12' && A.key(k.street) === A.key('Hornsey Road'), 'a real street still wins');
   const h = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
