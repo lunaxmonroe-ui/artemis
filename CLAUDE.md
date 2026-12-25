@@ -11,3 +11,8 @@
 - Left-Side Door Priority: Flag whether the destination door is on the left or right based on approach direction, and prefer approaches that put the door on the left kerb.
 - Self-Learning Door Memory: Saved exact door coordinates (6+ decimals), building/flat names, and buzzer/access notes ALWAYS override raw geocoded pins.
 - Dual Search: Search must find BOTH restaurant/dark-kitchen names AND full UK rooftop building addresses biased to 51.555, -0.115 (never postcode-only centroids).
+
+## Open plans
+- Always remind the user of an open plan if they seem to have forgotten it: one short line at the end of a reply, with the next step that needs them. Not when they're already working on it, and not twice in a conversation.
+- Open now: the offer checker plan (https://claude.ai/artifact/7EaZtSxbWRexxxeKQfyQiH). Phases 1, 4 and 5 are live on the test link. Phase 2 (judging by real £/hour) failed its test: try again at about 100 scanned jobs with both `pred_min` and `real_min` in `offer_log`. Phase 3 (Moped) waits for the rental: its weekly price, whether fuel and insurance are included, and its first shift date.
+- Update or remove a plan here when it moves on.

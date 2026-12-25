@@ -465,22 +465,22 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612271700"></script>
-<script src="bays.js?v=202612271700"></script>
-<script src="router.js?v=202612271700"></script>
-<script src="speeds.js?v=202612271700"></script>
-<script src="coord.js?v=202612271700"></script>
-<script src="address.js?v=202612271700"></script>
-<script src="names.js?v=202612271700"></script>
-<script src="doors.js?v=202612271700"></script>
-<script src="aim.js?v=202612271700"></script>
-<script src="shift.js?v=202612271700"></script>
-<script src="photo.js?v=202612271700"></script>
-<script src="offer.js?v=202612271700"></script>
+<script src="vehicles.js?v=202612271800"></script>
+<script src="bays.js?v=202612271800"></script>
+<script src="router.js?v=202612271800"></script>
+<script src="speeds.js?v=202612271800"></script>
+<script src="coord.js?v=202612271800"></script>
+<script src="address.js?v=202612271800"></script>
+<script src="names.js?v=202612271800"></script>
+<script src="doors.js?v=202612271800"></script>
+<script src="aim.js?v=202612271800"></script>
+<script src="shift.js?v=202612271800"></script>
+<script src="photo.js?v=202612271800"></script>
+<script src="offer.js?v=202612271800"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612271700';
+const VERSION = '202612271800';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -4490,11 +4490,14 @@ function openShift(){
 }
 /* what the shift really paid: the offers she took, from the cloud. No signal: only what was typed in, and it says so */
 async function shiftSum(w, end){ const el = $('seSum'); if(!el) return; let rows = null; el.innerHTML = '<p class="sub">Adding it up…</p>';
-  try{ const tok = navigator.onLine && await within(sbToken(), 5000); if(tok){ await within(ohSend(), 4000); const u = await within(sbFetch('/rest/v1/offer_log?select=at,taken,taken_at,pay,tip,real_min,miles,pickup,drop_town,arrived_at,picked_up_at,source&taken=is.true&source=neq.test&at=gte.' + new Date(w.start - 36e5).toISOString() + '&order=at&limit=200', {}, tok), 6000); if(u && u.ok) rows = await u.json() } }catch(e){}
-  if(!el.isConnected) return; const r = window.ArtemisShift.summary(rows, w.jobs, {start:w.start, end, mile:VH.get(w.vehicle).mile}), P = v => '£' + v.toFixed(2), J = (t, j) => `<div class="li"><div>${t}: ${P(j.rate)} an hour<small>${esc([j.name, j.town && 'to ' + j.town].filter(Boolean).join(' '))} · ${P(j.pay)} in ${Math.round(j.min)} min</small></div></div>`;
-  if(rows && r.jobs && $('seTxt')){ const d = t => new Date(t).toTimeString().slice(0, 5); $('seTxt').textContent = `Shift ${new Date(w.start).toLocaleDateString('en-GB')} ${d(w.start)}–${d(end)} · ${r.hours.toFixed(2)} h · ${P(r.pay)} · ${P(r.perHour)}/h · ${r.jobs} jobs\n` + r.list.map(j => `- ${d(j.t)} ${j.name || 'job'} ${P(j.pay)}${j.min ? ` (${Math.round(j.min)} min)` : ''}`).join('\n'); $('seTxt').classList.add('hide') } // still what Copy summary copies
-  el.innerHTML = (r.jobs ? `<p style="margin:0;font-size:26px;font-weight:700">${P(r.perHour)} an hour</p><p class="sub">${P(r.pay)} from ${r.jobs} job${r.jobs === 1 ? '' : 's'} in ${r.hours.toFixed(1)} h, waiting included${r.cost ? `, after ${P(r.cost)} costs` : r.costKnown ? '' : ', before costs'}</p>` : '<p class="sub">No jobs found for this shift</p>')
-    + (r.best ? J('Best job', r.best) + J('Worst job', r.worst) : '') + r.areas.map((a, i) => `<div class="li"><div>${i ? 'Worst' : 'Best'} area: ${esc(a.name)}<small>${P(a.rate)} an hour over ${a.n} jobs</small></div></div>`).join('') + (r.slow ? `<div class="li"><div>Longest wait: ${Math.round(r.slow.wait)} min<small>${esc(r.slow.name)}</small></div></div>` : '') + (rows ? '' : '<p class="sub">Couldn’t reach the cloud, so this is only the jobs you typed in</p>') }
+  try{ const tok = navigator.onLine && await within(sbToken(), 5000); if(tok){ await within(ohSend(), 4000); const u = await within(sbFetch('/rest/v1/offer_log?select=at,taken,taken_at,pay,tip,real_min,miles,pickup,drop_town,arrived_at,picked_up_at,delivered_at,source&taken=is.true&source=neq.test&at=gte.' + new Date(w.start - 36e5).toISOString() + '&order=at&limit=200', {}, tok), 6000); if(u && u.ok) rows = await u.json() } }catch(e){}
+  if(!el.isConnected) return; const P = v => '£' + v.toFixed(2), d = t => new Date(t).toTimeString().slice(0, 5), more = j => (j.name || 'job') + (j.n > 1 ? ` + ${j.n - 1} more` : ''), J = (t, j) => `<div class="li"><div>${t}: ${P(j.rate)} an hour<small>${esc([more(j), j.town && 'to ' + j.town].filter(Boolean).join(' '))} · ${P(j.pay)} in ${Math.round(j.min)} min</small></div></div>`;
+  const sum = total => window.ArtemisShift.summary(rows, w.jobs, {start:w.start, end, mile:VH.get(w.vehicle).mile, drops:dropTimes(), total}), first = sum(0), ask = first.unpaid > 0 || !rows || !first.jobs;
+  el.innerHTML = `<div id="seHead"></div>${ask ? '<label for="seTot">Uber’s total for this shift</label><input id="seTot" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 45.00">' : ''}` + (first.best ? J('Best job', first.best) + J('Worst job', first.worst) : '') + first.areas.map((a, i) => `<div class="li"><div>${i ? 'Worst' : 'Best'} area: ${esc(a.name)}<small>${P(a.rate)} an hour over ${a.n} jobs</small></div></div>`).join('') + (first.slow ? `<div class="li"><div>Longest wait: ${Math.round(first.slow.wait)} min<small>${esc(first.slow.name)}</small></div></div>` : '') + (rows ? '' : '<p class="sub">Couldn’t reach the cloud, so this is only the jobs you typed in</p>');
+  const paint = () => { const total = $('seTot') ? offerPay($('seTot').value.replace(',', '.').replace(/[^0-9.]/g, '')) : 0, r = sum(total), k = r.unpaid; // pay that's missing is never shown as if it were the whole shift
+    $('seHead').innerHTML = r.jobs || total ? `<p style="margin:0;font-size:26px;font-weight:700">${k ? 'At least ' : ''}${P(r.perHour)} an hour</p><p class="sub">${P(r.pay)} ${total ? 'in all' : `from ${r.jobs} job${r.jobs === 1 ? '' : 's'}`} in ${r.hours.toFixed(1)} h, waiting included${r.cost ? `, after ${P(r.cost)} costs` : r.costKnown ? '' : ', before costs'}</p>${k ? `<p class="sub" style="color:#8a4b00"><b>Pay missing for at least ${k} ${k === 1 ? 'delivery' : 'deliveries'}.</b> Type Uber’s total to get this right</p>` : ''}` : '<p class="sub">No jobs with pay found for this shift. Type Uber’s total to see your £ an hour</p>';
+    if($('seTxt') && (total || (rows && r.jobs))){ $('seTxt').textContent = `Shift ${new Date(w.start).toLocaleDateString('en-GB')} ${d(w.start)}–${d(end)} · ${r.hours.toFixed(2)} h · ${P(r.pay)} · ${P(r.perHour)}/h · ${r.jobs} jobs${k ? ` · pay missing for at least ${k}` : ''}\n` + r.list.map(j => `- ${d(j.t)} ${more(j)} ${P(j.pay)}${j.min ? ` (${Math.round(j.min)} min)` : ''}`).join('\n'); $('seTxt').classList.add('hide') } }; // still what Copy summary copies
+  paint(); if($('seTot')) $('seTot').oninput = paint }
 $('shiftBtn').onclick = openShift; $('shiftChip').onclick = openOffer;
 if(shift){ shiftI = setInterval(paintShift, 1000); paintShift() }
 
@@ -4840,8 +4843,8 @@ function dlDeliver(o = {}){ // o = {t, pos, to}: logged as of when you stood at 
   try{ if(to && Number.isFinite(to.lat) && at.acc !== 99){ const mk = findDoorMark(to), r5 = CO.r6; rlog('pin', {adr:to.title || null, how:to.how || (to.rough ? 'postcode' : null), src:to.src || null, off:to.off ?? null, est:to.est || null, marked:!!(mk && !mk.auto), pin:[r5(to.lat), r5(to.lon)], door:[r5(at.lat), r5(at.lon)], acc:Math.round(at.acc || 0), err:Math.round(dist(at, to)), tap:!!o.tap, job:j.id, ...(o.seen === false ? {seen:false} : {})}) } }catch(e){}
   try{ const mk = to && findDoorMark(to); if(to && !to.rough && o.seen !== false && (!mk || (mk.auto && o.tap)) && dist(at, to) < (o.tap ? 120 : 35) && (at.acc || 99) <= (o.tap ? 20 : 10)){ saveDoor(to, at.lat, at.lon).auto = true; S.set('doors', doors) } }catch(e){}
   if(VEH.motor){ row.vehicle = VEH.id; row.motor_trace = row.trace; row.trace = null } // the main app learns bicycle routes from every trace it finds: this keeps the moped's out of it
-  let ohReal = null; try{ const L = S.get('ofLive', null); if(L && L.name === (j.restaurant || '') && now - L.t < 2 * 3600000){ const prev = dlLog[0] ? Date.parse(dlLog[0].delivered_at) || 0 : 0, real = (now - Math.max(L.t, prev < now ? prev : 0)) / 60000; if(real >= 2 && real <= 150) ohReal = r1(real); if(real >= 2 && real <= 150) S.set('ofReal', [...S.get('ofReal', []).filter(x => x.id !== L.id), {id:L.id, t:now, name:L.name, uber:L.uber, real:r1(real), orders:L.orders}].slice(-200)) } }catch(e){} // Uber's minutes against the clock, from taking it (or finishing the one before) to the door
-  try{ ohDone(j, row, ohReal) }catch(e){}
+  try{ const L = S.get('ofLive', null); if(L && L.name === (j.restaurant || '') && now - L.t < 2 * 3600000){ L.ids = [...new Set([...(L.ids || []), j.id])]; S.set('ofLive', L); const real = (now - window.ArtemisShift.since(L.t, dropTimes().filter(d => d.at < now), L.ids)) / 60000; if(real >= 2 && real <= 150) S.set('ofReal', [...S.get('ofReal', []).filter(x => x.id !== L.id), {id:L.id, t:now, name:L.name, uber:L.uber, real:r1(real), orders:L.orders}].slice(-200)) } }catch(e){} // Uber's minutes against the clock, from taking it (or finishing the one before) to the door
+  try{ ohDone(j, row) }catch(e){}
   dlLog.unshift({...row, synced:false}); if(dlLog.length > 1000) dlLog.length = 1000;
   dlQueue.push(row); dlJob = null; dlSave();
   dlFlash = Date.now() + 2500; dlPaint(); setTimeout(dlPaint, 2600); navigator.vibrate?.([30, 60, 30]);
@@ -5551,7 +5554,7 @@ function finishDrop(tap, stay){ // stay: another address is already on the card
   const by = p1 && p1.by, gap = by ? Math.round((by - (at ? at.t : Date.now())) / 60000) : null, onTime = gap == null || Math.abs(gap) > 180 ? '' : gap >= 0 ? `${gap} min early` : `${-gap} min late`; if(onTime) S.set('byLog', [...S.get('byLog', []).filter(x => x.id !== job.id), {id:job.id, t:at ? at.t : Date.now(), title:p1.title, by, gap}].slice(-200));
   if(flow.dr2){ const to = flow.dr2; nextDrop(to, job, {job, drop:p1}); speak('Delivered. Next, ' + to.title); popUndo('Delivered 1 of 2', met ? 'Was this the door? If you met them outside, just tap OK' : [onTime, 'Now to ' + to.title].filter(Boolean).join(' · '), met); if(!stay) goTo(flow.drop, false, !!tap && !riding()); return }
   const miss = flow.two && !flow.second; // a double whose other drop-off was never read
-  stage('done', {done:{id:job.id, job, until:Date.now() + (miss ? 1200000 : 180000), min:Math.round(((at ? at.t : Date.now()) - job.pickedUp) / 60000)}});
+  ohOver(miss ? 1200000 : 0); stage('done', {done:{id:job.id, job, until:Date.now() + (miss ? 1200000 : 180000), min:Math.round(((at ? at.t : Date.now()) - job.pickedUp) / 60000)}});
   const tip = !miss && !ofNext && nextTip(); if(tip) speak('Delivered. ' + tip.say, true); popUndo('Delivered', met ? 'Was this the door? If you met them outside, just tap OK' : miss ? 'Scan the other drop-off' : [tip ? tip.show : '', onTime || (flow.done.min ? flow.done.min + ' min' : ''), flow.drop ? flow.drop.title : ''].filter(Boolean).join(' · '), met ? met : flow.drop && !flow.drop.rough && !viewFor(flow.drop)?.pic ? (d => ({t:'Door photo', fn:() => askPic(d)}))({...flow.drop}) : null); setTimeout(popSignIn, 16000);
 }
 
@@ -5864,12 +5867,17 @@ const OF_FRESH = 15 * 60000; let ofBusy = false, ofSent = '', ofNext = S.get('of
 async function offerDrop(o){ const d = o.answer.drop; if(!d || !d.text || (d.hidden && !(d.hidden === 1 && o.answer.orders === 2))) return null; /* a double shows its last drop-off and hides the first */ await within(addrPack(), 9000); const a = AD.parse(d.text), p = a && await within(resolvePlace(a), 6000); return p && !p.ambiguous ? placeOf(p) : null }
 /* offer_log: an offer you took, and when you got there, picked up and delivered, against what it paid. Kept here until it's sent. ohLive: the offers in the job you're on (an add-on makes it two) */
 function ohMark(sig, x){ if(!sig) return; const Q = S.get('ohQ', {}); Q[sig] = {...Q[sig], ...x}; const k = Object.keys(Q); while(k.length > 60) delete Q[k.shift()]; S.set('ohQ', Q); setTimeout(ohSend, 1500) }
-function ohTake(o, add){ const sig = o.answer.log; if(!add) S.set('ohLive', []); if(!sig) return; const t = Date.now(); S.set('ohLive', [...S.get('ohLive', []).filter(x => x.sig !== sig), {sig, t}]); ohMark(sig, {taken:true, taken_at:new Date(t).toISOString()}) }
+const ohOpen = id => S.get('ohLive', []).filter(x => Date.now() - x.t < 3 * 3600000 && (x.d === id && id || !(x.over <= Date.now()))); // over: that job is finished, so nothing new joins it
+function ohOver(ms){ S.set('ohLive', S.get('ohLive', []).map(x => ({...x, over:Date.now() + ms}))) }
+function ohTake(o, add){ const sig = o.answer.log; if(!add) S.set('ohLive', []); if(!sig) return; const t = Date.now(); S.set('ohLive', [...ohOpen().filter(x => x.sig !== sig), {sig, t, s:Math.min(t, Date.parse(o.created_at) || t)}]); ohMark(sig, {taken:true, taken_at:new Date(t).toISOString()}) }
 function ohDrop(){ for(const x of S.get('ohLive', [])) ohMark(x.sig, {taken:null, taken_at:null}); S.set('ohLive', []) }
-function ohDone(j, row, real){ const L = S.get('ohLive', []).filter(x => Date.now() - x.t < 3 * 3600000 && (!x.d || x.d === j.id || flow.two)).map(x => { const y = {...x, d:j.id, a:x.a || row.pickup_arrived_at, p:x.p || row.picked_up_at}; ohMark(x.sig, {arrived_at:y.a, picked_up_at:y.p, delivered_at:row.delivered_at, ...(real && !x.r ? {real_min:real} : {})}); return y }); S.set('ohLive', L) }
+/* real_min is the whole job, offer to last door. With an add-on it's left empty: two offers in one ride, so the time is neither's, and the Shortcut mustn't learn from it. The shift summary adds those up together */
+const dropTimes = () => dlLog.map(x => ({id:x.client_id, at:Date.parse(x.delivered_at) || 0, picked:Date.parse(x.picked_up_at) || 0}));
+function ohDone(j, row){ const L = ohOpen(j.id).filter(x => !x.d || x.d === j.id || flow.two), ids = [...new Set([j.id, ...L.flatMap(x => x.ids || [])])], at = Date.parse(row.delivered_at), m = L.length ? (at - window.ArtemisShift.since(Math.min(...L.map(x => x.s || x.t)), dropTimes().filter(d => d.at < at), ids)) / 60000 : 0, real = L.length === 1 && m >= 2 && m <= 150 ? Math.round(m * 10) / 10 : null;
+  S.set('ohLive', L.map(x => { const y = {...x, d:j.id, ids, a:x.a || row.pickup_arrived_at, p:x.p || row.picked_up_at}; ohMark(x.sig, {arrived_at:y.a, picked_up_at:y.p, delivered_at:row.delivered_at, real_min:real}); return y })) }
 /* where to wait next: your own past jobs, fetched twice a day. Speaks up only when somewhere close has clearly paid you more */
 let ohGet = false; async function ohRows(){ if(ohGet || !navigator.onLine || Date.now() - S.get('ohRows', {t:0}).t < 12 * 3600000) return; ohGet = true;
-  try{ const tok = await sbToken(); if(tok){ const u = await sbFetch('/rest/v1/offer_log?select=at,pay,real_min,wait_min,from_town,delivered_at,taken,sure,source&taken=is.true&source=neq.test&real_min=not.is.null&order=at.desc&limit=600', {}, tok); if(u.ok) S.set('ohRows', {t:Date.now(), L:await u.json()}) } }catch(e){} finally{ ohGet = false } }
+  try{ const tok = await sbToken(); if(tok){ const u = await sbFetch('/rest/v1/offer_log?select=at,pay,real_min,wait_min,from_town,picked_up_at,delivered_at,taken,sure,source&taken=is.true&source=neq.test&real_min=not.is.null&order=at.desc&limit=600', {}, tok); if(u.ok) S.set('ohRows', {t:Date.now(), L:await u.json()}) } }catch(e){} finally{ ohGet = false } }
 /* near the end of a shift only places on the way home are worth waiting at, and after it none */
 const onWay = p => { const l = homeTime(), h = S.get('qk2_home', null); if(l == null || !h || !h.lat) return true; const now = dist(me, h); return l > 0 && dist(p, h) < now - 150 && dist(me, p) + dist(p, h) - now < 750 };
 let ugGet = false; async function ugRows(){ if(ugGet || !navigator.onLine || Date.now() - S.get('ugRows', {t:0}).t < 7 * 864e5) return; ugGet = true; // Uber's own log of when she was online, fetched once a week
