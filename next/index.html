@@ -466,22 +466,23 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612291200"></script>
-<script src="bays.js?v=202612291200"></script>
-<script src="router.js?v=202612291200"></script>
-<script src="speeds.js?v=202612291200"></script>
-<script src="coord.js?v=202612291200"></script>
-<script src="address.js?v=202612291200"></script>
-<script src="names.js?v=202612291200"></script>
-<script src="doors.js?v=202612291200"></script>
-<script src="aim.js?v=202612291200"></script>
-<script src="shift.js?v=202612291200"></script>
-<script src="photo.js?v=202612291200"></script>
-<script src="offer.js?v=202612291200"></script>
+<script src="vehicles.js?v=202612291600"></script>
+<script src="bays.js?v=202612291600"></script>
+<script src="router.js?v=202612291600"></script>
+<script src="speeds.js?v=202612291600"></script>
+<script src="coord.js?v=202612291600"></script>
+<script src="address.js?v=202612291600"></script>
+<script src="names.js?v=202612291600"></script>
+<script src="doors.js?v=202612291600"></script>
+<script src="aim.js?v=202612291600"></script>
+<script src="guide.js?v=202612291600"></script>
+<script src="shift.js?v=202612291600"></script>
+<script src="photo.js?v=202612291600"></script>
+<script src="offer.js?v=202612291600"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612291200';
+const VERSION = '202612291600';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -669,7 +670,7 @@ map.on('load', async () => {
     paint:{'line-color':'#a0522d','line-width':['interpolate',['linear'],['zoom'],16,3,19,7],'line-dasharray':[0.4,0.4]}}, firstSym);
 
   // route line (under labels)
-  map.addSource('route', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addSource('route', {type:'geojson', data:nav ? {type:'Feature', geometry:nav.route.geometry, properties:{}} : {type:'FeatureCollection', features:[]}}); // already riding when a slow map turns up: the line goes on it
   map.addSource('alts', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
   map.addLayer({id:'alt-case', type:'line', source:'alts', layout:{'line-cap':'round','line-join':'round'},
     paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],12,6,18,13],'line-opacity':0.9}}, firstSym);
@@ -2198,7 +2199,8 @@ if('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = 
 let voiceAt = 0, warming = false;
 function warmVoice(){ if(!nav || !voiceOn || !('speechSynthesis' in window) || Date.now() - voiceAt < 10000) return; try{ if(speechSynthesis.speaking || speechSynthesis.pending) return; voiceAt = Date.now(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; warming = true; u.onend = u.onerror = () => { warming = false }; setTimeout(() => { warming = false }, 3000); speechSynthesis.speak(u) }catch(e){ warming = false } }
 function speak(t, after){ // after = say it once the current sentence is finished, instead of cutting it off
-  if(!voiceOn || !('speechSynthesis' in window)) return; const busy = speechSynthesis.speaking || speechSynthesis.pending, quiet = !busy || warming; if(t) voiceAt = Date.now(); if(!after){ if(nav && nav.doorSay && !nav.doorSay.done) nav.doorSay.cut = true; if(!quiet) speechSynthesis.cancel() } // stopping a voice that isn't talking makes an iPhone start slower try{ speechSynthesis.resume() }catch(e){} // iPhones leave the voice paused after a call or a locked screen
+  if(!voiceOn || !('speechSynthesis' in window)) return; const busy = speechSynthesis.speaking || speechSynthesis.pending, quiet = !busy || warming; if(t) voiceAt = Date.now(); if(!after){ if(nav && nav.doorSay && !nav.doorSay.done) nav.doorSay.cut = true; if(!quiet) speechSynthesis.cancel() } // stopping a voice that isn't talking makes an iPhone start slower
+  try{ speechSynthesis.resume() }catch(e){} // iPhones leave the voice paused after a call or a locked screen
   const u = new SpeechSynthesisUtterance(t), t0 = Date.now(); u.lang = 'en-GB'; if(voice) u.voice = voice; u.rate = 1.05;
   if(t && (!after || quiet)) u.onstart = () => { const s = (Date.now() - t0) / 1000; if(s > 1.5) try{ rlog('error', (after === 'door' ? 'door voice started ' : 'voice started ') + s.toFixed(1) + ' s late') }catch(e){} };
   speechSynthesis.speak(u); return u }
@@ -2222,12 +2224,12 @@ function stepText(s){
   switch(m.type){
     case 'depart': return `Head off${s.name ? ' along '+s.name : ''}`;
     case 'arrive': return 'You have arrived';
-    case 'roundabout': case 'rotary': return `At the roundabout, take exit ${m.exit || 1}${name}`;
+    case 'roundabout': case 'rotary': return `At the roundabout, take the ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'][m.exit || 1] || m.exit + 'th'} exit${name}`;
     case 'fork': return `Keep ${mod || 'straight'}${name}`;
     case 'merge': return `Merge ${mod}${name}`;
     case 'end of road': return `At the end of the road, turn ${mod}${name}`;
     case 'continue': case 'new name': return mod && mod !== 'straight' ? `Bear ${mod}${name}` : `Continue${name || ' straight on'}`;
-    default: return mod === 'uturn' ? 'Make a U-turn' : mod === 'straight' ? `Go straight on${name}` : `Turn ${mod}${name}`;
+    default: return mod === 'uturn' ? 'Make a U-turn' : mod === 'straight' ? `Go straight on${name}` : /^slight/.test(mod) ? `Bear ${mod.slice(7)}${name}` : `Turn ${mod}${name}`;
   }
 }
 function arrowFor(s){ const t = s.maneuver.type, m = s.maneuver.modifier||''; if(t==='arrive') return ARROWS.arrive; if(m==='uturn') return ARROWS.uturn; if(m.includes('left')) return ARROWS.left; if(m.includes('right')) return ARROWS.right; return ARROWS.straight }
@@ -2289,7 +2291,7 @@ function leftSide(p, from){ const mine = !!nav?.wantLeft; if((!mine && !S.get('l
 /* the building, when it's really known which side of the road it's on */
 function doorAt(p){ if(!p || p.face != null) return null; try{ const m = p.door && ['mine','hist'].includes(p.door.kind) && findDoorMark(p), s = m && m.kf === DR.spot(m) && dist(DR.at(m), p.door) < 1 && DR.sidePoint(m); if(s) return s; if(p.rough) return null; const v = lookSpot({...p, title:'', flat:''}); return v.known ? {lat:v.t.lat, lon:v.t.lon} : null }catch(e){ return null } }
 const curDest = () => nav?.bay || dest, goal = () => nav?.bay || dest.door || dest; // where the route ends: the bay on a moped when you can't stop at the door
-async function localChoices(pts, brg = null, dest = curDest()){ // dest: whose door it's for, when that isn't where you're going now
+async function localChoices(pts, brg = null, dest = curDest(), more = {}){ // dest: whose door it's for, when that isn't where you're going now
   await within(loadHeights(), 2500);
   if(!AR || pts.length !== 2) return null;
   if(!AR.ready() && !(await within(loadGraph(), 5000, false))) return null;
@@ -2297,7 +2299,7 @@ async function localChoices(pts, brg = null, dest = curDest()){ // dest: whose d
   try{
     const job = VEH.motor || !!shift || routePref() === 'fast' || ['pickup','drop','door'].includes(flow.stage), to = {...pts[1]}; // the quickest way wins, main road or not; on a job always
     const dp = dest && dist(pts[1], dest.door || dest) < 3 ? dest : null; if(dp && !to.street){ to.street = dp.via || dp.street || ''; to.block = !!dp.block || ['mine','mapped'].includes(dp.door?.kind) }
-    const o = routeOpts({shift:job, brg, alts:3}); let rs = AR.routes(pts[0], to, o);
+    const o = routeOpts({shift:job, brg, alts:3, ...more}); let rs = AR.routes(pts[0], to, o);
     if(!rs || !rs.length) return null;
     if(job){ const best = AR.pick(rs, o); rs.sort((a, b) => (b === best) - (a === best) || a.duration - b.duration); rs.forEach((r, i) => { r.primary = i === 0 }) } // fewest main-road lights within 2 minutes of the quickest, then the rest by time
     const bd = dp && doorAt(dp); if(bd){ rs.forEach(r => { r.side = r.side || AR.arriveSide(r, bd) }); // every way says which side the door is on, and one always brings you in on the left if there's one within 4 minutes
@@ -2615,18 +2617,8 @@ function drawAlts(cur, items, onTap, rem, showSel){
 }
 function relabelAlts(){ const cur = altMarks.cur; if(cur) altMarks.forEach(a => { a.el.innerHTML = altLabel(a.r, cur, a.sel, altMarks.rem) }); placeAlts(); clearArrow() } // times tick down and labels stay at the start of each way
 /* while riding: seconds left on a route from where you are now */
-function remSec(r){
-  const c = r.geometry.coordinates; if(!me || c.length < 2) return r.duration;
-  if(!r._cum){ r._cum = [0]; for(let i = 1; i < c.length; i++) r._cum.push(r._cum[i-1] + dist({lon:c[i-1][0], lat:c[i-1][1]}, {lon:c[i][0], lat:c[i][1]})) }
-  const cum = r._cum, tot = cum[cum.length-1] || 1, k = Math.cos(me.lat*Math.PI/180)*111320, K = 110540;
-  let best = Infinity, at = 0;
-  for(let i = 0; i < c.length-1; i++){
-    const ax = (c[i][0]-me.lon)*k, ay = (c[i][1]-me.lat)*K, dx = (c[i+1][0]-c[i][0])*k, dy = (c[i+1][1]-c[i][1])*K, L = dx*dx + dy*dy;
-    const t = L ? Math.max(0, Math.min(1, -(ax*dx + ay*dy) / L)) : 0, d = Math.hypot(ax + t*dx, ay + t*dy);
-    if(d < best){ best = d; at = cum[i] + t*(cum[i+1] - cum[i]) }
-  }
-  return r.duration * Math.max(0, tot - at) / tot;
-}
+const GD = window.ArtemisGuide; // where you are on the route, when you've left it, and the time left (guide.js)
+const remSec = r => me && r.geometry.coordinates.length > 1 ? GD.left(r, GD.where(r, me).at) : r.duration;
 /* ---------- where you are ALONG the route (metres from the start), so turns tick off when you've passed them
    even if GPS puts you 15-20 m to the side, and "In 80 metres" is measured along the road, not as the crow flies ---------- */
 function routeCum(r){
@@ -2635,17 +2627,7 @@ function routeCum(r){
   return r._cum;
 }
 /* nearest point on the route to p; prefers staying near your last position on it (routes that double back on themselves) */
-function progressOn(r, p, lastAt = null){
-  const c = r.geometry.coordinates, cum = routeCum(r), k = Math.cos(p.lat*Math.PI/180)*111320, K = 110540;
-  let best = Infinity, at = 0, off = Infinity;
-  for(let i = 0; i < c.length-1; i++){
-    const ax = (c[i][0]-p.lon)*k, ay = (c[i][1]-p.lat)*K, dx = (c[i+1][0]-c[i][0])*k, dy = (c[i+1][1]-c[i][1])*K, L = dx*dx + dy*dy;
-    const t = L ? Math.max(0, Math.min(1, -(ax*dx + ay*dy) / L)) : 0, d = Math.hypot(ax + t*dx, ay + t*dy), a = cum[i] + t*(cum[i+1] - cum[i]);
-    const score = d + (lastAt != null && (a < lastAt - 40 || a > lastAt + 400) ? 35 : 0); // big jumps back/forward only if clearly closer
-    if(score < best){ best = score; at = a; off = d }
-  }
-  return {at, off, total: cum[cum.length-1] || 0};
-}
+const progressOn = (r, p, last = null) => GD.where(r, p, last);
 function stepAts(r, steps){ // each turn's distance along the route
   let last = 0;
   for(const s of steps){ const l = s.maneuver.location, pr = progressOn(r, {lon:l[0], lat:l[1]}, last); s._at = Math.max(last, pr.at); last = s._at }
@@ -2653,10 +2635,12 @@ function stepAts(r, steps){ // each turn's distance along the route
 function nextStepIdx(steps, at){ let i = 1; while(i < steps.length - 1 && steps[i]._at != null && at > steps[i]._at + 8) i++; return Math.min(i, steps.length - 1) }
 /* put a new route on screen while riding (reroute, switch, new door) and keep everything in step */
 function setNavRoute(r, extra = {}){
+  const s0 = nav.steps[nav.i], told = s0 && nav.spoke[nav.i + 'f'];
   const steps = flatSteps(r); stepAts(r, steps);
   const at = me ? progressOn(r, me).at : 0;
-  Object.assign(nav, {route:r, steps, i:nextStepIdx(steps, at), at, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), altT:0}, extra);
-  map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
+  Object.assign(nav, {route:r, steps, i:nextStepIdx(steps, at), at, spoke:{}, lastReroute:Date.now(), altT:0}, extra); GD.fresh(nav.g, Date.now());
+  { const s1 = nav.steps[nav.i], a = told && s0.maneuver.location, b = s1 && s1.maneuver.location; if(a && b && stepText(s0) === stepText(s1) && dist({lon:a[0], lat:a[1]}, {lon:b[0], lat:b[1]}) < 20) nav.spoke[nav.i + 'f'] = 1 } // the same turn is still next: no need to announce it again
+  map.getSource('route')?.setData({type:'Feature', geometry:r.geometry, properties:{}});
   try{ prepHazards() }catch(e){}
   if(r.mainPct == null && nav.mode === 'bike') scoreMain([r]).then(() => { try{ relabelAlts() }catch(e){} }).catch(() => {});
   nameSteps(r);
@@ -2729,9 +2713,9 @@ function onAlt(){
   return best;
 }
 /* a new route that starts the way you're already heading (no U-turns), quiet if you picked quiet */
-async function routeFromHere(pts){
+async function routeFromHere(pts, more){
   const mode = nav.mode, brg = me.speed > 1.5 && me.course != null ? me.course : null;
-  if(mode === 'bike'){ const own = await localChoices(pts, brg); if(own) return own[0] }
+  if(mode === 'bike'){ const own = await localChoices(pts, brg, undefined, more); if(own) return own[0] }
   if(nav.pref === 'quiet' && mode === 'bike' && pts.length === 2){
     const [lead, q] = await Promise.all([brg != null ? within(getRoute(pts, 'bike', true, 0, brg), 6000) : null, within(quietRoute(pts, {match:false}), 7000)]);
     if(q){
@@ -2876,12 +2860,12 @@ async function startNav(mode, direct=false){
     window.nav_active = true;
     if(mode === 'bike' && !r.local) toast('Online route: shortcuts and steps aren’t checked', 4000);
     if(r.mainPct == null && mode === 'bike') scoreMain([r]).catch(() => {});
-    nav = {mode, wantLeft:r.kind === 'left', own:!!r.local, route:r, steps:flatSteps(r), i:1, at:0, spoke:{}, off:0, lastOff:0, lastReroute:Date.now(), arrived:false, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : [], altFetch: pick && r.others?.length ? Date.now() : 0};
+    nav = {mode, wantLeft:r.kind === 'left', own:!!r.local, route:r, steps:flatSteps(r), i:1, at:0, spoke:{}, g:GD.start(), lastReroute:Date.now(), arrived:false, pref, t0:Date.now(), plan:r.duration, dist0:r.distance, alts: pick && r.others ? r.others.slice(0, MAX_ALTS) : [], altFetch: pick && r.others?.length ? Date.now() : 0};
     if(bf){ nav.bay = bf.bay; nav.stopWhy = bf.why; try{ bayShow() }catch(e){} }
     stepAts(r, nav.steps); nameSteps(r);
     try{ drawNavAlts() }catch(e){} leg2Show().catch(() => {});
     try{ applySat() }catch(e){}
-    map.getSource('route').setData({type:'Feature', geometry:r.geometry, properties:{}});
+    map.getSource('route')?.setData({type:'Feature', geometry:r.geometry, properties:{}});
     prepHazards();
     try{ addRecent(dest) }catch(e){}
     if(dest.door){ const c = r.geometry.coordinates, end = c[c.length-1]; drawDoorPath({lon:end[0], lat:end[1]}, dest.door).then(len => { if(nav) nav.walkLeft = len }) } else clearDoorPath();
@@ -2977,11 +2961,12 @@ async function navTick(){
   if(onIt && me.acc < 40) nav.at = pr.at;
   while(nav.i < st.length - 1){
     const loc = st[nav.i].maneuver.location, past = onIt && st[nav.i]._at != null && nav.at > st[nav.i]._at + 8;
-    if(past || dist(me, {lon:loc[0], lat:loc[1]}) < near * 0.6) nav.i++; else break;
+    if(past || (!onIt && dist(me, {lon:loc[0], lat:loc[1]}) < near * 0.6)) nav.i++; else break; // the turn stays up until you've made it
   }
   const s = st[nav.i], loc = s.maneuver.location, txt = stepText(s);
   const d = onIt && s._at != null ? Math.max(0, s._at - nav.at) : dist(me, {lon:loc[0], lat:loc[1]});
-  $('navDist').textContent = fmtDist(d); $('navText').textContent = txt;
+  const s2 = st[nav.i + 1], gap2 = s2 && s2._at != null && s._at != null ? s2._at - s._at : 999, way2 = gap2 < 70 && s2.maneuver.type !== 'arrive' && /(left|right)$/.exec(s2.maneuver.modifier || '');
+  $('navDist').textContent = fmtDist(d); $('navText').textContent = txt + (way2 ? ', then ' + way2[0] : '');
   $('navArrow').innerHTML = `<path d="${arrowFor(s)}"/>`;
   const say = sayDist(), ds = Math.max(0, d - say.lag);
   { const v = Math.max(4, me.speed || 0) * 5, k = nav.i + (ds > say.far ? 'wf' : 'wn'), to = ds > say.far ? say.far : say.now; if(s.maneuver.type !== 'arrive' && ds > to && ds <= to + v && !nav.spoke[k]){ nav.spoke[k] = 1; warmVoice() } }
@@ -3002,22 +2987,18 @@ async function navTick(){
   }
   // remaining
   let rem = d; if(onIt && st[nav.i]._at != null) rem = Math.max(0, pr.total - nav.at); else for(let j = nav.i; j < st.length; j++) rem += st[j].distance;
-  const speed = BIKE_MS(), mins = Math.max(1, Math.round((nav.route.local && onIt ? remSec(nav.route) : rem/speed) / 60));
+  const speed = BIKE_MS(), mins = Math.max(1, Math.round((nav.route.local ? GD.left(nav.route, nav.at) : rem/speed) / 60));
   const eta = new Date(Date.now() + mins*60000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
   $('navSum').innerHTML = `<b>${eta}</b>${(rem / 1609.34).toFixed(rem < 16093 ? 1 : 0)} mi · ${mins} min${trip.active ? ` · stop ${trip.total - trip.stops.length + 1} of ${trip.total}` : ''}${nav.route.side ? `<span class="sd${nav.route.side === 'left' ? ' sl' : ''}">${sideTxt(nav.route)}</span>` : ''}`; nav.mins = mins; try{ paintWay(mins) }catch(e){}
   // off route? adapt to you: if you're riding one of the pink ways, that becomes your route; otherwise a new route
   // that starts the way you're heading (no U-turns back to the old line)
-  // GPS-aware limit (15 m accuracy -> ~38 m), and higher once you've clearly been riding your own way (3+ times in 5 min)
-  nav.ownT = (nav.ownT || []).filter(t => Date.now() - t < 300000);
-  const offD = pr.off, lim = Math.max(30, (me.acc || 10) * 1.5 + 15) + (nav.ownT.length >= 3 ? 15 : 0);
-  if(offD > lim && me.acc < 35){
-    if(offD > nav.lastOff + 1.5 || offD > lim * 2) nav.off++; // only count it when you're really moving away
-    nav.lastOff = offD;
+  // (guide.js decides when: by how far to the side you are, and by which way you're heading)
+  const offD = pr.off, out = !nav.rerouting && GD.check(nav.g, pr, me, Date.now());
+  if(out || nav.g.n >= 2 || nav.g.side >= 2){
     const k = onAlt();
-    if(k >= 0 && !nav.rerouting && nav.off >= 2 && Date.now() - nav.lastReroute > 15000){ nav.ownT.push(Date.now()); rlog('reroute', {lat:CO.r6(me.lat), lon:CO.r6(me.lon), off:Math.round(offD), mode:nav.mode, own:true}); switchAlt(k, true); return }
-    if((nav.off >= 2 || offD > 70) && !nav.rerouting && Date.now() - nav.lastReroute > 12000){
-      nav.rerouting = true; nav.lastReroute = Date.now(); nav.off = 0;
-      const own = me.course != null && me.speed > 1.5; if(own) nav.ownT.push(Date.now());
+    if(k >= 0 && !nav.rerouting && Date.now() - nav.lastReroute > 8000){ rlog('reroute', {lat:CO.r6(me.lat), lon:CO.r6(me.lon), off:Math.round(offD), mode:nav.mode, own:true}); switchAlt(k, true); return }
+    if(out){
+      const more = {...GD.leaving(nav.g, nav.route, nav.at, Date.now(), me), alts:0}, own = me.course != null && me.speed > 1.5; nav.rerouting = true; nav.lastReroute = Date.now();
       if(own && nav.route.local){ try{ // the bit of Artemis's route you skipped: 20-120 m past where you left it
         const c = nav.route.geometry.coordinates, cum = routeCum(nav.route), from = nav.at || 0, av = S.get(AVOID_KEY, []);
         for(let i = 1; i < c.length; i++){ if(cum[i] < from + 20) continue; if(cum[i] > from + 120) break;
@@ -3027,13 +3008,13 @@ async function navTick(){
       if(Date.now() - (nav.saidOwn || 0) > 120000){ nav.saidOwn = Date.now(); speak(own ? 'Following your way' : 'Rerouting') } else chime(); // say it once, then just a soft tone
       try{
         const pts = [me, goal()];
-        const r = await routeFromHere(pts);
+        const r = await routeFromHere(pts, more);
         rlog('reroute', {lat:CO.r6(me.lat), lon:CO.r6(me.lon), off:Math.round(offD), mode:nav.mode, own});
         if(nav){ nav.alts = []; clearAlts(); setNavRoute(r); refreshAlts(true) }
       }catch(e){}
       if(nav) nav.rerouting = false;
     }
-  } else { nav.off = 0; nav.lastOff = 0 }
+  }
 }
 /* the same, but only when it's really known: never from a guessed door */
 const sureSide = () => { if(!nav || !dest) return null; if(nav.bay || nav.route.side || ['mine', 'hist', 'mapped'].includes(dest.door?.kind)) return destSide(); const q = AR && doorAt(dest); return q ? AR.arriveSide(nav.route, q) || null : null };

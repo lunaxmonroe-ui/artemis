@@ -59,10 +59,10 @@ R.load = function(j){
   const m = list.length / 7;
   for(let e = 0; e < m; e++) deg[list[7*e] + 1]++;
   for(let i = 0; i < n; i++) deg[i+1] += deg[i];
-  const fill = deg.slice(0, n), to = new Int32Array(m), len = new Float32Array(m), cls = new Uint8Array(m), bits = new Uint16Array(m), name = new Int32Array(m), way = new Int32Array(m), from = new Int32Array(m);
+  const fill = deg.slice(0, n), to = new Int32Array(m), len = new Float32Array(m), cls = new Uint8Array(m), bits = new Uint16Array(m), name = new Int32Array(m), way = new Int32Array(m), from = new Int32Array(m), rb = new Uint8Array(m);
   for(let e = 0; e < m; e++){
     const a = list[7*e], p = fill[a]++;
-    from[p] = a; to[p] = list[7*e+1]; len[p] = list[7*e+2]; cls[p] = list[7*e+3]; bits[p] = list[7*e+4]; name[p] = list[7*e+5]; way[p] = list[7*e+6];
+    from[p] = a; to[p] = list[7*e+1]; len[p] = list[7*e+2]; cls[p] = list[7*e+3]; bits[p] = list[7*e+4]; name[p] = list[7*e+5]; way[p] = list[7*e+6]; if(j.ways[way[p]][1] & 64) rb[p] = 1;
   }
   const sig = new Uint8Array(n); for(const i of j.sig || []) sig[i] = 1;
   const bar = new Uint8Array(n); for(const i of j.bar || []) bar[i] = 1;
@@ -89,7 +89,7 @@ R.load = function(j){
   // spatial grid for nearest-node lookups
   const GS = 0.002, grid = new Map();
   for(let i = 0; i < n; i++){ if(deg[i+1] === deg[i]) continue; const k = Math.floor(lon[i] / GS) + ':' + Math.floor(lat[i] / GS); let a = grid.get(k); if(!a) grid.set(k, a = []); a.push(i) }
-  G = {n, m, lon, lat, off:deg, linked, from, to, len, cls, bits, name, way, names:j.names, nkey:j.names.map(streetKey), sig, bar, blk, rideable, grid, GS, onMain, ban, brgs, area:j.area, built:j.built,
+  G = {n, m, lon, lat, off:deg, linked, from, to, len, cls, bits, name, way, rb, names:j.names, nkey:j.names.map(streetKey), sig, bar, blk, rideable, grid, GS, onMain, ban, brgs, area:j.area, built:j.built,
        ridden:new Map(), virt:new Map(), virtList:[], links:[], blocks:[], bs:null, sp:null, avoid:new Map()};
   makeSegs();
   { const bad = G.names.map(x => /^(north circular road|pinkham way|a406|great cambridge road|angel road|a12|a102)$/i.test(x)); G.fastRd = new Uint8Array(m); for(let e = 0; e < m; e++) if(cls[e] === 0 && name[e] >= 0 && bad[name[e]] && !(bits[e] & (E_WALK | E_CYC))) G.fastRd[e] = 1 }
@@ -419,7 +419,7 @@ function edgesNear(p, r){
 /* where you set off: the road you're on (and the way you're facing), not the nearest corner */
 const noGo = o => E_X | (o && o.offroad === false ? E_NIGHT : 0); // what a route may not use
 function starts(p, brg, o){
-  const X = noGo(o), all = edgesNear(p, 160), wrong = e => brg != null && Math.abs(angDiff(brg, G.brgs[e])) > 110 ? 30 : 0;
+  const X = noGo(o), all = edgesNear(p, 160), wrong = e => brg != null && Math.abs(angDiff(brg, G.brgs[e])) > 110 ? (o && o.back) || 30 : 0; // o.back: seconds against turning round while riding (guide.js)
   const by = (L, m) => { const near = Math.min(...L.map(x => x[2])); return L.filter(x => x[2] <= near + m).map(([e, t, d]) => ({e, t, d, extra: (d - near) * 1.5 + wrong(e) + toBlock(e, p)})) };
   let L = all.filter(x => x[2] <= 30 && !(G.bits[x[0]] & X)); if(L.length){ const A = by(L, 12), B = G.bs ? G.blocks.filter(b => hav(p.lon, p.lat, b[0], b[1]) < 160) : []; if(MOT || !B.length) return A;
     // blocked just ahead on a one-way street, nowhere to turn off: push the bike back to another street. Never to one that's past the block
@@ -475,7 +475,7 @@ function searchE(S, T, o){
   const H = new Heap(); let best = Infinity, bestE = -1, bestT = null;
   const tryEnd = (e, at, from0) => { const t = tgt.get(e); if(!t || t.t < from0) return; const c = at + weigh(e, edgeSec(e, ms)) * (t.t - from0) + t.walk; if(c < best){ best = c; bestE = e; bestT = t; return true } };
   const endPrev = new Map();
-  const bs = o.any ? null : G.bs, so = G.segOf, nt = o.noT;
+  const bs = o.any ? null : G.bs, so = G.segOf, nt = o.noT, shun = o.shun && o.shun.size ? o.shun : null;
   for(const s of S){ const c0 = s.extra + (s.walkIn || 0); if(tryEnd(s.e, c0, s.t)) endPrev.set(s.e, -2);
     const c = c0 + weigh(s.e, edgeSec(s.e, ms)) * (1 - s.t); if(c < g[s.e]){ if(g[s.e] === Infinity) hit.push(s.e); g[s.e] = c; prev[s.e] = -1; since[s.e] = 999; if(MOT) free[s.e] = (G.bits[s.e] & E_DEST ? 1 : 0) | (G.timed.has(s.e) && closedAt(G.timed.get(s.e), 0) ? 2 : 0) | (G.fastRd[s.e] ? 4 : 0); run[s.e] = 0; H.push(c + h(G.to[s.e]), s.e) } }
   let pops = 0;
@@ -497,6 +497,7 @@ function searchE(S, T, o){
       if((G.bits[f] & E_SHUT) && (o.shut || c > o.dusk) && !(real && (G.bits[e] & E_SHUT))) c += SHUT_S;
       else if((G.bits[f] & E_NIGHT) && !o.allHours && c > o.dusk && !(real && (G.bits[e] & E_NIGHT))) c += SHUT_S; // it would be getting dark by the time you're there
       if(nt && real && nt.has(e) && nt.get(e).has(f)) c += 900;
+      if(shun && shun.has(f) && !(real && shun.has(e))) c += shun.get(f); // a street she's just ridden past: only if it's still well worth it
       if(bs && bs[so[f]] && !(real && so[e] === so[f])) c += BLOCK_S; // turning round on it counts as going in again
       if(tgt.has(f) && tryEnd(f, c, 0)) endPrev.set(f, e);
       c += weigh(f, edgeSec(f, ms));
@@ -524,13 +525,14 @@ function search(s, t, o){
 function build(path, from, to, ms){
   const coords = [], segs = [], n = path.length; // segs: one per stretch, with metres and seconds
   const push = c => { const l = coords[coords.length-1]; if(!l || l[0] !== c[0] || l[1] !== c[1]) coords.push(c) };
+  const clock = [[0, 0]], marks = []; // clock: [metres, seconds] at each corner. marks: metres along at the start of each road
   let dist0 = 0, dur = 0, mainM = 0, mainLights = 0, since = 999, pe = -1;
   const startC = [from.lon, from.lat]; push(startC);
-  for(let i = 0; i < n; i++){ const p = path[i];
+  for(let i = 0; i < n; i++){ const p = path[i]; marks.push(dist0);
     if(p.virt){
       const v = p.virt; v.coords.forEach(push); const sec = v.len / v.ms;
       segs.push({len:v.len, sec, name:'your shortcut', walk:false, cls:2, way:-10 - v.id, a:v.coords[0], b:v.coords[v.coords.length-1], a2:v.coords[1], b2:v.coords[v.coords.length-2], shortcut:true});
-      dist0 += v.len; dur += sec; since += v.len; pe = -1; continue;
+      dist0 += v.len; dur += sec; since += v.len; pe = -1; clock.push([dist0, dur]); continue;
     }
     const e = p.e, b = G.bits[e], isWalk = (b & E_WALK) !== 0, t0 = i === 0 ? path.startAt || 0 : 0, t1 = i === n - 1 ? path.endAt ?? 1 : 1;
     const ac = t0 > 0 ? along(e, t0) : [G.lon[p.a], G.lat[p.a]], bc = t1 < 1 ? along(e, t1) : [G.lon[p.b], G.lat[p.b]], len = G.len[e] * Math.max(0, t1 - t0);
@@ -540,8 +542,8 @@ function build(path, from, to, ms){
     if(i > 0){ const v = p.a; if(G.sig[v] && since > SIG_GAP && !(pe >= 0 && (G.bits[pe] & E_WALK))) { stop += SIGNAL_S; if(pe >= 0 && G.cls[pe] === 0) mainLights++ } if(G.sig[v]) since = 0; if(G.bar[v]) stop += BARRIER_S }
     since += len; sec += stop; push(ac); push(bc);
     const nm = G.name[e] >= 0 ? G.names[G.name[e]] : CLS_NAME[G.cls[e]];
-    if(len > 0.5 || n === 1) segs.push({len, sec, name:nm, walk:isWalk, why: b & E_STEPS ? 'steps' : isWalk ? 'footpath' : '', cls:G.cls[e], way:G.way[e], a:ac, b:bc, main: G.cls[e] === 0 && !isWalk});
-    dist0 += len; dur += sec; if(G.cls[e] === 0 && !isWalk) mainM += len; pe = e;
+    if(len > 0.5 || n === 1) segs.push({len, sec, name:nm, walk:isWalk, why: b & E_STEPS ? 'steps' : isWalk ? 'footpath' : '', cls:G.cls[e], way:G.way[e], a:ac, b:bc, main: G.cls[e] === 0 && !isWalk, rb: !!G.rb[e] && !isWalk, exits: G.rb[e] ? exitsAt(e, i < n - 1 ? path[i+1].e : -1) : 0});
+    dist0 += len; dur += sec; if(G.cls[e] === 0 && !isWalk) mainM += len; pe = e; clock.push([dist0, dur]);
   }
   const le = path[n-1].e, endC = coords[coords.length-1], gap = hav(to.lon, to.lat, endC[0], endC[1]);
   // walk-the-bike stretches, with where they start along the route
@@ -552,30 +554,34 @@ function build(path, from, to, ms){
     at += s.len;
   }
   const steps = makeSteps(segs);
-  return {geometry:{type:'LineString', coordinates:coords}, distance:dist0, duration:dur, legs:[{steps}], mainPct: dist0 ? Math.round(mainM / dist0 * 100) : 0,
+  return {geometry:{type:'LineString', coordinates:coords}, distance:dist0, duration:dur, legs:[{steps}], clock, marks, mainPct: dist0 ? Math.round(mainM / dist0 * 100) : 0,
     walks: walks.filter(w => w.len >= 8), local:true, named:true, quiet:false, edges:path.map(p => p.virt ? -1 - p.virt.id : p.e), endName: le != null && G.name[le] >= 0 ? G.names[G.name[le]] : '', toDoor:Math.round(gap), side:to.side && le != null ? sideOn(le, to.side) : '', shutPark:path.some(p => p.e != null && (G.bits[p.e] & E_SHUT)), shortcuts:path.filter(p => p.virt).length, unproven:path.filter(p => p.virt && !okVirt(p.virt)).length, startAt:path.startAt || 0, mainLights};
 }
+/* roads you could leave a roundabout by at the end of this bit of it, for "take the second exit": streets, and whichever way you're really taking */
+function exitsAt(e, next){ const v = G.to[e], seen = new Set(); let c = 0; for(let f = G.off[v]; f < G.off[v+1]; f++){ if(G.rb[f] || G.to[f] === G.from[e] || seen.has(G.to[f])) continue; if(f !== next && (G.cls[f] > 2 || (G.bits[f] & (E_WALK | E_X)))) continue; seen.add(G.to[f]); c++ } return c }
 /* turns at every junction where you change way and actually turn (or the street name changes) */
 function makeSteps(segs){
   if(!segs.length) return [];
   // group edges of the same way (and same walk state) into legs
   const legs = [];
+  { let i = segs.findIndex(s => !s.rb), z = segs.length - 1; while(z >= 0 && segs[z].rb) z--; segs = segs.map((s, k) => s.rb && (i < 0 || k < i || k > z) ? {...s, rb:false} : s) } // starting or stopping on one: it's just a road
   for(const s of segs){
     const l = legs[legs.length-1];
-    if(l && l.way === s.way && l.walk === s.walk){ l.len += s.len; l.sec += s.sec; l.end = s.b; l.endPrev = s.a2 || s.a; continue }
-    legs.push({way:s.way, name:s.name, walk:s.walk, why:s.why, len:s.len, sec:s.sec, start:s.a, startNext:s.b2 || s.b, end:s.b, endPrev:s.a2 || s.a, segs:[s]});
+    if(l && s.rb && l.rb){ l.len += s.len; l.sec += s.sec; l.end = s.b; l.endPrev = s.a; l.exits += s.exits; l.segs.push(s); continue }
+    if(l && !l.rb && !s.rb && l.way === s.way && l.walk === s.walk){ l.len += s.len; l.sec += s.sec; l.end = s.b; l.endPrev = s.a2 || s.a; continue }
+    legs.push({way:s.way, name:s.name, walk:s.walk, why:s.why, len:s.len, sec:s.sec, start:s.a, startNext:s.b2 || s.b, end:s.b, endPrev:s.a2 || s.a, segs:[s], rb:!!s.rb, exits:s.exits || 0});
   }
   // fold tiny bits (a few metres of crossing or cycle-path link) into the next leg, so there are no "turn onto the cycle path (5 m)" calls
   for(let i = legs.length - 2; i >= 0; i--){
     const l = legs[i];
-    if(l.len < 30 && i < legs.length - 1){ const nx = legs[i+1];
+    if(l.len < 30 && i < legs.length - 1 && !l.rb && !legs[i+1].rb){ const nx = legs[i+1];
       if(i === 0 || l.walk === nx.walk){ nx.len += l.len; nx.sec += l.sec; nx.start = l.start; nx.startNext = l.startNext; nx.segs = [...l.segs, ...nx.segs]; legs.splice(i, 1) } }
   }
   // the same street over several bits: one leg
   const canon = x => (x || '').replace(/[’`]/g, "'").toLowerCase();
   for(let i = legs.length - 1; i > 0; i--){
     const a = legs[i-1], b = legs[i];
-    if(a.walk === b.walk && canon(a.name) === canon(b.name) && Math.abs(angDiff(bearing(a.endPrev[0], a.endPrev[1], a.end[0], a.end[1]), bearing(b.start[0], b.start[1], b.startNext[0], b.startNext[1]))) < 35){
+    if(!a.rb && !b.rb && a.walk === b.walk && canon(a.name) === canon(b.name) && Math.abs(angDiff(bearing(a.endPrev[0], a.endPrev[1], a.end[0], a.end[1]), bearing(b.start[0], b.start[1], b.startNext[0], b.startNext[1]))) < 35){
       a.len += b.len; a.sec += b.sec; a.end = b.end; a.endPrev = b.endPrev; a.segs.push(...b.segs); legs.splice(i, 1) }
   }
   // turn direction: measured ~20 m before and after the junction, not on the tiny last/first bit
@@ -589,7 +595,11 @@ function makeSteps(segs){
   let cur = out[0];
   for(let i = 0; i < legs.length; i++){
     const l = legs[i];
-    if(i > 0){
+    if(l.rb){ // round it and off: one instruction, given at the way in, with the way you end up going
+      const nx = legs[i+1], turn = angDiff(brgIn(legs[i-1]), brgOut(nx)), a = Math.abs(turn), side = turn < 0 ? 'left' : 'right';
+      cur = {maneuver:{type:'roundabout', exit:Math.max(1, l.exits), modifier:a > 165 ? 'uturn' : a >= 35 ? side : 'straight', location:l.start}, name:nx.name, distance:0, duration:0, walk:false};
+      out.push(cur);
+    } else if(i > 0 && !legs[i-1].rb){
       const turn = angDiff(brgIn(legs[i-1]), brgOut(l)), a = Math.abs(turn);
       const sameName = l.name && canon(l.name) === canon(legs[i-1].name);
       const walkChange = l.walk !== legs[i-1].walk;
@@ -616,7 +626,7 @@ R.routes = function(from, to, o = {}){
   const S = starts(from, o.brg, o); let T = ends(to, o); if(!S.length || (!MOT && !T.length)) return null;
   if(MOT && !(T.length && searchE(S, T, {mode:'fast', ms, to}))){ T = nearEnds(S, to, o); if(!T.length) return null }
   const noT = new Map();
-  const run = (mode, pen, own, mainSig) => { const p = searchE(S, T, {mode, ms, pen, noT:noT.size ? noT : null, to, dark:o.dark, shut:o.shut, dusk:o.dusk, allHours:o.allHours, offroad:o.offroad, own, mainSig}); return p ? build(p, from, to, ms) : null };
+  const run = (mode, pen, own, mainSig) => { const p = searchE(S, T, {mode, ms, pen, noT:noT.size ? noT : null, to, dark:o.dark, shut:o.shut, dusk:o.dusk, allHours:o.allHours, offroad:o.offroad, own, mainSig, shun:o.shun}); return p ? build(p, from, to, ms) : null };
   if(to.side) for(let i = 0; i < 8; i++){ const r = run('fast'), f = r && flips(r); if(!f) break; noT.has(f[0]) || noT.set(f[0], new Set()); noT.get(f[0]).add(f[1]) } // left-hand side by riding round, never by turning back
   const fast = run('fast'), quiet = o.lean ? null : run('quiet'), calm = o.shift && !o.lean ? run('nomain') : null; // lean: just the one to ride, for the offer function
   if(!fast && !quiet) return null;
