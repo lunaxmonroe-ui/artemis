@@ -53,7 +53,11 @@ Deno.serve(async (req: Request) => {
   try {
     const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     const me = (await rows("offer_setup?select=user_id,waits,rules,gkey,busy,shift&key_hash=eq." + hash))[0]; if (!me) return reply("check", "Shortcut key not known", "Check it yourself. The Shortcut key is missing or wrong");
-    const who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000), out0 = B.areaOf(lib, text);
+    const who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000);
+    // Uber's stop list, not an offer: kept only until Artemis loads it (it deletes the row), an hour at most
+    if (lib.O.trip(text)) { await db("offers?" + who + "&answer->>code=eq.stops&created_at=lt." + new Date(Date.now() - 36e5).toISOString(), { method: "DELETE" }).catch(() => {});
+      const r = await db("offers", { method: "POST", body: JSON.stringify({ user_id: me.user_id, ok: null, answer: { ok: null, code: "stops" }, card: text, took_ms: Math.round(performance.now() - t0) }) }); return r.ok ? reply("stops", "Tap to open Artemis", "Stops read. Open Artemis") : reply("check", "Couldn't send the stops", "Couldn't send the stops. Scan the screenshot in Artemis") }
+    const out0 = B.areaOf(lib, text);
     const [doors, jobs, photos, done, recent] = await Promise.all([rows("saved_doors?select=*&limit=2000&" + who), rows("jobs?select=restaurant,wait_min,vehicle,created_at,pickup_door_lat,pickup_door_lon&order=created_at.desc&limit=500&" + who), rows("door_photos?select=label,match_address,match_key,lat,lon,photo_path,view&limit=1000&" + who).catch(() => []), rows("offer_log?select=pred_min,pred,real_min&vehicle=eq.bicycle&real_min=not.is.null&pred_min=not.is.null&order=at.desc&limit=40&" + who).catch(() => []), rows("offer_log?select=at,pay,uber_min&source=eq.scan&pay=not.is.null&order=at.desc&limit=30&at=gte." + new Date(Date.now() - B.BUSY_MIN * 6e4).toISOString() + "&" + who).catch(() => []), within(load(), 3500), within(area(out0), 3500), within(flat(out0), 1500)]);
     const t1 = performance.now(), num = (v: unknown) => v == null || v === "" ? null : Number(String(v).replace(",", ".")), lat = num(b.lat), lon = num(b.lon);
     const ask = (go: boolean) => B.answer(lib, { text, me: lat && lon ? { lat, lon } : null, doors, jobs, waits: me.waits, ms: lib.O.SPEED, rules: me.rules, busy: me.busy, shift: me.shift, k: lib.O.learnK(done), recent, now: new Date(), ready: go });

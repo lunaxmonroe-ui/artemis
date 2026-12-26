@@ -115,11 +115,14 @@ function asNum(t, strict){
   const f = [...t.toUpperCase()].map(toD).join(''); m = f.match(/^(\d{1,4})$/); return m ? {num:String(+m[1]), fix:1} : null;
 }
 A.parse = function(text, typed){ const L = A.parseAll(text, typed); return L[0] || null };
+/* what text readers and Uber's maps do to an address, undone: "Woburn PI" = Pl, "366 - 368" and "251/252" = one building, and road signs off the map (E15, A503) aren't postcodes */
+const tidy = A.tidy = text => { const L = String(text || '').split('\n'); return L.map((l, i) => { if(/^\W*(?:E15|A\d{1,4}(?:\(M\))?|LIMIT)\W*$/.test(l) && !/london\W*$/i.test(L[i-1] || '')) return '';
+  return l.replace(/([A-Za-z]{3,}) P[I1|](?=\s*(?:[,.]|$))/g, '$1 Pl').replace(/(^|[\s,])(\d{1,4})\s+[-–]\s+(\d{1,4})(?=\s+[A-Z][a-z])/g, (m, a, x, y) => +y > +x && y - x <= 40 ? `${a}${x}-${y}` : m).replace(/(^|[\s,])(\d{2,4})\/(\d{2,4})(?=\s+[A-Z][a-z])/g, (m, a, x, y) => +x >= 20 && +y > +x && y - x <= 8 ? `${a}${x}-${y}` : m) }).join('\n') };
 /* every address that could be in this text, best first: {num, flat, street, block, name, pc, score, line}. typed: she wrote the building's name herself, so it's never swapped for a similar one */
 A.parseAll = function(text, typed){
   if(!D) return [];
   const labelled = /\bf[li1]at\s*\/\s*(?:unit\s*\/\s*floor|suite)\b/i.test(text || ''); // Uber's own label for the flat: what's typed there can be all small letters
-  text = String(text || '').replace(/\bbuilding name\s*[:;]\s*/gi, '').replace(/\bf[li1]at\s*\/\s*(?:unit\s*\/\s*floor|suite)\s*[:;]?\s*(?:(?:flat|unit|apartment|apt)\s+)?/gi, 'Flat ').replace(/\bstreet number and name\s*[:;]\s*/gi, ''); // the labels on Uber's drop-off screen
+  text = tidy(text).replace(/\bbuilding name\s*[:;]\s*/gi, '').replace(/\bf[li1]at\s*\/\s*(?:unit\s*\/\s*floor|suite)\s*[:;]?\s*(?:(?:flat|unit|apartment|apt)\s+)?/gi, 'Flat ').replace(/\bstreet number and name\s*[:;]\s*/gi, ''); // the labels on Uber's drop-off screen
   const lines = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.replace(/[|•·®©™_*~]+/g, ' ').trim()).filter(Boolean), toks = [];
   lines.forEach((l, li) => { for(const m of l.matchAll(/[A-Za-z0-9][A-Za-z0-9'.]*(?:[-–][A-Za-z0-9']+)*|[,;:]/g)){ const raw = m[0]; if(/^[,;:]$/.test(raw)){ if(toks.length) toks[toks.length-1].cut = true } else toks.push({raw:raw.replace(/\.+$/, ''), li, cut:false}) } });
   const n = toks.length, pcs = [], out = [];
@@ -195,7 +198,7 @@ A.parseAll = function(text, typed){
     if(!(alone && isF) && (!ar || keep.some(k => (q <= k.j && k.i <= j) || Math.abs(k.line - toks[q].li) <= 1 || (k.name || k.block) === name))) continue;
     keep.push({num:'', flat:fl, street:'', block:'', name, pc:'', area:ar, score:2, line:toks[q].li, i:q, j, e:0}); if(alone && isF) break }
   // "14 Wells Square / London, WC1X 0": Uber cut the postcode short, but half of it still says which area (and that it's an address)
-  for(const o of keep) if(!o.pc && o.street){ const ar = areaAt(lines, o.line, fitsStreet(o.street)); if(ar){ o.area = ar; o.score += 1 } }
+  for(const o of keep) if(!o.pc && o.street){ let ar = areaAt(lines, o.line, fitsStreet(o.street)); if(!ar){ const k = key(o.street); for(let i = o.line + 1; i < lines.length && !ar; i++) if(key(lines[i]).includes(k)) ar = areaAt(lines, i, fitsStreet(o.street)) } /* read more than once: a later look may have got it */ if(ar){ o.area = ar; o.score += 1 } }
   return keep;
 };
 /* the half postcode on an address's own line or the two below it: "WC1X 0", "WCIX O", "N7". '' if none, or a whole postcode is there */
@@ -213,15 +216,25 @@ const fitsStreet = name => { const s = name && D.street.get(key(name)); return s
 /* which end the screen files this address under: Uber's lists say "Pick-up +1 order" or "Drop-off · 1 order" above each one. '' if no heading */
 const HEAD = /^\W*(?:(pick[\s-]?up|collect(?:ion)?)|(drop[\s-]?off|deliver(?:y)?(?: to)?))\b/i;
 /* the "Expected by 18:38" Uber puts under this address's own heading -> '18:38', or '' */
-A.byIn = function(text, a){ const L = String(text || '').split(/\n+/).map(l => l.trim()).filter(Boolean), head = l => HEAD.test(l) && !/\bby\b|\bin store\b/i.test(l), at = whereIn(L, a), T = l => { const m = /\bexpected\s*(?:by|at)?\W*([\dOo]{1,2})\s*[:.]\s*([\dOo]{2})\s*([ap])?/i.exec(l); if(!m) return ''; let h = +m[1].replace(/o/gi, '0'); const n = +m[2].replace(/o/gi, '0'); if(m[3]) h = h % 12 + (/p/i.test(m[3]) ? 12 : 0); return h < 24 && n < 60 ? String(h).padStart(2, '0') + ':' + String(n).padStart(2, '0') : '' };
+A.byIn = function(text, a){ const L = tidy(text).split(/\n+/).map(l => l.trim()).filter(Boolean), head = l => HEAD.test(l) && !/\bby\b|\bin store\b/i.test(l), at = whereIn(L, a), T = l => { const m = /\bexpected\s*(?:by|at)?\W*([\dOo]{1,2})\s*[:.]\s*([\dOo]{2})\s*([ap])?/i.exec(l); if(!m) return ''; let h = +m[1].replace(/o/gi, '0'); const n = +m[2].replace(/o/gi, '0'); if(m[3]) h = h % 12 + (/p/i.test(m[3]) ? 12 : 0); return h < 24 && n < 60 ? String(h).padStart(2, '0') + ':' + String(n).padStart(2, '0') : '' };
   if(at >= 0) for(let i = at; i >= Math.max(0, at - 8); i--){ const t = T(L[i]); if(t) return t; if(head(L[i])) return '' }
   const all = [...new Set(L.map(T).filter(Boolean))]; return all.length === 1 && L.filter(head).length < 2 ? all[0] : '' }; // one stop on its own screen
 const whereIn = (L, a) => { const flat = x => x.toUpperCase().replace(/[^A-Z0-9]/g, ''), st = a.street ? key(a.street) : '', bk = a.block ? key(a.block) : '', pc = a.pc ? flat(a.pc) : '';
-  return L.findIndex(l => { const k = key(l); return (st && k.includes(st)) || (bk && k.includes(bk)) || (pc && flat(l).replace(/(?<=[A-Z])I(?=\d|[A-Z]?\d)/g, '1').includes(pc)) }) };
+  const K = L.map(l => key(l)), num = a.num ? new RegExp('(^|[^0-9])' + String(a.num).replace(/[^0-9A-Za-z-]/g, '').replace('-', '\\s*[-–]\\s*') + '([^0-9]|$)', 'i') : null, first = f => { for(let i = 0; i < L.length; i++) if(f(i)) return i; return -1 };
+  const isPc = i => pc && flat(L[i]).replace(/(?<=[A-Z])I(?=\d|[A-Z]?\d)/g, '1').includes(pc);
+  for(const f of [i => st && num && K[i].includes(st) && num.test(L[i]), isPc, i => st && K[i].includes(st), i => bk && K[i].includes(bk)]){ const i = first(f); if(i >= 0) return i } return -1 }; // the number and street together first: a street can be on the page twice, and a block can share its name with the area
 A.roleIn = function(text, a){
-  const L = String(text || '').replace(/[‘’]/g, "'").split(/\n+/).map(l => l.trim()).filter(Boolean), at = whereIn(L, a); if(at < 0) return '';
+  const L = tidy(text).replace(/[‘’]/g, "'").split(/\n+/).map(l => l.trim()).filter(Boolean), at = whereIn(L, a); if(at < 0) return '';
   for(let i = at; i >= Math.max(0, at - 8); i--){ const m = L[i].match(HEAD); if(m && !/\bby\b|\bin store\b/i.test(L[i])) return m[1] ? 'pickup' : 'drop' }
+  if(!A.heads(text)) for(let i = at + 1; i < Math.min(L.length, at + 17); i++){ const m = /^\W*(?:(pick)[\s-]?up|drop[\s-]?off)\s+(?:\d+\s+)?orders?\b/i.exec(L[i]); if(m) return m[1] ? 'pickup' : 'drop' } // one stop's own screen says it underneath: "Drop off 1 order". Never on a list, where the next heading down is the next stop's
   return '' };
+/* how many stops Uber's list shows, by their headings with an address under them. More than were read = one was missed */
+A.heads = function(text){ const L = tidy(text).split(/\n+/).map(l => l.trim()).filter(Boolean); return L.filter((l, i) => HEAD.test(l) && /\border/i.test(l) && L.slice(i + 1, i + 7).some(x => /^address\b/i.test(x))).length };
+/* the addresses worth using, top to bottom: whole ones, and any with a street and postcode under its own heading, even with no house number ("NW1 8EU / Ferdinand Street") */
+A.stops = function(best, text){ const top = Math.max(0, ...best.map(a => a.score)), whole = a => (a.pc || (a.area && a.street)) && (a.num || a.block), real = a => !!(a.pc && D && D.pcc[a.pc]), L = [];
+  for(const a of best.filter(a => whole(a) && a.score >= top - 6)){ const k = L.findIndex(b => b.num && b.num === a.num && b.street === a.street && (!real(a) || !real(b))); if(k < 0) L.push(a); else { const line = Math.min(a.line, L[k].line); if(real(a) && !real(L[k])) L[k] = a; L[k].line = line } } // the same house read twice, once with the postcode misread
+  if(A.heads(text) > 1) for(const a of best) if(!L.includes(a) && !a.block && real(a) && A.roleIn(text, a) && !L.some(b => b.pc === a.pc || Math.abs(b.line - a.line) <= 1 || (a.street && b.street === a.street))){ if(!a.street){ const Z = tidy(text).split(/\n+/).map(l => l.trim()).filter(Boolean), at = whereIn(Z, a), m = /^([A-Z][A-Za-z'’. -]{3,30}?),?\s*London\b/.exec(Z[at+1] || ''); if(m && STREETY.test(key(m[1]))) a.street = m[1].trim() } L.push(a) } // "NW1 8EU / Ferdinand Street, London"
+  return L.length ? L.sort((a, b) => a.line - b.line) : best.slice(0, 1) };
 /* the street a building's way in is on, when it isn't the address's own: "Entrance on Killick Street" in the customer's note, or the
    street written after a block's name ("Bonington House, Killick Street"). Only a real street that runs right by the building (q) counts. '' if none */
 const CUE = /^(entrance|entry|enter|access|door|doors|gate|gates|buzzer|intercom)$/, PREP = /^(on|from|via|off|in|through|along|facing|onto|at)$/, NOT = /^(not|no|dont|isnt|never|avoid|closed|locked|blocked|opposite|wrong)$/;

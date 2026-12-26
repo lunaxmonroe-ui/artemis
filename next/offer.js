@@ -6,10 +6,10 @@ const O = {}, KX = 69200, KY = 110540;
 O.RULES = {ride:3.5, perHour:12, minPay:3, climb:25}; // ride: £ for every 10 minutes of riding, to the pickup and on to the door. perHour: with the waiting as well, so a slow job doesn't slip through
 // and the drop-off has to be in the zone or just outside it, however short the trip. climb: metres gained in the steepest 1 km. In the zone it's 24 or less on the rides tried; Dartmouth Park Hill and Crouch Hill are 26 or more
 
-/* her work zone. North edge stops at the foot of Dartmouth Park Hill, Highgate Hill and Crouch Hill */
+/* her work zone. North edge stops at the foot of Dartmouth Park Hill, Highgate Hill and Crouch Hill. West edge takes in all of Chalk Farm and Primrose Hill's streets (Luna, 26 Dec 2026), and stops where Haverstock Hill and Fitzjohn's Avenue climb */
 O.ZONE = [[-0.1366,51.5664],[-0.1335,51.5668],[-0.1290,51.5695],[-0.1235,51.5718],[-0.1195,51.5718],[-0.1166,51.5703],[-0.1050,51.5705],[-0.0905,51.5748],[-0.0722,51.5660],[-0.0680,51.5560],[-0.0660,51.5460],
 [-0.0700,51.5360],[-0.0705,51.5260],[-0.0720,51.5215],[-0.0760,51.5200],[-0.0880,51.5185],[-0.0960,51.5170],[-0.1050,51.5160],[-0.1115,51.5190],[-0.1180,51.5240],
-[-0.1290,51.5262],[-0.1365,51.5300],[-0.1460,51.5360],[-0.1530,51.5400],[-0.1585,51.5440],[-0.1555,51.5482],[-0.1490,51.5530],[-0.1400,51.5563],[-0.1380,51.5572],[-0.1380,51.5645],[-0.1366,51.5664]];
+[-0.1290,51.5262],[-0.1365,51.5300],[-0.1460,51.5360],[-0.1530,51.5378],[-0.1600,51.5385],[-0.1660,51.5405],[-0.1665,51.5438],[-0.1605,51.5462],[-0.1555,51.5482],[-0.1490,51.5530],[-0.1400,51.5563],[-0.1380,51.5572],[-0.1380,51.5645],[-0.1366,51.5664]];
 O.inZone = (p, Z = O.ZONE) => { let c = false; for(let i = 0, j = Z.length - 1; i < Z.length; j = i++){ const a = Z[i], b = Z[j]; if((a[1] > p.lat) !== (b[1] > p.lat) && p.lon < (b[0] - a[0]) * (p.lat - a[1]) / (b[1] - a[1]) + a[0]) c = !c } return c };
 
 /* just outside it: flat, busy with food places and next to the zone, so a drop there still has another job at the end. Measured: mostly 36 or more shops within 400 m, under 20 m of climb in any 1 km from Holloway.
@@ -54,6 +54,10 @@ const LOOK = {'З':3, 'з':3, 'О':0, 'о':0, 'O':0, 'б':6, 'Ч':4}; // Russian
 O.seen = text => { const L = String(text || '').split(/\n+/).map(l => l.trim()), head = L.some(l => l.length < 22 && /(?:^|\s)delivery\s*(?:\(\d\))?$/i.test(l)), go = L.some(l => /^confirm\W*$/i.test(l)), o = O.read(text), t = o.mi != null; return t && (head || go || (o.pay && o.drop && !o.part)) ? 'yes' : t || head && go ? 'part' : '' };
 /* may the text be kept? A whole card, or a part of one that can only be an offer: miles with a £, or Uber's own notes. So a card it couldn't read can be looked into */
 O.keep = text => { const s = O.seen(text), L = String(text || '').split(/\n+/).map(l => l.trim()); return s === 'yes' || s === 'part' && ((O.read(text).mi != null && /£/.test(text)) || L.some(l => /must verify\b|return[- ]eligible|^\W*\d drop.?offs?\W*$/i.test(l))) };
+/* one of Uber's own job screens, not an offer: the stop list, or one stop. Then the text goes to Artemis to load, and isn't judged */
+O.trip = text => { const L = String(text || '').split(/\n+/).map(l => l.trim()).filter(Boolean); if(O.seen(text)) return false;
+  const list = L.some((l, i) => /^\W*(?:pick[\s-]?up|drop[\s-]?off)\b.*\border/i.test(l) && L.slice(i + 1, i + 7).some(x => /^address\b/i.test(x))), one = L.some(l => /^\W*(?:pick[\s-]?up|drop[\s-]?off)\s+\d+\s+orders?\b/i.test(l)) && L.some(l => /^expected\s*by\b|^\W*verify\b|^help and support|^\W*pin (?:code )?requir|looking for your customer/i.test(l));
+  return list || one };
 O.read = text => {
   const L = String(text || '').replace(/£\s*[\dЗзОоOбЧ.,]+/g, m => m.replace(/[ЗзОоOбЧ]/g, c => LOOK[c])).split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join('\n');
   const T = /(?:([\dIl|]{1,2})?\s*(h(?:rs?|ours?)?)\b\.?\s*)?(?:(\d{1,3})\s*mins?\b\.?)?\s*\(?\s*\+?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, timed = l => { const m = T.exec(l); return m && (m[2] || m[3]) ? m : null }, at = L.findIndex(timed), t = at >= 0 ? timed(L[at]) : null, num = s => +s.replace(',', '.');
@@ -67,7 +71,8 @@ O.read = text => {
   if(at < 0) return o;
   const end = L.findIndex((l, i) => i > at && /^confirm$/i.test(l)), B = (end < 0 ? L.slice(at + 1) : L.slice(at + 1, end)).filter(l => { const h = /^\W*(\d) drop.?o[ft]{1,2}s?$/i.exec(l); if(h) o.hidden = +h[1]; return !h && !/^\W*.{0,2}$/.test(l) && !/\bdelivery\s*\(\d\)$/i.test(l) || /^\d[A-Z]{2}$/i.test(l) });
   const single = !n && !o.hidden && L.slice(0, at).some(l => /\bdelivery$/i.test(l)); // "Delivery" with no (2) after it, and no hidden drop-off: one restaurant, even if its name takes two lines
-  let from = -1, to = -1; for(let i = 0; i < B.length; i++){ if(!B[i].includes(',')) continue; for(let j = i; j < Math.min(B.length, i + 4); j++) if(PC.test(fixPc(B.slice(i, j + 1).join(' ')))){ from = i; to = j; break } if(from >= 0) break }
+  const wrap = i => /\([^()]{3,},[^()]*$/.test(B[i] || '') && /^[^(]*\)/.test(B[i+1] || ''), inName = i => wrap(i) || wrap(i - 1); // a restaurant's brackets over two lines: "Greggs (Kentish Town, 311 / Kentish Town )" isn't the drop-off
+  let from = -1, to = -1; for(let i = 0; i < B.length; i++){ if(!B[i].includes(',') || inName(i)) continue; for(let j = i; j < Math.min(B.length, i + 4); j++) if(PC.test(fixPc(B.slice(i, j + 1).join(' ')))){ from = i; to = j; break } if(from >= 0) break }
   if(from >= 0){ const s = fixPc(B.slice(from, to + 1).join(' ')), m = PC.exec(s); o.drop = s.slice(0, m.index + m[0].length) }
   else for(let i = B.length - 1; i > 0 && from < 0; i--) for(const j of [i, i + 1]){ // "Durham Rd, London", maybe with half a postcode: Uber often leaves the number and postcode off when there are two orders
     const s = B[j] == null || !B[i].includes(',') ? '' : fixPc(B.slice(i, j + 1).join(' ')), m = /^\W*([^,£]*[a-z]{3}[^,£]*,(?:[^,]+,)?\s*London)\b(?:,?\s*([A-Z]{1,2}\d[A-Z\d]?)(?:\s+\d)?)?(?:,?\s*(?:UK|GB))?\W*$/i.exec(s); if(m){ from = i; to = j; o.drop = m[1] + (m[2] ? ', ' + m[2].toUpperCase() : ''); o.part = true; break } }
