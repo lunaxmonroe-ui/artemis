@@ -60,7 +60,7 @@ N.find = function(text, L, o = {}){
 /* the shop's name without its branch, and what the card says about the branch: "Costa Coffee (Upper Caledonian Road 2)" -> "Costa Coffee", ["Upper Caledonian Road"] */
 N.split = text => { const s = String(text || '').split(/\s*•/)[0].replace(/[®™©]/g, ''), tags = [...s.matchAll(/\(([^)]*)\)?/g)].map(m => m[1]), bits = s.replace(/\([^)]*\)?/g, ' ').split(/\s+[-–|]\s+/);
   return {shop:bits[0].replace(/\s+/g, ' ').trim(), tags:[...tags.flatMap(t => t.split(/\s+[-–|]\s+/)), ...bits.slice(1)].map(t => t.replace(/\b\d+\s*$/, '').replace(/\s+/g, ' ').trim()).filter(t => /[a-z]{4}/i.test(t) && !/^london$/i.test(t))} };
-const ROADS = /\b(road|rd|street|st|lane|avenue|ave|market|hill|way|row|parade|high road)$/i, MORE = [['Islington', 51.5380, -0.1030], ['Camden', 51.5390, -0.1426], ['St Johns Wood', 51.5347, -0.1740], ['Marylebone', 51.5205, -0.1550]];
+const ROADS = /\b(road|rd|street|st|lane|avenue|ave|market|hill|way|row|parade|high road)$/i, MORE = [['Islington', 51.5380, -0.1030], ['Camden', 51.5390, -0.1426], ['St Johns Wood', 51.5347, -0.1740], ['Marylebone', 51.5205, -0.1550]]; N.MORE = MORE;
 /* is this spot the branch the card names? true, false (it's somewhere else), or null (no branch named, or not a place we know).
    o: {lines:street name -> its shape, places:[[name, lat, lon]]}. A road it names has to be within 150 m, an area within 1.8 km: shared kitchens sit that far from the place they're named after */
 N.branch = (text, p, o = {}) => { const {tags} = N.split(text); let known = false; const all = [...(o.places || []), ...MORE];
