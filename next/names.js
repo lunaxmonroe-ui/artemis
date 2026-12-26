@@ -57,5 +57,21 @@ N.find = function(text, L, o = {}){
   }
   return [];
 };
+/* the shop's name without its branch, and what the card says about the branch: "Costa Coffee (Upper Caledonian Road 2)" -> "Costa Coffee", ["Upper Caledonian Road"] */
+N.split = text => { const s = String(text || '').split(/\s*•/)[0].replace(/[®™©]/g, ''), tags = [...s.matchAll(/\(([^)]*)\)?/g)].map(m => m[1]), bits = s.replace(/\([^)]*\)?/g, ' ').split(/\s+[-–|]\s+/);
+  return {shop:bits[0].replace(/\s+/g, ' ').trim(), tags:[...tags.flatMap(t => t.split(/\s+[-–|]\s+/)), ...bits.slice(1)].map(t => t.replace(/\b\d+\s*$/, '').replace(/\s+/g, ' ').trim()).filter(t => /[a-z]{4}/i.test(t) && !/^london$/i.test(t))} };
+const ROADS = /\b(road|rd|street|st|lane|avenue|ave|market|hill|way|row|parade|high road)$/i, MORE = [['Islington', 51.5380, -0.1030], ['Camden', 51.5390, -0.1426], ['St Johns Wood', 51.5347, -0.1740], ['Marylebone', 51.5205, -0.1550]];
+/* is this spot the branch the card names? true, false (it's somewhere else), or null (no branch named, or not a place we know).
+   o: {lines:street name -> its shape, places:[[name, lat, lon]]}. A road it names has to be within 150 m, an area within 1.8 km: shared kitchens sit that far from the place they're named after */
+N.branch = (text, p, o = {}) => { const {tags} = N.split(text); let known = false; const all = [...(o.places || []), ...MORE];
+  for(const t of tags){ const w = t.split(' '), road = [], k = ' ' + N.words(t).join(' ') + ' ', at = all.filter(x => k.includes(' ' + N.words(x[0]).join(' ') + ' ')), off = Math.min(Infinity, ...at.map(x => M(p, {lat:x[1], lon:x[2]}))); for(let i = 0; i < w.length; i++) for(let j = i + 1; j <= w.length; j++){ const v = w.slice(i, j).join(' '); if(j - i > 1 && ROADS.test(v)) road.push(v) }
+    const by = v => { const L = (o.lines && o.lines(v) || []).flat(); if(!L.length) return null; let b = 1e9; for(let i = 0; i < L.length; i++) b = Math.min(b, M(p, {lon:L[i][0], lat:L[i][1]})); return b };
+    if(road.length){ const D = road.map(by).filter(d => d != null); if(D.length){ known = true; if(Math.min(...D) <= 150 || off <= 400) return true; continue } } // a road beats an area, unless it's right by the station of that name: Chancery Lane, but not 640 m away like Caledonian Road
+    const d = by(t + ' road'); if(d != null && d <= 150) return true; // "McDonald's - Seven Sisters" is on Seven Sisters Road
+    if(at.length){ known = true; if(off <= 1800) return true } }
+  return known ? false : null };
+/* the same shop, word for word? Search also offers near misses, and "Wicked Burger" isn't Wickes */
+N.sameShop = (card, found) => { const core = v => N.words(N.split(v).shop).filter(t => !NOISE.has(t) && !/^\d+$/.test(t)), a = core(card), b = core(found), main = L => { const m = L.filter(t => !EXTRA.has(t)); return m.length ? m : L }, A = main(a), Q = main(b); if(!A.length || !Q.length) return false;
+  if(a.join('') === b.join('')) return true; const [s, l] = A.length <= Q.length ? [A, Q] : [Q, A]; return s.every(t => l.includes(t)) };
 if(typeof module !== 'undefined' && module.exports) module.exports = N; else root.ArtemisNames = N;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -465,22 +465,22 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612290400"></script>
-<script src="bays.js?v=202612290400"></script>
-<script src="router.js?v=202612290400"></script>
-<script src="speeds.js?v=202612290400"></script>
-<script src="coord.js?v=202612290400"></script>
-<script src="address.js?v=202612290400"></script>
-<script src="names.js?v=202612290400"></script>
-<script src="doors.js?v=202612290400"></script>
-<script src="aim.js?v=202612290400"></script>
-<script src="shift.js?v=202612290400"></script>
-<script src="photo.js?v=202612290400"></script>
-<script src="offer.js?v=202612290400"></script>
+<script src="vehicles.js?v=202612290500"></script>
+<script src="bays.js?v=202612290500"></script>
+<script src="router.js?v=202612290500"></script>
+<script src="speeds.js?v=202612290500"></script>
+<script src="coord.js?v=202612290500"></script>
+<script src="address.js?v=202612290500"></script>
+<script src="names.js?v=202612290500"></script>
+<script src="doors.js?v=202612290500"></script>
+<script src="aim.js?v=202612290500"></script>
+<script src="shift.js?v=202612290500"></script>
+<script src="photo.js?v=202612290500"></script>
+<script src="offer.js?v=202612290500"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612290400';
+const VERSION = '202612290500';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -5515,7 +5515,7 @@ async function askTwo(){ if(!flow.drop || !flow.dr2) return; twoShow(); const A 
 /* delivered the first: the second is its own job in the log, from the same restaurant */
 function nextDrop(p, job, was){ dlJob = {id:uid(), restaurant:job.restaurant, pickedUp:Date.now(), pkArrived:null, pkBike:null, pkDoor:job.pkDoor, trace:me ? [[r5(me.lon), r5(me.lat), 0]] : [], eta:null}; dlSave(); stage('drop', {drop:placeOf(p), dr2:null, second:true, was:was || null, done:null, door:null, at:null, nope:null}) }
 /* an add-on she took: its restaurant and drop-off join the job she's on */
-async function addOrder(o){ const k = await offerPickup(o.answer.pickup), name = k && k.name; let at = k && k.lat ? k : k && CO.ok(k.maybe) ? k.maybe : null; if(!at && name) at = (await within(nameSearch(name), 5000, []) || []).filter(x => !me || dist(me, x) < 4000)[0] || null;
+async function addOrder(o){ const k = await offerPickup(o.answer.pickup), name = k && k.name; let at = k && k.lat ? k : k && CO.ok(k.maybe) ? k.maybe : null; if(!at && name) at = (await pkSearch(name, 4000)).at || null;
   const d = await offerDrop(o); if(!['pickup', 'drop', 'door'].includes(flow.stage)) return offerStart(o); ohTake(o, true); const pk = at && {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon, ...(at.near ? {near:true, off:at.off, how:at.how} : {})}; flow.two = true; flow.second = false;
   if(d && !flow.dr2 && !sameStop(flow.drop, d)){ if(flow.drop) flow.dr2 = d; else { flow.drop = d; flow.hid = 1 } }
   if(!pk) toast('Added. Scan ' + (name || 'the restaurant') + '’s address: it isn’t on the map', 5000);
@@ -5912,13 +5912,19 @@ const waitTip = () => { try{ return me && OF ? window.ArtemisShift.better(S.get(
 let ohOn = false; async function ohSend(){ if(ohOn || !navigator.onLine) return; const Q = S.get('ohQ', {}), k = Object.keys(Q); if(!k.length) return; ohOn = true;
   try{ const tok = await sbToken(); if(tok) for(const sig of k){ const was = JSON.stringify(Q[sig]), u = await sbFetch('/rest/v1/offer_log?sig=eq.' + encodeURIComponent(sig), {method:'PATCH', headers:{Prefer:'return=minimal'}, body:was}, tok); if(!u.ok) break; const N = S.get('ohQ', {}); if(JSON.stringify(N[sig]) === was){ delete N[sig]; S.set('ohQ', N) } } }catch(e){} finally{ ohOn = false } }
 /* where an offer's restaurant is. Where you've collected from it before comes first, then the branch the card names, then what the offer checker found: it once took "Morley's Chicken Holloway" for the one in Chalk Farm */
+const pkCtx = () => ({lines:AR && AR.ready() ? AR.lines : null, places:OF ? [...OF.TOWN, ...OF.STATION] : []});
+/* a guess at the restaurant is checked against the branch on the card: a different one is dropped, one we can't check is asked about ("Is this Costa?") */
+const pkCheck = k => { const p = k.lat ? k : CO.ok(k.maybe) ? k.maybe : null; if(!p) return k; const b = window.ArtemisNames.branch(k.name, p, pkCtx()); if(b === false) return {...k, lat:null, lon:null, maybe:null}; return b === null && k.lat && window.ArtemisNames.split(k.name).tags.length ? {...k, lat:null, lon:null, maybe:{lat:k.lat, lon:k.lon}} : k };
+/* last try, the ordinary search: only the very same shop, at the branch on the card. It once took "Wicked Burger" for Wickes, 21 minutes away */
+async function pkSearch(name, r){ const T = window.ArtemisNames, L = (await within(nameSearch(String(name).split(/\s*•/)[0]), 5000, []) || []).filter(x => (!me || dist(me, x) < r) && T.sameShop(name, x.pickup || x.title || '')).map(x => ({x, b:T.branch(name, x, pkCtx())})).filter(x => x.b !== false), hit = L.find(x => x.b) || L[0];
+  return !hit ? {} : hit.b === null && T.split(name).tags.length ? {maybe:hit.x} : {at:hit.x} }
 async function offerPickup(k){ if(!k || !k.name) return k; const key = nameKey(k.name), c = me || HUB, said = k.lat ? k : CO.ok(k.maybe) ? k.maybe : null, use = p => ({...k, lat:p.lat, lon:p.lon, maybe:null, near:p.near, off:p.off, how:p.how});
   const past = dlLog.filter(x => x.restaurant && nameKey(x.restaurant) === key && CO.ok({lat:x.pickup_door_lat, lon:x.pickup_door_lon})).map(x => ({lat:x.pickup_door_lat, lon:x.pickup_door_lon})).filter(p => dist(c, p) < 6000).sort((a, b) => dist(c, a) - dist(c, b))[0]; if(past) return use(past);
-  try{ await Promise.all([within(packNameList(), 4000), within(foodList(), 3000), within(addrPack(), 3000)]); const F = window.ArtemisNames.find(k.name, [...NAMES_L, ...FOOD_L], {from:c, lines:AR && AR.ready() ? AR.lines : null, centre:AD && AD.ready() ? AD.centre : null});
-    if(F.there && F[0].d < 8000){ const x = F[0].n.x, p = {lat:x[2], lon:x[3], ...(x[9] ? {near:true, off:x[9], how:'fsa'} : {})}; if(!said || dist(said, p) > 300) return use(p) } }catch(e){}
+  try{ await Promise.all([within(packNameList(), 4000), within(foodList(), 3000), within(addrPack(), 3000)]); const F = window.ArtemisNames.find(k.name.split(/\s*•/)[0], [...NAMES_L, ...FOOD_L], {from:c, lines:AR && AR.ready() ? AR.lines : null, centre:AD && AD.ready() ? AD.centre : null}), hit = F.there && F.find(r => r.d < 8000 && window.ArtemisNames.branch(k.name, {lat:r.n.x[2], lon:r.n.x[3]}, pkCtx()) !== false);
+    if(hit){ const x = hit.n.x, p = {lat:x[2], lon:x[3], ...(x[9] ? {near:true, off:x[9], how:'fsa'} : {})}; if(!said || dist(said, p) > 300) return use(p); return k } return pkCheck(k) }catch(e){}
   return k }
 async function offerStart(o){
-  const k = await offerPickup(o.answer.pickup), name = k && k.name; let at = k && k.lat ? k : null; const maybe = !at && k && CO.ok(k.maybe) ? k.maybe : null; if(!at && !maybe && name) at = (await within(nameSearch(name), 5000, []) || []).filter(x => !me || dist(me, x) < 6000)[0] || null;
+  const k = await offerPickup(o.answer.pickup), name = k && k.name; let at = k && k.lat ? k : null, maybe = !at && k && CO.ok(k.maybe) ? k.maybe : null; if(!at && !maybe && name){ const s = await pkSearch(name, 6000); at = s.at || null; maybe = s.maybe || null }
   const drop = await offerDrop(o); if(!['idle', 'done'].includes(flow.stage)) return;
   if(maybe) return askShow({kind:'offer', ms:45000, title:`Is this ${name}?`, sub:'The closest match on the map', pair:[{p:{title:name, pickup:name, food:true, lat:+maybe.lat, lon:+maybe.lon}, name:'Likely pickup'}, {p:drop && {...drop}, name:'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => ['idle', 'done'].includes(flow.stage) && Date.now() - Date.parse(o.created_at) < 60 * 60000, btns:[{t:'Yes, go', cls:'y', fn:() => { if(['idle', 'done'].includes(flow.stage)) offerGo(o, name, maybe, drop) }}, {t:'No', fn:() => toast('Paste or scan its address from Uber', 5000)}]});
   if(!at) return askShow({kind:'offer', gone:true, ms:25000, title:`Couldn’t find ${name || 'the pickup'} on the map`, sub:'Paste or scan its address from Uber', pair:drop ? [{p:null, name:'Pickup', none:'Not on the map'}, {p:{...drop}, name:'Drop-off', side:o.answer.side}] : null, btns:[{t:'OK', cls:'y'}]});
