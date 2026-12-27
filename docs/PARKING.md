@@ -1,6 +1,6 @@
 # Moped parking: what's known
 
-Made by `tools/build-bays.mjs`, 2026-12-25. Signs always win.
+Made by `tools/build-bays.mjs`, 2026-12-27. Signs always win.
 
 | Council | Motorcycle bays | Loading bays | No-stopping kerbs | Hours | Prices |
 |---|---|---|---|---|---|
@@ -20,8 +20,8 @@ Yellow lines aren't included: loading is often allowed on them, but not always, 
 ## Sources
 
 - **TfL red routes**: 2026-11-20. Licence: not confirmed
-- **Camden**: 2026-12-24. Licence: Open Government Licence
-- **City of London**: 2026-12-25. Licence: restricted
-- **Hackney**: 2026-12-25. Licence: not stated
+- **Camden**: 2026-12-26. Licence: Open Government Licence
+- **City of London**: 2026-12-27. Licence: restricted
+- **Hackney**: 2026-12-27. Licence: not stated
 - **Westminster**: 2023-05-16. Licence: not stated
-- **Public map**: 2026-12-20. Licence: OpenStreetMap (ODbL)
+- **Public map**: 2026-12-27. Licence: OpenStreetMap (ODbL)
