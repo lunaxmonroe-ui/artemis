@@ -6,10 +6,10 @@ No official data found for Camden, Westminster, Tower Hamlets, Barnet or Enfield
 
 | Council | Fetched | Already on the map | Filters added | Closures and School Streets added or changed | School Streets with no times (shut Mon to Fri, 7:30am to 4:45pm) | Turns banned | One-ways changed | Not used |
 |---|---|---|---|---|---|---|---|---|
-| Hackney | 2026-12-25 | 117 | 46 | 41 | 31 | 0 | 0 | 20 |
-| Islington | 2026-12-25 | 52 | 6 | 31 | 0 | 0 | 0 | 3 |
-| Haringey | 2026-12-25 | 47 | 6 | 25 | 0 | 0 | 0 | 0 |
-| City of London | 2026-12-25 | 118 | 7 | 28 | 0 | 36 | 22 | 0 |
+| Hackney | 2026-12-27 | 117 | 46 | 41 | 31 | 0 | 0 | 20 |
+| Islington | 2026-12-27 | 52 | 6 | 31 | 0 | 0 | 0 | 3 |
+| Haringey | 2026-12-27 | 47 | 6 | 25 | 0 | 0 | 0 | 0 |
+| City of London | 2026-12-27 | 118 | 7 | 28 | 0 | 36 | 22 | 0 |
 
 ## Hackney
 
@@ -217,15 +217,15 @@ No official data found for Camden, Westminster, Tower Hamlets, Barnet or Enfield
 - **Angel Street: No motor vehicles** (51.516049, -0.097863): Angel Street: open all day on the public map, now only to get to a door
 - **Shoe Lane: no motor vehicle** (51.514697, -0.106184): Shoe Lane: open all day on the public map, now only to get to a door
 - **Stonecutter Street: No Motor vehicles** (51.515717, -0.105621): Stonecutter Street: open all day on the public map, now only to get to a door
-- **Godliman Street: no vehicles** (51.512058, -0.099104): Godliman Street: open all day on the public map, now shut
-- **Hosier Lane: No vehicles** (51.517732, -0.102511): Hosier Lane: open all day on the public map, now shut
-- **Mark Lane: No motor vehicles** (51.511027, -0.080171): Mark Lane: open all day on the public map, now shut
-- **Moor Lane : No motor vehicles** (51.518261, -0.091051): Moor Lane: open all day on the public map, now shut
 - **King William Street: No Motor Vehicles** (51.511743, -0.087533): King William Street: open all day on the public map, now shut at the council’s times
-- **Old Jewry: No Motor Vehicles** (51.5137, -0.091166): Old Jewry: open all day on the public map, now shut
 - **Austin Friars: No motor vehicles** (51.515388, -0.085581): Austin Friars: open all day on the public map, now shut at the council’s times
-- **Lime Street: No motor vehicles** (51.512205, -0.083055): Lime Street: the public map has other times or misses part of it, now shut at the council’s times
+- **Old Jewry: No Motor Vehicles** (51.5137, -0.091166): Old Jewry: open all day on the public map, now shut
 - **Chancery Lane: No Motor Vehicles** (51.515377, -0.111612): Chancery Lane: open all day on the public map, now shut at the council’s times
+- **Hosier Lane: No vehicles** (51.517732, -0.102511): Hosier Lane: open all day on the public map, now shut
+- **Godliman Street: no vehicles** (51.512058, -0.099104): Godliman Street: open all day on the public map, now shut
+- **Lime Street: No motor vehicles** (51.512205, -0.083055): Lime Street: the public map has other times or misses part of it, now shut at the council’s times
+- **Moor Lane : No motor vehicles** (51.518261, -0.091051): Moor Lane: open all day on the public map, now shut
+- **Mark Lane: No motor vehicles** (51.511027, -0.080171): Mark Lane: open all day on the public map, now shut
 - **Southampton Buildings: pedestrian zone** (51.517329, -0.112059): Southampton Buildings: open all day on the public map, now shut
 - **Gough Square: pedestrian zone** (51.515078, -0.108086): Gough Square: open all day on the public map, now shut
 - **Middlesex Street (Middlesex Street: No vehicles)** (51.517696, -0.078129): open on the public map: now shut
