@@ -41,11 +41,19 @@ const pictures = async (id: string) => { const send = (o: unknown, status = 200)
     const hidden = o.answer.drop?.hidden || 0, E = B.ends(o.answer), [p, d] = await Promise.all([one(P.pickup), one(P.drop)]); return send({ p, d, from: E.from, to: E.to, s: hidden ? "" : o.answer.side || "", h: hidden, n: P.drop?.near ? 1 : 0, l: P.pickup?.maybe ? 1 : 0, u: o.answer.pickup?.lat || P.pickup || o.answer.orders > 1 ? 0 : 1 })
   } catch (e) { console.error("pictures", (e as Error).message); return send({}, 500) } };
 
+/* GET ?warm: the database asks every 30 s while offers are coming in (cron job offer_warm), so the next offer finds the map already loaded.
+   Each copy of this function lives about 75 s, and loading the map is most of a cold answer's second. Also loads the areas of the last 3 hours' drop-offs. Says nothing back */
+const warm = async () => { const t = performance.now(); await within(load(), 8000);
+  try { const L = await rows("offer_log?select=drop_out&source=eq.scan&drop_out=not.is.null&order=at.desc&limit=40&at=gte." + new Date(Date.now() - 3 * 36e5).toISOString());
+    await within(Promise.all([...new Set(L.map((r: any) => r.drop_out))].slice(0, 12).flatMap((o) => [area(o as string), flat(o as string)])), 6000) } catch (_) { /* the map alone is the most of it */ }
+  return out({ ready, ms: Math.round(performance.now() - t) }) };
+
 // only an Uber offer's text is kept, never what was read off any other screen
 const O_keep = (t: string) => lib.O.keep(t);
 
 Deno.serve(async (req: Request) => {
   const t0 = performance.now(), cold = !ready;
+  if (req.method === "GET" && new URL(req.url).searchParams.has("warm")) return await warm();
   if (req.method === "GET") return await pictures(new URL(req.url).searchParams.get("i") ?? "");
   if (req.method !== "POST") return out({ error: "POST only" }, 405);
   let b: any = null; try { const s = await req.text(); if (s.length < 20000) b = JSON.parse(s) } catch (_) { /* below */ }
@@ -53,7 +61,7 @@ Deno.serve(async (req: Request) => {
   try {
     const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     const me = (await rows("offer_setup?select=user_id,waits,rules,gkey,busy,shift,home&key_hash=eq." + hash))[0]; if (!me) return reply("check", "Shortcut key not known", "Check it yourself. The Shortcut key is missing or wrong");
-    const who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000);
+    const tS = performance.now(), who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000);
     // Uber's stop list, not an offer: kept only until Artemis loads it (it deletes the row), an hour at most
     if (lib.O.trip(text)) { await db("offers?" + who + "&answer->>code=eq.stops&created_at=lt." + new Date(Date.now() - 36e5).toISOString(), { method: "DELETE" }).catch(() => {});
       const r = await db("offers", { method: "POST", body: JSON.stringify({ user_id: me.user_id, ok: null, answer: { ok: null, code: "stops" }, card: text, took_ms: Math.round(performance.now() - t0) }) }); return r.ok ? reply("stops", "Tap to open Artemis", "Stops read. Open Artemis") : reply("check", "Couldn't send the stops", "Couldn't send the stops. Scan the screenshot in Artemis") }
@@ -67,7 +75,7 @@ Deno.serve(async (req: Request) => {
     const id = crypto.randomUUID(); let pics = ""; if (yes) try { const P = B.pics(lib, a, photos, ready); a.pics = P; pics = "&i=" + id } catch (e) { console.error("pics", (e as Error).message) }
     // kept for good: what it paid and where, without the address. Its sig goes back with the answer, so the app can mark it taken
     let kept: Promise<unknown> = Promise.resolve(); try { const L = B.logRow(lib, a, out0, new Date(), !me.busy && lat && lon ? { lat, lon } : null); if (a.pay) a.log = L.sig; kept = db("offer_log?on_conflict=user_id,sig", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify({ user_id: me.user_id, ...L }) }).then((r) => { if (!r.ok) console.error("log", r.status) }).catch(() => {}) } catch (e) { console.error("log", (e as Error).message) }
-    const keep = yes || O_keep(text), save = db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: a.ok, answer: keep ? a : { ok: a.ok, code: a.code, say: a.say, ...(a.signs ? { signs: a.signs } : {}) }, card: keep ? text.slice(0, 1000) : null, took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("rpc/offers_tidy", { method: "POST", body: JSON.stringify({ who: me.user_id }) }).then((r) => { if (!r.ok) console.error("tidy", r.status) })).catch(() => {}).then(() => kept);
+    const keep = yes || O_keep(text), save = db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: a.ok, answer: { ...(keep ? a : { ok: a.ok, code: a.code, say: a.say, ...(a.signs ? { signs: a.signs } : {}) }), ms: { cold, ready, key: Math.round(tS - t0), reads: Math.round(t1 - tS), think: Math.round(t2 - t1) } }, card: keep ? text.slice(0, 1000) : null, took_ms: Math.round(t2 - t0) }) }).then((r) => { if (!r.ok) console.error("save", r.status) }).then(() => db("rpc/offers_tidy", { method: "POST", body: JSON.stringify({ who: me.user_id }) }).then((r) => { if (!r.ok) console.error("tidy", r.status) })).catch(() => {}).then(() => kept);
     (globalThis as any).EdgeRuntime?.waitUntil ? (globalThis as any).EdgeRuntime.waitUntil(save) : await save;
     return reply(word, line, a.say, { ms: { cold, ready, load: Math.round(t1 - t0), think: Math.round(t2 - t1) } }, pics);
   } catch (e) { console.error("offer", (e as Error).message); return reply("check", "Artemis had a problem", "Check it yourself. Artemis had a problem") }
