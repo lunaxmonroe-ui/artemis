@@ -116,7 +116,10 @@ function asNum(t, strict){
 }
 A.parse = function(text, typed){ const L = A.parseAll(text, typed); return L[0] || null };
 /* what text readers and Uber's maps do to an address, undone: "Woburn PI" = Pl, "366 - 368" and "251/252" = one building, and road signs off the map (E15, A503) aren't postcodes */
-const tidy = A.tidy = text => { const L = String(text || '').split('\n'); return L.map((l, i) => { if(/^\W*(?:E15|A\d{1,4}(?:\(M\))?|LIMIT)\W*$/.test(l) && !/london\W*$/i.test(L[i-1] || '')) return '';
+/* Russian and Greek letters the iPhone's text reader sometimes puts in an English word or postcode ("ECIR ЗАP" = EC1R 3AP). Only inside a word that has English letters or digits too, or a short one */
+const LIKE = {'А':'A', 'В':'B', 'Е':'E', 'К':'K', 'М':'M', 'Н':'H', 'О':'O', 'Р':'P', 'С':'C', 'Т':'T', 'Х':'X', 'У':'Y', 'І':'I', 'Ѕ':'S', 'З':'3', 'а':'a', 'е':'e', 'о':'o', 'р':'p', 'с':'c', 'х':'x', 'у':'y', 'і':'i', 'ѕ':'s', 'з':'3', 'Α':'A', 'Β':'B', 'Ε':'E', 'Ζ':'Z', 'Η':'H', 'Ι':'I', 'Κ':'K', 'Μ':'M', 'Ν':'N', 'Ο':'O', 'Ρ':'P', 'Τ':'T', 'Υ':'Y', 'Χ':'X'};
+const latin = A.latin = s => String(s || '').replace(/[^\s,]+/g, w => /[\u0370-\u03ff\u0400-\u04ff]/.test(w) && (/[A-Za-z0-9]/.test(w) || w.length <= 4) && [...w].every(c => !/[\u0370-\u03ff\u0400-\u04ff]/.test(c) || LIKE[c]) ? [...w].map(c => LIKE[c] || c).join('') : w);
+const tidy = A.tidy = text => { const L = latin(text).split('\n'); return L.map((l, i) => { if(/^\W*(?:E15|A\d{1,4}(?:\(M\))?|LIMIT)\W*$/.test(l) && !/london\W*$/i.test(L[i-1] || '')) return '';
   return l.replace(/([A-Za-z]{3,}) P[I1|](?=\s*(?:[,.]|$))/g, '$1 Pl').replace(/(^|[\s,])(\d{1,4})\s+[-–]\s+(\d{1,4})(?=\s+[A-Z][a-z])/g, (m, a, x, y) => +y > +x && y - x <= 40 ? `${a}${x}-${y}` : m).replace(/(^|[\s,])(\d{2,4})\/(\d{2,4})(?=\s+[A-Z][a-z])/g, (m, a, x, y) => +x >= 20 && +y > +x && y - x <= 8 ? `${a}${x}-${y}` : m) }).join('\n') };
 /* every address that could be in this text, best first: {num, flat, street, block, name, pc, score, line}. typed: she wrote the building's name herself, so it's never swapped for a similar one */
 A.parseAll = function(text, typed){
@@ -167,7 +170,9 @@ A.parseAll = function(text, typed){
     const b = c ? hb.slice().sort((x, y) => M(x, c) - M(y, c))[0] : hb[0]; if(c && M(b, c) > 450) continue; if(!pc && hb.length > 1) continue;
     if(!c && hits.some(x => !x.e && x.i > h.j && x.i - h.j <= 4 && (x.s.rows.length || D.lines(x.s.name).length) && !near(x.s, b, 600))) continue; // a block of that name, but nowhere near the street it's written with
     if(!BLOCKY.test(h.k) && h.k.length < 9) continue;
+    if(hits.some(x => !x.e && x.i <= h.i && x.j > h.j)) continue; // "116B Farringdon Rd": the street, never a building called Farringdon
     const fl = flatNear(h.i, h.j), p0 = h.i > 0 && !fl ? asNum(toks[h.i-1].raw, true) : null, p = p0 && !/-/.test(p0.num) ? p0 : null; // "12 Kestrel House" = flat 12
+    if(!pc && !ar && !fl && !p && !BLOCKY.test(h.k) && out.some(o => o.num && o.street && o.score >= 4)) continue; // a place's name with nothing of an address round it, beside a real address: a label on Uber's map ("Moorfields Eye Hospital")
     let score = 3.5 - h.e * 1.2 + (pc ? (pc.real ? 4 : 1) : 0) + (fl || p ? 2 : 0) + (BLOCKY.test(h.k) ? 1.5 : -2) + Math.min(1.5, h.k.length * 0.06);
     const st = out.filter(o => o.num && o.j !== h.j && Math.abs(o.i - h.j) <= 6 && o.pc === (pc ? pc.pc : '')).sort((x, y) => y.score - x.score)[0]; if(st) score = Math.max(score, st.score + 0.5);
     out.push({num:st ? st.num : '', flat:fl ? fl.f : p ? p.num : '', street:st ? st.street : '', block:b.name, pc:pc ? pc.pc : b.pc, score, line:toks[h.i].li, i:h.i, j:h.j, e:h.e, at:b});

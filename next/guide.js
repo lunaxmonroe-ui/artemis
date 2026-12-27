@@ -29,7 +29,7 @@ X.left = function(r, at){
 };
 
 /* ---------- have you left the route? ---------- */
-X.start = () => ({n:0, side:0, back:0, lastOff:0, best:0, at:-1e9, skips:[]});
+X.start = () => ({n:0, side:0, back:0, lastOff:0, best:0, at:-1e9, skips:[], streak:0, last:-1e9});
 const COOL = 6000, KEEP = 300000; // a fresh route gets a few seconds before it's judged; a way you turned down is remembered for 5 minutes
 /* true when it's time for a new route. Three ways to tell: clearly to the side of it and getting further; a shorter way off it, but heading somewhere else; or riding back along it */
 X.check = function(g, w, me, now){
@@ -38,13 +38,14 @@ X.check = function(g, w, me, now){
   const away = w.off > g.lastOff + 1; g.n = w.off > lim ? g.n + (away || w.off > lim * 2 ? 1 : 0) : 0;
   g.side = going && w.off > near && w.turned != null && w.turned > 50 && away ? g.side + 1 : w.off > near ? g.side : 0;
   if(going && w.turned != null && w.turned > 130 && w.off < lim){ if(!g.back) g.best = w.at; g.back++ } else g.back = 0;
-  g.lastOff = w.off; if(now - g.at < COOL) return false;
+  if(w.at > 60 && w.off < near) g.streak = 0; // following the new route: the next miss gets a quick new one again
+  g.lastOff = w.off; if(now - g.at < COOL * (1 << Math.min(3, g.streak || 0))) return false; // new routes one after another that she isn't taking (a one-way she rides anyway, a path the map hasn't got): wait 12, 24, then 48 s before the next, not 6
   return g.n >= 2 || w.off > 70 || g.side >= (acc > 16 ? 4 : 3) || (g.back >= 5 && g.best - w.at > 30);
 };
 /* what the new route should know: the streets you've just turned down, and that you're moving. The same turn isn't offered again and again */
 X.leaving = function(g, r, at, now, me){
   const C = r.edges && r.marks, L = []; if(C) for(let i = 0; i < r.edges.length; i++){ if(C[i] < at + 5) continue; if(C[i] > at + 150) break; if(r.edges[i] >= 0) L.push(r.edges[i]) }
-  if(me.speed > 1.5) g.skips.push({t:now, L}); g.at = now; g.n = g.side = g.back = 0;
+  if(me.speed > 1.5) g.skips.push({t:now, L}); g.streak = now - (g.last ?? -1e9) < 45000 ? (g.streak || 0) + 1 : 0; g.last = now; g.at = now; g.n = g.side = g.back = 0;
   const shun = new Map(); for(const s of g.skips) for(const e of s.L) shun.set(e, Math.min(150, (shun.get(e) || 0) + 45));
   return {shun, back:me.speed > 1.5 ? Math.min(150, 45 + 35 * g.skips.length) : 30};
 };
