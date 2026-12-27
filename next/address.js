@@ -167,7 +167,7 @@ A.parseAll = function(text, typed){
   }
   for(const h of bh){
     const pc = pcFor(h), c = pc && A.centre(pc.pc), ar = c ? '' : pc ? areaPick(pc.pc.split(' ')[0], '') : areaAt(lines, toks[h.i].li), hb = ar ? h.b.filter(x => A.inArea(x, ar)) : h.b; if(!hb.length || (!c && !ar && h.e >= 1)) continue; /* a name that's a letter out, with nothing on the page to say where: asked about, not guessed */ // "12 Ecton House, London, N51" is in N5: never Acton House in E8
-    const b = c ? hb.slice().sort((x, y) => M(x, c) - M(y, c))[0] : hb[0]; if(c && M(b, c) > 450) continue; if(!pc && hb.length > 1) continue;
+    const b = c ? hb.slice().sort((x, y) => M(x, c) - M(y, c))[0] : hb[0]; if(c && M(b, c) > 450) continue; if(!pc && hb.some(x => M(x, hb[0]) > 150)) continue; // two places of that name: asked about. Two points of one building ("Finsbury Court" is on the map twice, 20 m apart) are one
     if(!c && hits.some(x => !x.e && x.i > h.j && x.i - h.j <= 4 && (x.s.rows.length || D.lines(x.s.name).length) && !near(x.s, b, 600))) continue; // a block of that name, but nowhere near the street it's written with
     if(!BLOCKY.test(h.k) && h.k.length < 9) continue;
     if(hits.some(x => !x.e && x.i <= h.i && x.j > h.j)) continue; // "116B Farringdon Rd": the street, never a building called Farringdon
@@ -203,6 +203,7 @@ A.parseAll = function(text, typed){
     if(!(alone && isF) && (!ar || keep.some(k => (q <= k.j && k.i <= j) || Math.abs(k.line - toks[q].li) <= 1 || (k.name || k.block) === name))) continue;
     keep.push({num:'', flat:fl, street:'', block:'', name, pc:'', area:ar, score:2, line:toks[q].li, i:q, j, e:0}); if(alone && isF) break }
   // "14 Wells Square / London, WC1X 0": Uber cut the postcode short, but half of it still says which area (and that it's an address)
+  for(let x = keep.length - 1; x >= 0; x--){ const o = keep[x], f = o.e > 0 && !o.pc && o.street && fitsStreet(o.street), ar = f && areaAt(lines, o.line); if(ar && !f(ar)) keep.splice(x, 1) } // a street read from a near spelling that isn't in the half postcode under it ("Tisbury Court" for Finsbury Court, N7): not that street
   for(const o of keep) if(!o.pc && o.street){ let ar = areaAt(lines, o.line, fitsStreet(o.street)); if(!ar){ const k = key(o.street); for(let i = o.line + 1; i < lines.length && !ar; i++) if(key(lines[i]).includes(k)) ar = areaAt(lines, i, fitsStreet(o.street)) } /* read more than once: a later look may have got it */ if(ar){ o.area = ar; o.score += 1 } }
   return keep;
 };
