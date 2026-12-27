@@ -466,23 +466,23 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612301200"></script>
-<script src="bays.js?v=202612301200"></script>
-<script src="router.js?v=202612301200"></script>
-<script src="speeds.js?v=202612301200"></script>
-<script src="coord.js?v=202612301200"></script>
-<script src="address.js?v=202612301200"></script>
-<script src="names.js?v=202612301200"></script>
-<script src="doors.js?v=202612301200"></script>
-<script src="aim.js?v=202612301200"></script>
-<script src="guide.js?v=202612301200"></script>
-<script src="shift.js?v=202612301200"></script>
-<script src="photo.js?v=202612301200"></script>
-<script src="offer.js?v=202612301200"></script>
+<script src="vehicles.js?v=202612301500"></script>
+<script src="bays.js?v=202612301500"></script>
+<script src="router.js?v=202612301500"></script>
+<script src="speeds.js?v=202612301500"></script>
+<script src="coord.js?v=202612301500"></script>
+<script src="address.js?v=202612301500"></script>
+<script src="names.js?v=202612301500"></script>
+<script src="doors.js?v=202612301500"></script>
+<script src="aim.js?v=202612301500"></script>
+<script src="guide.js?v=202612301500"></script>
+<script src="shift.js?v=202612301500"></script>
+<script src="photo.js?v=202612301500"></script>
+<script src="offer.js?v=202612301500"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612301200';
+const VERSION = '202612301500';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -1598,6 +1598,7 @@ function lookTile(p){
 let autoT = null;
 function autoStop(){ clearTimeout(autoT); autoT = null }
 function autoStart(){ autoStop(); const p = dest; if(choosing) $('rsCancel').click(); // an older list still open: this address replaces it
+  if(rideApple()){ autoT = setTimeout(() => { autoT = null; if(dest && p && dist(dest, p) < 60){ $('card').classList.add('hide'); paintJob(); doorFirst(dest) } }, 200); return } // Apple Maps rides: the door first
   autoT = setTimeout(() => { autoT = null; if(dest && p && dist(dest, p) < 60) startNav('bike') }, 200) } // once the job card has caught up
 
 /* ---------- place card ---------- */
@@ -1617,7 +1618,7 @@ function showPlace(p, fly){
   $('cSub').textContent = (p.sub ? p.sub + ' · ' : '') + (n ? 'tap the name to edit your note' : ''); $('cSub').textContent = $('cSub').textContent.replace(/ · $/, '');
   const fav = favs.find(f => dist(f, p) < 8);
   $('saveBtn').textContent = fav ? 'Edit saved spot' : 'Save spot';
-  $('goApple').href = p.rough ? `https://maps.apple.com/?daddr=${encodeURIComponent([p.title, p.pc].filter((x, i, L) => x && L.indexOf(x) === i).join(', ') + ', London')}` : `https://maps.apple.com/?daddr=${p.lat},${p.lon}&q=${encodeURIComponent(p.title)}`;
+  $('goApple').href = appleUrl(p);
   $('card').classList.remove('hide'); $('fabs').style.bottom = '';
   if(!destMarker){ const el = document.createElement('div'); el.className = 'pinB'; el.innerHTML = '<svg width="34" height="45" viewBox="0 0 34 45" style="display:block"><path d="M17 43s15-14 15-26A15 15 0 0 0 2 17c0 12 15 26 15 26z" fill="#000" stroke="#fff" stroke-width="3"/><circle cx="17" cy="17" r="5.5" fill="#fff"/></svg>'; destMarker = new maplibregl.Marker({element:el, anchor:'bottom'}) }
   destMarker.getElement().style.visibility = ''; destMarker.setLngLat([p.lon, p.lat]); if(p.rough) destMarker.remove(); else destMarker.addTo(map); // no pin in the middle of a postcode
@@ -1860,7 +1861,7 @@ function updateDoor(p){
   if(door.kind === 'mine' || door.kind === 'hist'){ $('cHow').classList.add('hide'); $('cLook').lastElementChild.innerHTML = LINE.door + 'See the door' } // your own door is known: the address pin's doubts don't matter
   if(door.kind === 'guess' || door.kind === 'mapped'){ const g = gateNear(p); if(g){ door.gate = g; $('cDoor').textContent += ` · 🚧 ${g.t} ${Math.round(g.d)} m away, the way in may be through it` } }
   $('cDoor').classList.remove('hide');
-  $('goApple').href = `https://maps.apple.com/?daddr=${door.lat},${door.lon}&q=${encodeURIComponent(p.title)}`;
+  $('goApple').href = appleUrl({...p, lat:door.lat, lon:door.lon, rough:false});
   if(!nav){ try{ const v = lookSpot(p); drawDoorPath(v.at, door, p) }catch(e){} }
   try{ prefetchRoutes(p) }catch(e){}
 }
@@ -2000,6 +2001,7 @@ $('noteBtn').onclick = () => {
 };
 
 function doorState(){ const n = doors.length, w = DR.waiting(doors, doorNote, doorSynced().ids, CO.ok).length; return !n ? 'No saved doors yet' : `${n} saved door${n === 1 ? '' : 's'} · ` + (!dlSess && !S.get('dlSb', null) ? 'on this phone only. Sign in to keep a copy' : w ? `${w} waiting to upload` : 'all backed up') }
+const rideTxt = () => 'Ride with: ' + (S.get('rideWith', 'apple') === 'apple' ? 'Apple Maps' : 'Artemis');
 const offTxt = () => { const v = S.get('offroad', 'auto'); return 'Canal and parks: ' + (v === 'on' ? 'On' : v === 'off' ? 'Off' : `Auto (${offroadOk() ? 'on now' : 'off, too dark'})`) };
 $('menuBtn').onclick = () => {
   const favList = favs.length ? favs.slice().sort((a,b) => CATS.indexOf(a.cat)-CATS.indexOf(b.cat)).map(f => `<div class="li"><span class="dot"></span><div>${esc(f.name)}<small>${esc(f.cat)}</small></div><button class="ib" data-go="${f.id}">Show</button></div>`).join('') : '<p style="color:var(--mut)">No saved spots yet. Press and hold the map, or tap the pin button, to save one.</p>';
@@ -2007,6 +2009,7 @@ $('menuBtn').onclick = () => {
   modal(`<div class="row" style="margin-top:0;margin-bottom:12px"><button class="btn p" id="vehM" style="min-height:60px;font-size:19px">${shift ? 'Riding: ' + VEH.name + ' · change' : 'Start shift: Bicycle or Moped'}</button></div><div class="tools">${TOOLS.map(([id, ic, name]) => `<button class="tool${id === 'shiftBtn' && shift ? ' on' : ''}" data-tool="${id}">${ic}${name}</button>`).join('')}</div>${trip.stops.length ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="tripM">Your trip · ${trip.stops.length} stop${trip.stops.length === 1 ? '' : 's'}</button></div>` : ''}${(n => n ? `<div class="row" style="margin-top:0;margin-bottom:8px"><button class="btn p" id="lostM">Couldn't find · ${n}</button></div>` : '')(lostList().length)}<div class="row" style="margin-top:0"><button class="btn${keepAwake ? ' p' : ''}" id="awakeBtn">Keep screen on: ${keepAwake ? 'On' : 'Off'}</button></div>
     <h3 style="margin-top:20px">Saved spots</h3>${favList}<h3 style="margin-top:20px">Address notes</h3>${noteList}
     <h3 style="margin-top:20px">Routes</h3><div class="chips" id="rpChips"><button class="chip${routePref() === 'quiet' ? ' on' : ''}" data-rp="quiet">Quiet: avoid main roads</button><button class="chip${routePref() === 'fast' ? ' on' : ''}" data-rp="fast">Fastest</button></div>
+    <div class="row"><button class="btn p" id="rideBtn">${rideTxt()}</button></div>
     <div class="row"><button class="btn${S.get('leftIn', true) ? ' p' : ''}" id="leftBtn">Door on your left: ${S.get('leftIn', true) ? 'On' : 'Off'}</button></div>
     <div class="row"><button class="btn" id="offBtn">${offTxt()}</button></div>
     <div class="row"><button class="btn" id="ofRuBtn">Offer rules</button><button class="btn" id="ofKeyBtn">Offer Shortcut key</button></div>
@@ -2027,6 +2030,7 @@ $('menuBtn').onclick = () => {
   $('zoneBtn').onclick = () => { const on = !S.get('zoneOn', false); S.set('zoneOn', on); zoneShow(on); $('zoneBtn').textContent = 'Zone: ' + (on ? 'On' : 'Off'); $('zoneBtn').classList.toggle('p', on) };
   $('rrBtn').onclick = async () => { const t = rideReport() + ridePaths().replace(/^(?=.)/, '\n'); try{ await navigator.clipboard.writeText(t); toast('Ride report copied. Paste it to Claude') }catch(e){ modal(`<h3>Ride report</h3><textarea style="min-height:300px">${esc(t)}</textarea><div class="row"><button class="btn" id="rrC">Close</button></div>`); $('rrC').onclick = closeModal } };
   $('offBtn').onclick = () => { const v = {auto:'on', on:'off', off:'auto'}[S.get('offroad', 'auto')] || 'auto'; S.set('offroad', v); $('offBtn').textContent = offTxt(); toast({auto:'Canal and parks in daylight only', on:'Canal and parks day and night. Locked parks are still avoided', off:'No canal or parks'}[v] + (nav ? ', from your next route' : ''), 3000) };
+  $('rideBtn').onclick = () => { S.set('rideWith', rideApple() ? 'artemis' : 'apple'); $('rideBtn').textContent = rideTxt(); paintJob(); toast(rideApple() ? 'Artemis shows the door, then Apple Maps rides you there' : 'Artemis rides you there itself') };
   $('leftBtn').onclick = () => { const on = !S.get('leftIn', true); S.set('leftIn', on); $('leftBtn').textContent = 'Door on your left: ' + (on ? 'On' : 'Off'); $('leftBtn').classList.toggle('p', on); toast(on ? 'Routes bring you in with the door on your left, up to 90 seconds longer' : 'Routes go straight there, either side', 3000) };
   $('gkBtn').onclick = () => gkeySetup(); $('gfBtn').onclick = () => gfindSetup();
   $('awakeBtn').onclick = async () => {
@@ -2881,7 +2885,7 @@ async function startNav(mode, direct=false){
     const s = nav && !nav.arrived && !nav.near && !nav.spoke[nav.i + 'f'] && !nav.spoke[nav.i + 'n'] && nav.steps[nav.i];
     if(s && s._at != null){ const d = Math.max(0, s._at - nav.at); speak((nav.stopWhy ? bayWords() + '. ' : '') + `In ${spokenDist(d)}, ${stepText(s)}`, true) } }catch(e){}
 }
-$('goBike').onclick = () => startNav('bike');
+$('goBike').onclick = () => { if(rideApple() && dest){ $('card').classList.add('hide'); return doorFirst(dest) } startNav('bike') }; // Apple Maps rides: Go shows the door, then Apple Maps
 let keepAwake = S.get('awake', false);
 /* keep the screen on for the whole job, not just while directions run. An iPhone can refuse or drop this without saying so,
    so Artemis asks again on every tap and every few seconds, and falls back to a silent 2-second video if it keeps refusing */
@@ -5471,13 +5475,23 @@ $('peek').onclick = e => { if(e.target.closest('#peekX')){ if(!$('peek').classLi
 /* directions to one end of the job */
 /* ride this one with Google Maps: its own app opens, already navigating, to the exact pin Artemis found. The job stays here, so the door, photo and next stop are ready when you come back */
 const googleUrl = p => 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.rough ? [p.title, p.pc, 'London'].filter((x, i, L) => x && L.indexOf(x) === i).join(', ') : (+p.lat).toFixed(6) + ',' + (+p.lon).toFixed(6)) + '&travelmode=' + (VEH.motor ? 'driving' : 'bicycling') + '&dir_action=navigate';
+/* Apple Maps does the riding (Luna, 27 Dec 2026): Artemis shows the door, then one tap opens Apple Maps aimed at Artemis's exact pin, not Apple's guess at the address.
+   Apple's unified Maps link (iOS 18.4 and later). On the moped it asks for driving directions avoiding motorways, never cycling ones. The Artemis button still rides with Artemis */
+function rideApple(){ return S.get('rideWith', 'apple') === 'apple' }
+function appleUrl(p){ return 'https://maps.apple.com/directions?destination=' + encodeURIComponent(p.rough ? [p.title, p.pc, 'London'].filter((x, i, L) => x && L.indexOf(x) === i).join(', ') : (+p.lat).toFixed(6) + ',' + (+p.lon).toFixed(6)) + (VEH.motor ? '&mode=driving&avoid=highways' : '&mode=cycling') }
+function appleGo(p){ if(!p) return; if(nav){ try{ rideSave() }catch(e){} endNav(true) } paintJob(); const a = document.createElement('a'), d = p.door && CO.ok(p.door) ? p.door : null; a.href = appleUrl(d ? {...p, lat:d.lat, lon:d.lon, rough:false} : p); /* to the entrance when Artemis knows it, the same as the card's link */ a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove() }
+/* the door first: both doors of the job (or the one address), and a big Apple Maps button to the one you're heading for */
+function doorFirst(p){ if(!p) return; const s = flow.stage, pk = s === 'pickup' ? flow.pickup : null, dr = ['pickup', 'drop', 'door'].includes(s) ? flow.drop : null, to = pk || dr || p, own = samePlace(to);
+  askShow({kind:'door', ms:90000, title:(pk ? 'Pickup: ' : dr ? 'Drop-off: ' : '') + (to.pickup || to.title), sub:pk && dr ? 'Then ' + dr.title : '', pair:pk ? [{p:own, name:'Pickup', at:true}, {p:dr && samePlace(dr), name:'Drop-off', side:flow.ds || '', none:'Drop-off not known yet'}] : [{p:own, name:dr ? 'Drop-off' : 'Door', side:flow.ds || '', at:true}],
+    until:() => dest && dist(dest, to) < 60, btns:[{t:'Apple Maps', cls:'y', fn:() => appleGo(own)}, {t:'Artemis', fn:() => goTo(to, false, true, true)}]}) }
 function googleGo(p){ if(!p) return; if(nav){ try{ rideSave() }catch(e){} endNav(true) } paintJob(); const a = document.createElement('a'); a.href = googleUrl(p); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove() }
-function goTo(p, keep, pick){ // pick: you tapped, so show the routes. Riding off from a pickup goes straight to the drop-off: no list to read on the move
+function goTo(p, keep, pick, own){ // pick: you tapped, so show the routes. Riding off from a pickup goes straight to the drop-off: no list to read on the move. own: ride with Artemis even when Apple Maps rides
   if(!p) return; const bad = CO.why(p); if(bad){ toast(CO.SAY[bad], 3500); return } // checked first, so it never sets off to the last address instead
   if(!keep) dropWay(); if(nav){ try{ rideSave() }catch(e){} endNav(true) }
   showPlace({...p}, false);
   if(needDoor()) return paintJob();
   if(me && dist(me, p) < 50){ $('card').classList.add('hide'); paintJob(); return } // already there
+  if(rideApple() && !own){ $('card').classList.add('hide'); paintJob(); return doorFirst(p) }
   $('card').classList.add('hide'); startNav('bike', !pick).then(paintJob);
 }
 /* a pickup or a drop? known food places and shops are pickups, everything else is a drop */
@@ -5710,6 +5724,7 @@ const LINE = {
   park:LI('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7.500h3a2.750 2.750 0 0 1 0 5.500h-3"/>'), warn:LI('<path d="M12 4 3 20h18zM12 10v4M12 17v.1"/>'), learn:LI('<path d="M4 18 9 8l5 7 2-4 4 7z"/>'), comp:LI('<circle cx="12" cy="12" r="8"/><path d="m14.500 9.500-1.500 4-4 1.500 1.500-4z"/>')
 };
 const jobEl = document.createElement('div'); jobEl.id = 'job';
+const rideBtns = () => rideApple() ? '<button class="p" data-j="amap">Apple Maps</button><button data-j="own">Artemis</button>' : '<button class="p" data-j="go">Go</button><button data-j="gmap">Google Maps</button>';
 let jobOpen = false, jobSig = '';
 function paintJob(){
   const inNav = !!nav && !$('navBot').classList.contains('hide'), host = inNav ? $('navJob') : $('jobIdle');
@@ -5717,10 +5732,10 @@ function paintJob(){
   const s = flow.stage, pk = flow.pickup, dr = flow.drop, nm = pk ? (pk.pickup || pk.title) : '';
   let ic = 'bag', lab = '', title = '', sub = '', btn = '', bars = 0;
   if(s === 'pickup'){ bars = 1; title = nm; lab = flow.near ? 'At the pickup' + (waitS ? ' · waiting ' + fmtWait((Date.now() - waitS.t0) / 1000) : '') : flow.pk2 ? 'Pickup 1 of 2' : flow.pk1 ? 'Pickup 2 of 2' : 'Pickup'; sub = flow.pk2 ? 'Then ' + wayName(flow.pk2) : dr ? 'Then ' + dr.title : flow.near ? 'Moves on when you ride off' : pk.title !== nm ? pk.title : pk.pc || '';
-    if(flow.near && inNav && (!dr || flow.hid)) btn = '<button class="p" data-j="paste">Paste drop-off</button><button data-j="scan">Scan</button>'; else if(!inNav && !flow.near) btn = '<button class="p" data-j="go">Go</button><button data-j="gmap">Google Maps</button>' }
+    if(flow.near && inNav && (!dr || flow.hid)) btn = '<button class="p" data-j="paste">Paste drop-off</button><button data-j="scan">Scan</button>'; else if(!inNav && !flow.near) btn = rideBtns() }
   else if(s === 'drop' || s === 'door'){ ic = 'door'; bars = 2; title = dr ? (dr.flat && !/flat/i.test(dr.title) ? 'Flat ' + dr.flat + ', ' : '') + dr.title : 'Paste the drop-off address';
     lab = s === 'door' ? 'At the door' : 'Drop-off' + (flow.dr2 ? ' 1 of 2' : flow.second ? ' 2 of 2' : '') + (nm ? ' · from ' + nm : ''); sub = s === 'door' ? 'Delivered when you ride off' : flow.dr2 ? 'Then ' + flow.dr2.title : dr ? [dr.pc && !dr.title.includes(dr.pc) ? dr.pc : '', dr.rough ? 'house number needed' : dr.near ? 'pin within ' + Math.ceil(dr.off / 10) * 10 + ' m' : ''].filter(Boolean).join(' · ') : '';
-    if(s === 'door'){ if(!doorKnown(dr)) btn = '<button data-j="savedoor">Save this door</button>' } else if(dr && !inNav) btn = '<button class="p" data-j="go">Go</button><button data-j="gmap">Google Maps</button>' }
+    if(s === 'door'){ if(!doorKnown(dr)) btn = '<button data-j="savedoor">Save this door</button>' } else if(dr && !inNav) btn = rideBtns() }
   else if(s === 'done'){ ic = 'ok'; bars = 3; lab = 'Delivered' + (flow.done.min ? ` · ${flow.done.min} min` : ''); title = dr ? dr.title : 'Job done'; sub = '' }
   if(!flow.near || s !== 'pickup'){ const by = s === 'pickup' ? bySay(pk, flow.pk2 || dr) : s === 'drop' ? bySay(dr, flow.dr2) : ''; if(by) sub = by + (sub && (s === 'pickup' ? flow.pk2 || dr : flow.dr2) ? ' · ' + sub.replace(/^Then /, 'then ') : '') }
   const html = !title ? (inNav && dest ? `<div class="jm" data-j="more"><span class="jt"><b>${esc(dest.title)}</b></span></div>` : '') :
@@ -5740,6 +5755,7 @@ jobEl.onclick = e => {
   if(k === 'paste') $('pasteBtn').click(); if(k === 'scan') $('scanBtn').click();
   if(k === 'go') goTo(flow.stage === 'pickup' ? flow.pickup : flow.drop, false, true);
   if(k === 'gmap') googleGo(flow.stage === 'pickup' ? flow.pickup : flow.drop);
+  if(k === 'amap') appleGo(samePlace(flow.stage === 'pickup' ? flow.pickup : flow.drop)); if(k === 'own') goTo(flow.stage === 'pickup' ? flow.pickup : flow.drop, false, true, true);
   if(k === 'back') stepBack(); if(k === 'on') stepOn(); if(k === 'note') $('noteBtn').click(); if(k === 'from') dlAskName(); if(k === 'swap') swapDrops();
   if(k === 'savedoor'){ const p = flow.drop, at = gpsOk() && (me.acc || 99) < 20 ? me : flow.door; const m = saveDoor(dest && dest.lat === p.lat ? dest : p, at.lat, at.lon); if(!m) return; delete m.auto; S.set('doors', doors); askTip(m); toast('Door saved') }
   if(k === 'cancel'){ dlJob = null; dlSave(); if(waitS) stopWait(false); flow = {stage:'idle'}; flowSave(); jobOpen = false; clearTrip(); paintJob(); toast('Job cancelled') }
@@ -5926,9 +5942,9 @@ function offerGo(o, name, at, drop){
   const pk = {title:name, pickup:name, food:true, lat:+at.lat, lon:+at.lon, ...(at.near ? {near:true, off:at.off, how:at.how} : {})}; if(nav){ try{ rideSave() }catch(e){} endNav(true) }
   ohTake(o); S.set('ofLive', o.answer.uber_min > 0 ? {id:o.id, name, t:Date.parse(o.created_at) || Date.now(), uber:o.answer.uber_min, orders:o.answer.extra ? 2 : o.answer.orders || 1} : null);
   const two = o.answer.orders > 1, n2 = two && (o.answer.pickup.all || []).find(n => nameKey(n) !== nameKey(name)) || '';
-  flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || '', two, hid:two && o.answer.drop && o.answer.drop.hidden ? 1 : 0, pk2n:n2}); goTo(flow.pickup); const f0 = flow;
+  flow = {}; stage('pickup', {pickup:placeOf(pk), drop, near:null, ds:drop && o.answer.side || '', two, hid:two && o.answer.drop && o.answer.drop.hidden ? 1 : 0, pk2n:n2}); if(rideApple()) showPlace({...flow.pickup}, true); else goTo(flow.pickup); const f0 = flow;
   if(n2) within(nameSearch(n2, false), 6000, []).then(L => { if(flow !== f0 || flow.stage !== 'pickup' || flow.pk2 || flow.pk1) return; const x = (L || []).filter(x => dist(x, pk) < 2500).sort((a, b) => dist(a, pk) - dist(b, pk))[0]; if(!x) return; flow.pk2n = ''; if(dist(x, pk) >= 60) flow.pk2 = placeOf({title:n2, pickup:n2, food:true, lat:x.lat, lon:x.lon, ...(x.near ? {near:true, off:x.off, how:x.how} : {})}); flowSave(); paintJob() }).catch(() => {}); // the double's other restaurant
-  askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:n2 ? 'Then ' + n2 : drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:drop && flow.hid ? 'Last drop-off' : 'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[{t:'Go', cls:'y'}, {t:'Routes', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true) }}, {t:'Not mine', fn:() => { ohDrop(); if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
+  askShow({kind:'offer', gone:true, ms:25000, title:'To ' + name, sub:n2 ? 'Then ' + n2 : drop ? 'Then ' + drop.title : 'Scan the drop-off when Uber shows it', pair:[{p:{...pk}, name:'Pickup'}, {p:drop && {...drop}, name:drop && flow.hid ? 'Last drop-off' : 'Drop-off', side:o.answer.side, none:o.answer.drop && o.answer.drop.hidden ? 'Drop-off hidden by Uber' : 'Drop-off not known yet'}], until:() => flow.stage === 'pickup', btns:[...(rideApple() ? [{t:'Apple Maps', cls:'y', fn:() => appleGo(samePlace(flow.pickup))}, {t:'Artemis', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true, true) }}] : [{t:'Go', cls:'y'}, {t:'Routes', fn:() => { if(flow.stage === 'pickup') goTo(flow.pickup, false, true) }}]), {t:'Not mine', fn:() => { ohDrop(); if(nav) endNav(true); flow = {stage:'idle'}; flowSave(); clearTrip(); paintJob() }}]}) }
 /* where the job she's on ends (or the one queued after it), so the Shortcut times a mid-trip offer from there. Sent the moment it changes: Artemis is usually behind Uber when the offer comes */
 let busyOn = false; const busyNow = () => { const q = ofNext && ofNext.o.answer.drop, d = q && q.lat ? q : ['pickup', 'drop', 'door'].includes(flow.stage) ? [flow.dr2, flow.drop].find(x => x && !x.rough) : null, pk = flow.stage === 'pickup' ? [flow.pickup, flow.pk2].filter(Boolean).map(wayName) : []; return d && CO.ok(d) ? {lat:+(+d.lat).toFixed(5), lon:+(+d.lon).toFixed(5), ...(pk.length ? {pk} : {})} : null }; // pk: restaurants not collected from yet, so an add-on from the same one is seen for what it is
 async function busySend(){ const b = busyNow(), sig = b ? JSON.stringify(b) : ''; if(busyOn || sig === S.get('busySig', '') || !navigator.onLine) return; busyOn = true; let ok = false;
@@ -5940,7 +5956,14 @@ function ofTook(o){ const k = ofSame(o), free = () => ['idle', 'done'].includes(
     btns:[{t:free() ? 'Yes, load it' : 'Yes, do it next', cls:'y', fn:() => { end(); const L = S.get('ofLive', null); if(o.answer.extra && L) S.set('ofLive', {...L, orders:2}); /* an add-on stretches the job, so it's no match for the first offer's minutes */ if(o.answer.extra && !free()) return addOrder(o).catch(() => toast('Couldn’t add it. Scan the address')); if(free()) return offerStart(o).catch(() => toast('Couldn’t load it. Paste or scan the address')); ofNext = {o, at:Date.now()}; S.set('ofNext', ofNext); busySend() }}, {t:'No', fn:end}]}) }
 setTimeout(() => { for(const o of ofOpen()) ofTook(o) }, 1200);
 /* Uber's stop list, read by the Shortcut: the same single tap as an offer. The text is taken, deleted from the cloud, and goes through the same check card as a scan */
-async function stopsLoad(id, tok){ const r = await sbFetch('/rest/v1/offers?select=card&id=eq.' + id, {}, tok), x = r.ok && (await r.json())[0]; sbFetch('/rest/v1/offers?id=eq.' + id, {method:'DELETE', headers:{Prefer:'return=minimal'}}, tok).catch(() => {}); if(!x || !x.card) return;
+/* the job screen says which offer she took (Luna, 27 Dec 2026): she rides with Apple Maps, so Artemis can't see her collect it. The newest offer of the last 45 minutes that
+   the screen matches (ArtemisOffer.took: the restaurant with its branch, or the drop-off's street and number) is marked taken, as "Yes" on "Did you take it?" would. Asked about no more */
+async function stopsTook(text, tok){ try{ const OF = window.ArtemisOffer; if(!OF || !OF.took) return; const r = await sbFetch('/rest/v1/offers?select=id,ok,answer,created_at,used_at&order=created_at.desc&limit=40&created_at=gte.' + new Date(Date.now() - 45 * 60000).toISOString(), {}, tok); if(!r.ok) return;
+  const o = (await r.json()).find(o => o.answer && o.answer.log && o.answer.pay > 0 && OF.took(text, o.answer)); if(!o || ohOpen().some(x => x.sig === o.answer.log)) return;
+  const add = !!o.answer.extra && ohOpen().length > 0; ohTake(o, add); if(!add) S.set('ofLive', o.answer.uber_min > 0 ? {id:o.id, name:o.answer.pickup?.name || '', t:Date.parse(o.created_at) || Date.now(), uber:o.answer.uber_min, orders:o.answer.orders || 1} : null);
+  S.set('ofAsk', ofOpen().filter(x => ofSame(x) !== ofSame(o))); if(askCur && askCur.kind === 'took ' + ofSame(o)){ askDone(askCur.kind); askCur = null; $('ask').classList.remove('show') }
+  if(!o.used_at) sbFetch('/rest/v1/offers?id=eq.' + o.id, {method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({used_at:new Date().toISOString()})}, tok).catch(() => {}); }catch(e){} }
+async function stopsLoad(id, tok){ const r = await sbFetch('/rest/v1/offers?select=card&id=eq.' + id, {}, tok), x = r.ok && (await r.json())[0]; sbFetch('/rest/v1/offers?id=eq.' + id, {method:'DELETE', headers:{Prefer:'return=minimal'}}, tok).catch(() => {}); if(!x || !x.card) return; stopsTook(x.card, tok);
   await within(addrPack(), 9000); const read = AD.ready() ? AD.stops(AD.parseAll(x.card), x.card) : []; if(!read.length) return toast('Couldn’t find an address on that Uber screen. Open the stop list and tap again', 5000);
   shotDone(read, x.card, Math.min(AD.heads(x.card), 4)).then(pre => scanEnds([0], pre)).catch(e => { if(!/cancelled/.test(e.message)) toast('Couldn’t load those stops. Scan the screenshot', 4000) }) }
 async function offerCheck(){

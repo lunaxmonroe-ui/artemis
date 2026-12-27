@@ -150,5 +150,13 @@ O.decide = ({pay, min, ride = null, mi = null, zone = null, climb = null, side =
 const rate = (R, share) => Math.max(R.perHour / 60, R.ride / 10 * share);
 O.needPay = (min, rules, share = 0) => { const R = {...O.RULES, ...rules}; return Math.max(R.minPay, min * rate(R, share)) };
 O.maxMin = (pay, rules, share = 0) => { const R = {...O.RULES, ...rules}; if(!(pay >= R.minPay)) return 0; return Math.floor(pay / rate(R, share) + 1e-9) };
+/* is Uber's job screen (the stop list, or one stop) the job from this offer? Then she took it (Luna, 27 Dec 2026: the same one tap on the job screen says so).
+   The restaurant's name with its branch, or the drop-off's street, written on the job screen. a = the offer's answer */
+const tk = s => ' ' + String(s || '').toLowerCase().replace(/[®™©’']/g, '').replace(/\(([^)]*)\)/g, ' $1 ').replace(/[^a-z0-9]+/g, ' ').replace(/\b(rd)\b/g, 'road').replace(/\b(st)\b/g, 'street').replace(/\b(ave)\b/g, 'avenue').replace(/\s+/g, ' ').trim() + ' ';
+const SMALL = new Set(['the', 'and', 'delivery', 'london', 'must', 'verify', 'verity', 'id']);
+O.took = (text, a) => { if(!a || !text) return false; const T = tk(text), name = String(a.pickup && a.pickup.name || '').split(/\s*[•·]/)[0], w = tk(name).trim().split(' ').filter(x => x.length >= 3 && !SMALL.has(x));
+  if(w.length >= 2 && w.slice(0, 3).every(x => T.includes(' ' + x + ' '))) return true; // "McDonald's® - Holloway Road" on the pickup
+  const d = a.drop || {}, st = tk(d.street).trim(), num = (String(d.text || '').match(/^\s*(\d+[A-Za-z]?)\b/) || [])[1];
+  return st.length >= 6 && T.includes(' ' + st + ' ') && (!num || T.includes(' ' + num.toLowerCase() + ' ' + st + ' ')) }; // the drop-off on the stop list: the street, with its number when the offer had one
 if(typeof module !== 'undefined' && module.exports) module.exports = O; else root.ArtemisOffer = O;
 })(typeof window !== 'undefined' ? window : globalThis);
