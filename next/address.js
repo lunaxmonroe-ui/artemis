@@ -204,6 +204,8 @@ A.parseAll = function(text, typed){
     keep.push({num:'', flat:fl, street:'', block:'', name, pc:'', area:ar, score:2, line:toks[q].li, i:q, j, e:0}); if(alone && isF) break }
   // "14 Wells Square / London, WC1X 0": Uber cut the postcode short, but half of it still says which area (and that it's an address)
   for(let x = keep.length - 1; x >= 0; x--){ const o = keep[x], f = o.e > 0 && !o.pc && o.street && fitsStreet(o.street), ar = f && areaAt(lines, o.line); if(ar && !f(ar)) keep.splice(x, 1) } // a street read from a near spelling that isn't in the half postcode under it ("Tisbury Court" for Finsbury Court, N7): not that street
+  /* "7 Ashby Court / London, N5": spelt exactly like a Court or House somewhere else in London, but not in the half postcode under it. That's a block that isn't on the map, not that far-off street: kept as a named building, so the card asks for the postcode */
+  for(const o of keep){ const f = !o.e && !o.pc && !o.name && !o.block && o.num && !/-/.test(o.num) && o.street && BLOCKY.test(key(o.street)) && fitsStreet(o.street), ar = f && areaAt(lines, o.line); if(ar && !f(ar)){ o.name = o.street; o.flat = o.flat || o.num; o.num = ''; o.street = ''; o.area = ar } }
   for(const o of keep) if(!o.pc && o.street){ let ar = areaAt(lines, o.line, fitsStreet(o.street)); if(!ar){ const k = key(o.street); for(let i = o.line + 1; i < lines.length && !ar; i++) if(key(lines[i]).includes(k)) ar = areaAt(lines, i, fitsStreet(o.street)) } /* read more than once: a later look may have got it */ if(ar){ o.area = ar; o.score += 1 } }
   return keep;
 };

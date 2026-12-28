@@ -54,6 +54,12 @@ D.find = (doors, text, norm) => {
 
 /* ---------- phone <-> cloud ---------- */
 D.LOCK = {safe:'Safe', lock:'Lock it', high_risk:'High risk'}; // leaving the bike
+/* the warning on a door picture before Apple Maps takes over: '' when the pin can be trusted (her own door, a mapped house).
+   far = metres a Google or online pin is from its postcode's middle (0 when fine) */
+D.pinTag = (p, far = 0) => { if(!p) return ''; const k = p.door && p.door.kind; if(k === 'mine' || k === 'hist' || p.been) return '';
+  if(p.rough) return 'POSTCODE ONLY'; if(far > 0) return 'CHECK PIN';
+  if(p.like) return 'NEAR No. ' + String(p.like).toUpperCase(); if(p.how === 'fsa' || p.near) return 'ROUGH PIN ±' + Math.ceil((+p.off || 30) / 10) * 10 + ' m';
+  return p.how === 'street' || p.how === 'postcode' ? 'ROUGH PIN' : '' };
 const cut = (s, n) => { s = String(s ?? '').trim().slice(0, n); return s || null }, has = v => v != null && v !== '' && Number.isFinite(+v);
 D.row = (m, note) => { const s = m.side === 'left' || m.side === 'right' ? m.side : null, b = s && has(m.brg) ? (Math.round(+m.brg) % 360 + 360) % 360 : null;
   return {client_id:String(m.id), label:cut(m.label, 200), name:cut(m.name, 200), address:cut(m.addr, 200), num:cut(m.num, 20), street:cut(m.street, 120), postcode:cut(m.pc, 10), match_key:cut(m.key, 60), match_address:cut(m.aKey, 200), is_pickup:!!m.food,

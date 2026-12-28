@@ -155,7 +155,7 @@ body:has(#navTop:not(.hide)) #dlBtn{top:calc(var(--st) + 118px)}body:has(#top.ty
 .pair{display:flex;gap:8px;margin-top:10px}.pair:empty{display:none}.dp{position:relative;flex:1;min-width:0;height:168px;border-radius:14px;overflow:hidden;background:#d9d9d9;padding:0;border:0}.dp.at{flex:1.7}
 .dp .im{position:absolute;inset:0;display:grid;place-items:center;font-size:15px;font-weight:600;color:#444;padding:0 8px;overflow:hidden}.dp .im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.dp .im iframe{position:absolute;left:0;top:-24px;width:200%;height:calc(200% + 48px);border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
 .dp .im .sky{position:absolute;inset:0}.dp .im .sky img{position:absolute;object-fit:fill}.dp .im .sky u{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-11px;border-radius:50%;background:#ff1493;border:3px solid #fff}
-.dp>b{position:absolute;left:6px;top:6px;background:#fff;color:#000;border-radius:9px;padding:3px 9px;font-size:14px;font-weight:700}.dp>i{position:absolute;left:0;right:0;bottom:0;font-style:normal;font-weight:800;font-size:15px;padding:6px 4px;text-align:center;background:#0a6b35;color:#fff}.dp>i.r{background:#ffb000;color:#000}
+.dp>b{position:absolute;left:6px;top:6px;background:#fff;color:#000;border-radius:9px;padding:3px 9px;font-size:14px;font-weight:700}.dp>i{position:absolute;left:0;right:0;bottom:0;font-style:normal;font-weight:800;font-size:15px;padding:6px 4px;text-align:center;background:#0a6b35;color:#fff}.dp>i.r{background:#ffb000;color:#000}.dp>em{position:absolute;right:6px;top:6px;max-width:62%;background:#ffb000;color:#000;border-radius:9px;padding:3px 8px;font-size:13px;font-weight:800;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ask .pair b{font-size:14px;color:#000}#snap{display:block;width:100%;min-height:56px;margin-top:10px;border-radius:12px;background:#f0f0f0;font-size:18px;font-weight:700}#snap.hide{display:none}body.atdoor #peek{display:none}
 #askDots{position:fixed;right:12px;top:calc(var(--st) + 12px);z-index:7;display:flex;gap:8px}
 #askDots button{width:40px;height:40px;border-radius:50%;border:2.5px solid #1f2430;background:#ffd23f;font-size:19px;box-shadow:0 3px 10px rgba(31,36,48,.25)}
@@ -466,23 +466,23 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612301600"></script>
-<script src="bays.js?v=202612301600"></script>
-<script src="router.js?v=202612301600"></script>
-<script src="speeds.js?v=202612301600"></script>
-<script src="coord.js?v=202612301600"></script>
-<script src="address.js?v=202612301600"></script>
-<script src="names.js?v=202612301600"></script>
-<script src="doors.js?v=202612301600"></script>
-<script src="aim.js?v=202612301600"></script>
-<script src="guide.js?v=202612301600"></script>
-<script src="shift.js?v=202612301600"></script>
-<script src="photo.js?v=202612301600"></script>
-<script src="offer.js?v=202612301600"></script>
+<script src="vehicles.js?v=202612310300"></script>
+<script src="bays.js?v=202612310300"></script>
+<script src="router.js?v=202612310300"></script>
+<script src="speeds.js?v=202612310300"></script>
+<script src="coord.js?v=202612310300"></script>
+<script src="address.js?v=202612310300"></script>
+<script src="names.js?v=202612310300"></script>
+<script src="doors.js?v=202612310300"></script>
+<script src="aim.js?v=202612310300"></script>
+<script src="guide.js?v=202612310300"></script>
+<script src="shift.js?v=202612310300"></script>
+<script src="photo.js?v=202612310300"></script>
+<script src="offer.js?v=202612310300"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612301600';
+const VERSION = '202612310300';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -3206,7 +3206,7 @@ async function doorPic(im, p){ const live = () => im.isConnected, own = viewFor(
   if(!navigator.onLine){ im.textContent = 'No signal'; return } if(!S.get('gkey', '')) return sky(); gFind(p); const embed = () => { im.innerHTML = '<iframe tabindex="-1" title="Street View"></iframe>'; im.firstChild.src = gSrc(v, v.fov || 75) };
   gStillOk() ? img(gStill(v), embed) : embed() }
 /* list: [{p, name, side, at}] */
-function pairFill(el, list){ el.innerHTML = list.map((x, i) => `<button class="dp${x.at ? ' at' : ''}" data-p="${i}" aria-label="${x.name} door"><span class="im"></span><b>${x.name}</b>${x.side === 'left' || x.side === 'right' ? `<i class="${x.side[0]}">DOOR ON ${x.side.toUpperCase()}</i>` : ''}</button>`).join('');
+function pairFill(el, list){ el.innerHTML = list.map((x, i) => `<button class="dp${x.at ? ' at' : ''}" data-p="${i}" aria-label="${x.name} door"><span class="im"></span><b>${x.name}</b>${(t => t ? `<em>${esc(t)}</em>` : '')(x.p ? DR.pinTag(x.p, farPin(x.p)) : '')}${x.side === 'left' || x.side === 'right' ? `<i class="${x.side[0]}">DOOR ON ${x.side.toUpperCase()}</i>` : ''}</button>`).join('');
   el.querySelectorAll('.dp').forEach((b, i) => { const x = list[i], im = b.firstChild; if(!x.p){ im.textContent = x.none || 'Not known yet'; return } b.onclick = () => { const p = x.p; lookAround(dest && dest.lat === p.lat && dest.lon === p.lon ? dest : p) }; doorPic(im, x.p).catch(() => { im.textContent = 'No picture' }) }) }
 const samePlace = p => p && dest && dest.lat === p.lat && dest.lon === p.lon ? dest : p ? {...p} : null;
 /* at the pickup or the drop-off: both doors, the one you're at bigger, and one button to photograph it */
@@ -5482,7 +5482,7 @@ function appleUrl(p){ return 'https://maps.apple.com/directions?destination=' + 
 function appleGo(p){ if(!p) return; if(nav){ try{ rideSave() }catch(e){} endNav(true) } paintJob(); const a = document.createElement('a'), d = p.door && CO.ok(p.door) ? p.door : null; a.href = appleUrl(d ? {...p, lat:d.lat, lon:d.lon, rough:false} : p); /* to the entrance when Artemis knows it, the same as the card's link */ a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove() }
 /* the door first: both doors of the job (or the one address), and a big Apple Maps button to the one you're heading for */
 function doorFirst(p){ if(!p) return; const s = flow.stage, pk = s === 'pickup' ? flow.pickup : null, dr = ['pickup', 'drop', 'door'].includes(s) ? flow.drop : null, to = pk || dr || p, own = samePlace(to);
-  askShow({kind:'door', ms:90000, title:(pk ? 'Pickup: ' : dr ? 'Drop-off: ' : '') + (to.pickup || to.title), sub:pk && dr ? 'Then ' + dr.title : '', pair:pk ? [{p:own, name:'Pickup', at:true}, {p:dr && samePlace(dr), name:'Drop-off', side:flow.ds || '', none:'Drop-off not known yet'}] : [{p:own, name:dr ? 'Drop-off' : 'Door', side:flow.ds || '', at:true}],
+  askShow({kind:'door', ms:90000, title:(pk ? 'Pickup: ' : dr ? 'Drop-off: ' : '') + (to.pickup || to.title), sub:[DR.pinTag(own, farPin(own)) && SURE(own), pk && dr ? 'Then ' + dr.title : ''].filter(Boolean).join(' · '), pair:pk ? [{p:own, name:'Pickup', at:true}, {p:dr && samePlace(dr), name:'Drop-off', side:flow.ds || '', none:'Drop-off not known yet'}] : [{p:own, name:dr ? 'Drop-off' : 'Door', side:flow.ds || '', at:true}],
     until:() => dest && dist(dest, to) < 60, btns:[{t:'Apple Maps', cls:'y', fn:() => appleGo(own)}, {t:'Artemis', fn:() => goTo(to, false, true, true)}]}) }
 function googleGo(p){ if(!p) return; if(nav){ try{ rideSave() }catch(e){} endNav(true) } paintJob(); const a = document.createElement('a'); a.href = googleUrl(p); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove() }
 function goTo(p, keep, pick, own){ // pick: you tapped, so show the routes. Riding off from a pickup goes straight to the drop-off: no list to read on the move. own: ride with Artemis even when Apple Maps rides
