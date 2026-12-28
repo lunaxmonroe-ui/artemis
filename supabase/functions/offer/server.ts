@@ -96,6 +96,7 @@ Deno.serve(async (req: Request) => {
     const tS = performance.now(), who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000);
     // Uber's earnings list at the end of a shift: the jobs on it are filled in, in her offer history. Never judged as an offer, and its text isn't kept
     const E = lib.O.seen(text) ? null : B.earn(text, new Date()); const like = B.signs(text); if (E ? !E.jobs.length || E.cut || E.undated : like.money && like.min && like.mi && like.delivery && !lib.O.seen(text)) console.log("earnings shape", !!E, B.shape(text)); /* no names, streets or amounts in it */ if (E) return await earned(me.user_id, E);
+    if (!lib.O.seen(text)) console.log("screen shape", !!lib.O.trip(text), B.shape(text)); // a screen that isn't an offer: how it's laid out, so Uber's drop-off screen can be learned
     // Uber's job screen, not an offer: the door is said out loud, and a picture of it can be fetched with this row's id. The text is kept only until Artemis loads it (it deletes the row), an hour at most
     if (lib.O.trip(text)) { await db("offers?" + who + "&answer->>code=eq.stops&created_at=lt." + new Date(Date.now() - 36e5).toISOString(), { method: "DELETE" }).catch(() => {});
       let d: any = { say: "Can't read the drop-off. Go by Uber", note: "", pic: null }; try { d = await doorOn(me, who, text, b) } catch (e) { console.error("door", (e as Error).message) }

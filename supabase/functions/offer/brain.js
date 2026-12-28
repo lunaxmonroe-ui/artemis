@@ -169,7 +169,7 @@ B.earn = (text, now = new Date()) => { const all = String(text || '').replace(/[
   for(const j of jobs) if(bonus.length) j.bonus = bonus; return {jobs:jobs.filter(j => j.at), cut, undated, ...(loose.length ? {loose} : {})} };
 
 /* what an earnings screen looked like, for finding out why one couldn't be read: Uber's own words and the signs stay, every number is a 9 and every other word an x */
-const UBER = new Set('earnings activity type feature clear all delivery min mins mi sec secs hr hrs s gb london today yesterday mon tue wed thu fri sat sun jan feb mar apr may jun jul aug sep oct nov dec home discover inbox menu tip trip details'.split(' '));
+const UBER = new Set('earnings activity type feature clear all delivery min mins mi sec secs hr hrs s gb london today yesterday mon tue wed thu fri sat sun jan feb mar apr may jun jul aug sep oct nov dec home discover inbox menu tip trip details guide pick up pickup drop off dropoff deliver delivering to order orders items expected by address verify pin help and support complete start navigate directions leave at door meet outside hand it customer customers merchant note notes message call arrived arriving road street flat go in ft view'.split(' '));
 B.shape = t => String(t || '').split(/\n+/).map(l => l.trim().replace(/\d/g, '9').replace(/\p{L}+/gu, w => UBER.has(w.toLowerCase()) ? w : 'x')).filter(Boolean).slice(0, 45).join(' | ').slice(0, 1500);
 
 /* scrolled down, the iPhone often leaves out the date button. Then the day is the only one of the last 15 on which a job on the screen is already in her history or fits an offer she scanned: same pay, restaurant and time.
