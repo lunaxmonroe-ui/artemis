@@ -60,12 +60,29 @@ const earned = async (user: string, E: any) => { const say = (line: string, more
   const done = new Set([...p.save.map((x: any) => x.set.uber_at), ...p.add.map((r: any) => r.uber_at)]).size, bits = [done ? n(done, "job") + " saved" : "", p.had ? p.had + " already saved" : "", p.unsure ? p.unsure + " not sure, left alone" : ""].filter(Boolean).join(", ");
   return bits ? say(bits + ". Scroll down for more") : say("No whole job on screen. Scroll a little, then tap again") };
 
+// the door on Uber's drop-off screen: her saved doors, then the map of that postcode area
+const FN = URL0 + "/functions/v1/offer", MAPS = "https://maps.googleapis.com/maps/api/streetview";
+const doorOn = async (me: any, who: string, text: string, b: any) => { const num = (v: unknown) => v == null || v === "" ? null : Number(String(v).replace(",", ".")), lat = num(b.lat), lon = num(b.lon);
+  const [doors, photos] = await Promise.all([rows("saved_doors?select=*&limit=2000&" + who), rows("door_photos?select=label,match_address,match_key,lat,lon,photo_path,view&limit=1000&" + who).catch(() => []), within(load(), 3500)]);
+  await Promise.all(B.outs(text).flatMap((o: string) => [within(area(o), 3500), within(flat(o), 1500)]));
+  return B.doorIn(lib, { text, me: lat && lon ? { lat, lon } : null, doors, photos, ready, ms: lib.O.SPEED, now: new Date() }, (o: string) => { if (!ready || !areas.has(o)) return false; B.setArea(lib, o, areas.get(o)); B.setFlats(o, flats.get(o)); return true }) };
+const street = (v: any, key: string) => "?size=600x600&location=" + v.lat.toFixed(6) + "," + v.lon.toFixed(6) + "&heading=" + v.h + "&pitch=5&fov=" + v.f + "&source=outdoor&return_error_code=true&key=" + key;
+const google = (u: string) => fetch(u, { headers: { Referer: SITE }, signal: AbortSignal.timeout(4000) }); // the key only works for the app's own site
+// is there a picture at all? Asking Google that is free
+const seen = async (v: any, key: string) => { if (v.path) return true; if (!key) return false; const r = await google(MAPS + "/metadata" + street(v, key)); return r.ok && (await r.json()).status === "OK" };
+// GET ?pic=<id>, from the Shortcut: the door's picture itself, for half an hour. The id can't be guessed, and Google's key stays here
+const picture = async (id: string) => { const none = () => out({}, 404); if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return none();
+  try { const o = (await rows("offers?select=user_id,answer&answer->>code=eq.stops&id=eq." + id + "&created_at=gte." + new Date(Date.now() - 18e5).toISOString()))[0], v = o?.answer?.pic; if (!v) return none();
+    const key = v.path ? "" : (await rows("offer_setup?select=gkey&user_id=eq." + o.user_id))[0]?.gkey, r = v.path ? await fetch(await sign(v.path)) : key ? await google(MAPS + street(v, key)) : null; if (!r?.ok) { await r?.body?.cancel(); return none() }
+    return new Response(r.body, { headers: { "Content-Type": r.headers.get("Content-Type") ?? "image/jpeg", "Cache-Control": "no-store" } }) } catch (e) { console.error("picture", (e as Error).message); return none() } };
+
 // only an Uber offer's text is kept, never what was read off any other screen
 const O_keep = (t: string) => lib.O.keep(t);
 
 Deno.serve(async (req: Request) => {
   const t0 = performance.now(), cold = !ready;
   if (req.method === "GET" && new URL(req.url).searchParams.has("warm")) return await warm();
+  if (req.method === "GET" && new URL(req.url).searchParams.has("pic")) return await picture(new URL(req.url).searchParams.get("pic") ?? "");
   if (req.method === "GET") return await pictures(new URL(req.url).searchParams.get("i") ?? "");
   if (req.method !== "POST") return out({ error: "POST only" }, 405);
   let b: any = null; try { const s = await req.text(); if (s.length < 20000) b = JSON.parse(s) } catch (_) { /* below */ }
@@ -73,12 +90,17 @@ Deno.serve(async (req: Request) => {
   try {
     const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     const me = (await rows("offer_setup?select=user_id,waits,rules,gkey,busy,shift,home&key_hash=eq." + hash))[0]; if (!me) return reply("check", "Shortcut key not known", "Check it yourself. The Shortcut key is missing or wrong");
+    // Apple Maps has just been opened (an iPhone automation): the newest offer of the last 10 minutes was probably taken. Only noted, never marked taken
+    if (b.maps) { const L = await rows("offer_log?select=sig,maps_at&source=eq.scan&pay=not.is.null&order=at.desc&limit=1&user_id=eq." + me.user_id + "&at=gte." + new Date(Date.now() - 6e5).toISOString()), o = L[0];
+      if (o && !o.maps_at) { const r = await db("offer_log?user_id=eq." + me.user_id + "&sig=eq." + encodeURIComponent(o.sig), { method: "PATCH", body: JSON.stringify({ maps_at: new Date().toISOString() }) }); if (!r.ok) console.error("maps", r.status) } return out({ ok: true }) }
     const tS = performance.now(), who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000);
     // Uber's earnings list at the end of a shift: the jobs on it are filled in, in her offer history. Never judged as an offer, and its text isn't kept
     const E = lib.O.seen(text) ? null : B.earn(text, new Date()); const like = B.signs(text); if (E ? !E.jobs.length || E.cut || E.undated : like.money && like.min && like.mi && like.delivery && !lib.O.seen(text)) console.log("earnings shape", !!E, B.shape(text)); /* no names, streets or amounts in it */ if (E) return await earned(me.user_id, E);
-    // Uber's stop list, not an offer: kept only until Artemis loads it (it deletes the row), an hour at most
+    // Uber's job screen, not an offer: the door is said out loud, and a picture of it can be fetched with this row's id. The text is kept only until Artemis loads it (it deletes the row), an hour at most
     if (lib.O.trip(text)) { await db("offers?" + who + "&answer->>code=eq.stops&created_at=lt." + new Date(Date.now() - 36e5).toISOString(), { method: "DELETE" }).catch(() => {});
-      const r = await db("offers", { method: "POST", body: JSON.stringify({ user_id: me.user_id, ok: null, answer: { ok: null, code: "stops" }, card: text, took_ms: Math.round(performance.now() - t0) }) }); return r.ok ? reply("stops", "Tap to open Artemis", "Stops read. Open Artemis") : reply("check", "Couldn't send the stops", "Couldn't send the stops. Scan the screenshot in Artemis") }
+      let d: any = { say: "Can't read the drop-off. Go by Uber", note: "", pic: null }; try { d = await doorOn(me, who, text, b) } catch (e) { console.error("door", (e as Error).message) }
+      const id = crypto.randomUUID(), pic = d.pic && await seen(d.pic, me.gkey).catch(() => false) ? FN + "?pic=" + id : "";
+      const r = await db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: null, answer: { ok: null, code: "stops", ...(pic ? { pic: d.pic } : {}) }, card: text, took_ms: Math.round(performance.now() - t0) }) }); return reply("stops", "Tap to open Artemis", d.say, { note: d.note, pic: r.ok ? pic : "" }) }
     const out0 = B.areaOf(lib, text);
     const [doors, jobs, photos, done, recent] = await Promise.all([rows("saved_doors?select=*&limit=2000&" + who), rows("jobs?select=restaurant,wait_min,vehicle,created_at,pickup_door_lat,pickup_door_lon&order=created_at.desc&limit=500&" + who), rows("door_photos?select=label,match_address,match_key,lat,lon,photo_path,view&limit=1000&" + who).catch(() => []), rows("offer_log?select=pred_min,pred,real_min&vehicle=eq.bicycle&real_min=not.is.null&pred_min=not.is.null&order=at.desc&limit=40&" + who).catch(() => []), rows("offer_log?select=at,pay,uber_min&source=eq.scan&pay=not.is.null&order=at.desc&limit=30&at=gte." + new Date(Date.now() - B.BUSY_MIN * 6e4).toISOString() + "&" + who).catch(() => []), within(load(), 3500), within(area(out0), 3500), within(flat(out0), 1500)]);
     const t1 = performance.now(), num = (v: unknown) => v == null || v === "" ? null : Number(String(v).replace(",", ".")), lat = num(b.lat), lon = num(b.lon);
