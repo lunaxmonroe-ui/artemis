@@ -499,5 +499,13 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
       const fn = h.match(/function appleAim\(p, d\)\{[\s\S]*?\n  return [^\n]*\n/)[0], aim = new Function('AR', 'DR', 'CO', fn + 'return appleAim')({ready:() => true, spot:R.spot}, DD, need('../next/coord.js')), p = {...h1, street:'Camden Road'};
       const g1 = aim(p, {...h1, kind:'guess'}), m1 = aim(p, {...h1, kind:'mine'}), r1 = aim({rough:true, title:'Somewhere', pc:'N7 0AA'}, null);
       ok(M(g1, own) < 1 && m1.lat === h1.lat && m1.lon === h1.lon && r1.rough && !g1.rough, 'a guess moves to its own kerb; her own door and a postcode-only place are sent as they are') }
+    { // Uber's one-stop screens with the address at the top (Luna, 28 Dec): the Shortcut tap must count as the stop list, and say which end. Made-up customers and numbers
+      const O = need('../next/offer.js'), nav = '9:18\n5G 80%\n52 Hornsey Road\nLondon, N7 7\nHOLLOWAY\nA1\n10 min · 1.7 mi\nDeliver to Alex B.';
+      const arr = '14\n52 Hornsey Road\nLondon, N7 7\n20\nLIMIT\nYou\'ve arrived\nAlexB.\n52 Hornsey Road\nLondon, N7 7\nPostcode: N7 7NN\nAdditional details: Flat 3\nDrop off 1 order';
+      const pick = '9:18\n1 min 240 yd\nCorner Shop Delivery\n10 Seven Sisters Road, London N7 6AE, UK,\nLondon, England N7 6AE\nMerchant note:\nPick up order in Bin #3.\nScan to verify\nScan\nAlex B.\n12345678...-10 items\nHelp and support';
+      const card = 'Delivery\n£5.20\n18 min (2.1 mi) total\nSome Burger (Holloway)\nHolloway Road, London N7\nDeliver to Example Street, London, N7 7NN\nConfirm', map = '9:18\n10 min · 1.7 mi\nDeliver to Alex B.';
+      ok(O.trip(nav) && O.trip(arr) && O.trip(pick) && !O.trip(card) && !O.trip(map), 'Uber’s one-stop screens (riding there, arrived, pickup) count as the stop list; an offer card or one with no address doesn’t');
+      const rd = t => A.stops(A.parseAll(t), t).map(a => A.roleIn(t, a)), a2 = A.stops(A.parseAll(arr), arr)[0];
+      ok(rd(nav).join() === 'drop' && rd(arr).join() === 'drop' && rd(pick).join() === 'pickup' && a2.flat === '3' && a2.pc === 'N7 7NN', `the stop's end from "Deliver to" / "Drop off 1 order" / a pickup, with the flat and postcode from the arrived screen: ${rd(nav)}, ${rd(arr)}, ${rd(pick)}`) }
     process.exit(fails ? 1 : 0) })();
 }
