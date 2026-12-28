@@ -5,7 +5,7 @@ import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/721545ef5532967
 import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/721545ef5532967793dbff4d866e17ff71729ece/next/names.js";
 import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/721545ef5532967793dbff4d866e17ff71729ece/next/doors.js";
 import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/721545ef5532967793dbff4d866e17ff71729ece/next/offer.js";
-import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/4537d3c91412952565db1fa77ec524a4bd41bf96/supabase/functions/offer/brain.js";
+import "https://raw.githubusercontent.com/lunaxmonroe-ui/artemis/616eb107d030a2426eb2a1d2f59ce0b59b558d68/supabase/functions/offer/brain.js";
 
 const W = globalThis as any, B = W.ArtemisBrain, SITE = "https://lunaxmonroe-ui.github.io/artemis/";
 const lib = { R: W.ArtemisRouter, A: W.ArtemisAddress, N: W.ArtemisNames, D: W.ArtemisDoors, O: W.ArtemisOffer };
