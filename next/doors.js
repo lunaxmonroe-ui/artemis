@@ -75,6 +75,11 @@ D.waiting = (doors, noteOf, synced, ok) => doors.filter(m => m.id && ok(at(m))).
 const put = (m, r) => { Object.assign(m, {label:r.label || '', name:r.name || '', addr:r.address || '', num:r.num || '', street:r.street || '', pc:r.postcode || '', key:r.match_key || '', aKey:r.match_address || '', food:!!r.is_pickup, eLat:+r.lat, eLon:+r.lon, lat:has(r.pin_lat) ? +r.pin_lat : +r.lat, lon:has(r.pin_lon) ? +r.pin_lon : +r.lon,
     tip:r.access_notes || '', gate:r.gate_code || '', lock:D.LOCK[r.lock_risk] ? r.lock_risk : '', auto:!r.verified, side:r.approach_side || '', brg:has(r.preferred_approach_bearing) ? +r.preferred_approach_bearing : null}); m.kf = m.side ? D.spot(m) : ''; return m };
 D.spot = m => (+m.eLat).toFixed(6) + ',' + (+m.eLon).toFixed(6);
+/* Where to aim Apple Maps for a door Artemis only guessed: Apple rides to the road nearest the point it's given, so a house set back from its own street,
+   with another street's road nearer, would be reached round the back. Then aim at the kerb of the address's own street (or the entrance street in the note).
+   null: the point is fine as it is. spot: the router's R.spot. Doors she marked or used before, and mapped entrances, are never moved (index.html) */
+D.appleAt = (t, street, spot) => { if(!t || !street || typeof spot !== 'function') return null; const a = spot({lat:t.lat, lon:t.lon, street}), b = spot({lat:t.lat, lon:t.lon});
+  return a && b && a.d <= 60 && M(a, b) > 20 && b.d < a.d - 3 ? {lat:a.lat, lon:a.lon} : null };
 /* cloud rows into the phone's list. A door you saved by hand always beats one learned by itself; after that the newest change wins. Never removes a door */
 D.merge = (doors, rows, noteOf, setNote, synced, ok) => { let n = 0; const t = r => Date.parse(r.changed_at) || 0;
   for(const r of rows.slice().sort((x, y) => t(x) - t(y))){ if(!r.client_id || !ok({lat:r.lat, lon:r.lon})) continue; const sig = D.sig(r);
