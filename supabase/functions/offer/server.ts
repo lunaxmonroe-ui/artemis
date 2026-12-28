@@ -48,6 +48,15 @@ const warm = async () => { const t = performance.now(); await within(load(), 800
     await within(Promise.all([...new Set(L.map((r: any) => r.drop_out))].slice(0, 12).flatMap((o) => [area(o as string), flat(o as string)])), 6000) } catch (_) { /* the map alone is the most of it */ }
   return out({ ready, ms: Math.round(performance.now() - t) }) };
 
+// the end-of-shift tap: matched to her own history by B.earnPlan. Rows are only added or filled in, never deleted. The page says how many
+const earned = async (user: string, E: any) => { const say = (line: string, more = line) => reply("check&earn", line, more), n = (k: number, w: string) => k + " " + w + (k === 1 ? "" : "s"), at = E.jobs.map((j: any) => j.at), who = "user_id=eq." + user;
+  if (!at.length) return E.undated ? say("Pick one day at the top, then tap again", "I couldn't see the day. Pick one day at the top, then tap again") : say("No whole job on screen. Scroll a little, then tap again");
+  const L = await rows("offer_log?select=sig,at,pay,pickup,taken,taken_at,delivered_at,real_min,source,uber_at&source=in.(scan,uber)&pay=not.is.null&order=at.desc&limit=600&" + who + "&at=gte." + new Date(Math.min(...at) - 5 * 36e5).toISOString() + "&at=lte." + new Date(Math.max(...at) + 5 * 36e5).toISOString());
+  const p = B.earnPlan(E.jobs, L), send = [...p.save.map((x: any) => db("offer_log?" + who + "&sig=eq." + encodeURIComponent(x.sig), { method: "PATCH", body: JSON.stringify(x.set) })), ...(p.add.length ? [db("offer_log?on_conflict=user_id,sig", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(p.add.map((r: any) => ({ user_id: user, ...r }))) })] : [])];
+  const bad = (await Promise.all(send)).filter((r) => !r.ok); if (bad.length) { console.error("earned", bad.map((r) => r.status).join()); return say("Couldn't save them all. Tap again") }
+  const done = p.save.filter((x: any) => x.set.uber_at).length + p.add.length, bits = [done ? n(done, "job") + " saved" : "", p.had ? p.had + " already saved" : "", p.unsure ? p.unsure + " not sure, left alone" : ""].filter(Boolean).join(", ");
+  return bits ? say(bits + ". Scroll down for more") : say("No whole job on screen. Scroll a little, then tap again") };
+
 // only an Uber offer's text is kept, never what was read off any other screen
 const O_keep = (t: string) => lib.O.keep(t);
 
@@ -62,6 +71,8 @@ Deno.serve(async (req: Request) => {
     const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     const me = (await rows("offer_setup?select=user_id,waits,rules,gkey,busy,shift,home&key_hash=eq." + hash))[0]; if (!me) return reply("check", "Shortcut key not known", "Check it yourself. The Shortcut key is missing or wrong");
     const tS = performance.now(), who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000);
+    // Uber's earnings list at the end of a shift: the jobs on it are filled in, in her offer history. Never judged as an offer, and its text isn't kept
+    const E = lib.O.seen(text) ? null : B.earn(text, new Date()); if (E) return await earned(me.user_id, E);
     // Uber's stop list, not an offer: kept only until Artemis loads it (it deletes the row), an hour at most
     if (lib.O.trip(text)) { await db("offers?" + who + "&answer->>code=eq.stops&created_at=lt." + new Date(Date.now() - 36e5).toISOString(), { method: "DELETE" }).catch(() => {});
       const r = await db("offers", { method: "POST", body: JSON.stringify({ user_id: me.user_id, ok: null, answer: { ok: null, code: "stops" }, card: text, took_ms: Math.round(performance.now() - t0) }) }); return r.ok ? reply("stops", "Tap to open Artemis", "Stops read. Open Artemis") : reply("check", "Couldn't send the stops", "Couldn't send the stops. Scan the screenshot in Artemis") }
