@@ -76,6 +76,8 @@ const picture = async (id: string) => { const none = () => out({}, 404); if (!/^
     const key = v.path ? "" : (await rows("offer_setup?select=gkey&user_id=eq." + o.user_id))[0]?.gkey, r = v.path ? await fetch(await sign(v.path)) : key ? await google(MAPS + street(v, key)) : null; if (!r?.ok) { await r?.body?.cancel(); return none() }
     return new Response(r.body, { headers: { "Content-Type": r.headers.get("Content-Type") ?? "image/jpeg", "Cache-Control": "no-store" } }) } catch (e) { console.error("picture", (e as Error).message); return none() } };
 
+// one of Uber's job screens. "10 min 1.7 mi" with no dot between looks like part of an offer card, but with no £ on the screen it can't be one
+const job = (t: string): boolean => lib.O.trip(t) || (!/£/.test(t) && lib.O.trip(t.replace(/(\d\s*mins?)\s+(\d)/gi, "$1 · $2")));
 // only an Uber offer's text is kept, never what was read off any other screen
 const O_keep = (t: string) => lib.O.keep(t);
 
@@ -93,12 +95,14 @@ Deno.serve(async (req: Request) => {
     // Apple Maps has just been opened (an iPhone automation): the newest offer of the last 10 minutes was probably taken. Only noted, never marked taken
     if (b.maps) { const L = await rows("offer_log?select=sig,maps_at&source=eq.scan&pay=not.is.null&order=at.desc&limit=1&user_id=eq." + me.user_id + "&at=gte." + new Date(Date.now() - 6e5).toISOString()), o = L[0];
       if (o && !o.maps_at) { const r = await db("offer_log?user_id=eq." + me.user_id + "&sig=eq." + encodeURIComponent(o.sig), { method: "PATCH", body: JSON.stringify({ maps_at: new Date().toISOString() }) }); if (!r.ok) console.error("maps", r.status) } return out({ ok: true }) }
-    const tS = performance.now(), who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000);
+    const tS = performance.now(), who = "user_id=eq." + me.user_id, cut = String(b.text ?? "").slice(0, 4000), full = String(b.full ?? "").slice(0, 4000);
+    // text is the screen without its top fifth, full the whole of it. An offer only ever goes by text: a £ near the top must never be taken for its pay. Uber's job screens and the earnings list have what matters at the top, so they go by full
+    const text = full && !(lib.O.seen(cut) && /£/.test(cut)) && (job(full) || (!lib.O.seen(full) && B.earn(full, new Date()))) ? full : cut;
     // Uber's earnings list at the end of a shift: the jobs on it are filled in, in her offer history. Never judged as an offer, and its text isn't kept
     const E = lib.O.seen(text) ? null : B.earn(text, new Date()); const like = B.signs(text); if (E ? !E.jobs.length || E.cut || E.undated : like.money && like.min && like.mi && like.delivery && !lib.O.seen(text)) console.log("earnings shape", !!E, B.shape(text)); /* no names, streets or amounts in it */ if (E) return await earned(me.user_id, E);
-    if (!lib.O.seen(text)) console.log("screen shape", !!lib.O.trip(text), B.shape(text)); // a screen that isn't an offer: how it's laid out, so Uber's drop-off screen can be learned
+    if (!lib.O.seen(text)) console.log("screen shape", job(text), !!full, B.shape(full || text)); // a screen that isn't an offer: how it's laid out, so Uber's drop-off screen can be learned
     // Uber's job screen, not an offer: the door is said out loud, and a picture of it can be fetched with this row's id. The text is kept only until Artemis loads it (it deletes the row), an hour at most
-    if (lib.O.trip(text)) { await db("offers?" + who + "&answer->>code=eq.stops&created_at=lt." + new Date(Date.now() - 36e5).toISOString(), { method: "DELETE" }).catch(() => {});
+    if (job(text)) { await db("offers?" + who + "&answer->>code=eq.stops&created_at=lt." + new Date(Date.now() - 36e5).toISOString(), { method: "DELETE" }).catch(() => {});
       let d: any = { say: "Can't read the drop-off. Go by Uber", note: "", pic: null }; try { d = await doorOn(me, who, text, b) } catch (e) { console.error("door", (e as Error).message) }
       const id = crypto.randomUUID(), pic = d.pic && await seen(d.pic, me.gkey).catch(() => false) ? FN + "?pic=" + id : "";
       const r = await db("offers", { method: "POST", body: JSON.stringify({ id, user_id: me.user_id, ok: null, answer: { ok: null, code: "stops", ...(pic ? { pic: d.pic } : {}) }, card: text, took_ms: Math.round(performance.now() - t0) }) }); return reply("stops", "Tap to open Artemis", d.say, { note: d.note, pic: r.ok ? pic : "" }) }
