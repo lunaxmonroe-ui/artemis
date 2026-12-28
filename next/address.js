@@ -234,7 +234,7 @@ const whereIn = (L, a) => { const flat = x => x.toUpperCase().replace(/[^A-Z0-9]
 A.roleIn = function(text, a){
   const L = tidy(text).replace(/[‘’]/g, "'").split(/\n+/).map(l => l.trim()).filter(Boolean), at = whereIn(L, a); if(at < 0) return '';
   for(let i = at; i >= Math.max(0, at - 8); i--){ const m = L[i].match(HEAD); if(m && !/\bby\b|\bin store\b/i.test(L[i])) return m[1] ? 'pickup' : 'drop' }
-  if(!A.heads(text)) for(let i = at + 1; i < Math.min(L.length, at + 17); i++){ const m = /^\W*(?:(pick)[\s-]?up|drop[\s-]?off)\s+(?:\d+\s+)?orders?\b/i.exec(L[i]); if(m) return m[1] ? 'pickup' : 'drop' } // one stop's own screen says it underneath: "Drop off 1 order". Never on a list, where the next heading down is the next stop's
+  if(!A.heads(text)) for(let i = at + 1; i < Math.min(L.length, at + 17); i++){ if(/^deliver(?:ing)? to\b/i.test(L[i])) return 'drop'; const m = /^\W*(?:(pick)[\s-]?up|drop[\s-]?off)\s+(?:\d+\s+)?orders?\b/i.exec(L[i]); if(m) return m[1] ? 'pickup' : 'drop' } /* riding to a drop-off: "Deliver to Alex B." under the address */ // one stop's own screen says it underneath: "Drop off 1 order". Never on a list, where the next heading down is the next stop's
   return '' };
 /* how many stops Uber's list shows, by their headings with an address under them. More than were read = one was missed */
 A.heads = function(text){ const L = tidy(text).split(/\n+/).map(l => l.trim()).filter(Boolean); return L.filter((l, i) => HEAD.test(l) && /\border/i.test(l) && L.slice(i + 1, i + 7).some(x => /^address\b/i.test(x))).length };

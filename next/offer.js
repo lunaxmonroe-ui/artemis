@@ -60,7 +60,11 @@ O.keep = text => { const s = O.seen(text), L = String(text || '').split(/\n+/).m
 /* one of Uber's own job screens, not an offer: the stop list, or one stop. Then the text goes to Artemis to load, and isn't judged */
 O.trip = text => { const L = String(text || '').split(/\n+/).map(l => l.trim()).filter(Boolean); if(O.seen(text)) return false;
   const list = L.some((l, i) => /^\W*(?:pick[\s-]?up|drop[\s-]?off)\b.*\border/i.test(l) && L.slice(i + 1, i + 7).some(x => /^address\b/i.test(x))), one = L.some(l => /^\W*(?:pick[\s-]?up|drop[\s-]?off)\s+\d+\s+orders?\b/i.test(l)) && L.some(l => /^expected\s*by\b|^\W*verify\b|^help and support|^\W*pin (?:code )?requir|looking for your customer/i.test(l));
-  return list || one };
+  /* Uber's own screen for one stop, with the address at the top (Luna, 28 Dec): riding there ("10 min · 1.7 mi", "Deliver to Alex B."), "You've arrived" with "Drop off 1 order" at the bottom,
+     or a pickup's "Scan to verify" with "Help and support". Only with an address line on it: a house number and street, or a postcode, whole or half */
+  const job = L.some(l => /^deliver(?:ing)? to\b|^you'?ve arrived\b/i.test(l)) || (L.some(l => /^help and support$/i.test(l)) && L.some(l => /\bto verify\b|^merchant note/i.test(l)));
+  const where = L.some(l => /^\d{1,4}[a-z]?\s+(?!(?:mins?|mi|miles?|yds?|km|hrs?|hours?|items?|orders?|secs?)\b)[a-z][a-z'’. -]{2,}/i.test(l) || /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/.test(l) || /^london,?\s+[A-Z]{1,2}\d[A-Z\d]?(?:\s+\d)?$/i.test(l));
+  return list || one || (job && where) };
 O.read = text => {
   const L = latin(String(text || '').replace(/£\s*[\dЗзОоOбЧ.,]+/g, m => m.replace(/[ЗзОоOбЧ]/g, c => LOOK[c]))).split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join('\n');
   const T = /(?:([\dIl|]{1,2})?\s*(h(?:rs?|ours?)?)\b\.?\s*)?(?:(\d{1,3})\s*mins?\b\.?)?\s*\(?\s*\+?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, timed = l => { const m = T.exec(l); return m && (m[2] || m[3]) ? m : null }, at = L.findIndex(timed), t = at >= 0 ? timed(L[at]) : null, num = s => +s.replace(',', '.');
