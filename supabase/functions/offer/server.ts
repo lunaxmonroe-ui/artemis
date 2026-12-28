@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
     const me = (await rows("offer_setup?select=user_id,waits,rules,gkey,busy,shift,home&key_hash=eq." + hash))[0]; if (!me) return reply("check", "Shortcut key not known", "Check it yourself. The Shortcut key is missing or wrong");
     const tS = performance.now(), who = "user_id=eq." + me.user_id, text = String(b.text ?? "").slice(0, 4000);
     // Uber's earnings list at the end of a shift: the jobs on it are filled in, in her offer history. Never judged as an offer, and its text isn't kept
-    const E = lib.O.seen(text) ? null : B.earn(text, new Date()); if (E) return await earned(me.user_id, E);
+    const E = lib.O.seen(text) ? null : B.earn(text, new Date()); const like = B.signs(text); if (E ? !E.jobs.length || E.cut || E.undated : like.money && like.min && like.mi && like.delivery && !lib.O.seen(text)) console.log("earnings shape", !!E, B.shape(text)); /* no names, streets or amounts in it */ if (E) return await earned(me.user_id, E);
     // Uber's stop list, not an offer: kept only until Artemis loads it (it deletes the row), an hour at most
     if (lib.O.trip(text)) { await db("offers?" + who + "&answer->>code=eq.stops&created_at=lt." + new Date(Date.now() - 36e5).toISOString(), { method: "DELETE" }).catch(() => {});
       const r = await db("offers", { method: "POST", body: JSON.stringify({ user_id: me.user_id, ok: null, answer: { ok: null, code: "stops" }, card: text, took_ms: Math.round(performance.now() - t0) }) }); return r.ok ? reply("stops", "Tap to open Artemis", "Stops read. Open Artemis") : reply("check", "Couldn't send the stops", "Couldn't send the stops. Scan the screenshot in Artemis") }
