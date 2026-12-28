@@ -49,9 +49,12 @@ const warm = async () => { const t = performance.now(); await within(load(), 800
   return out({ ready, ms: Math.round(performance.now() - t) }) };
 
 // the end-of-shift tap: matched to her own history by B.earnPlan. Rows are only added or filled in, never deleted. The page says how many
-const earned = async (user: string, E: any) => { const say = (line: string, more = line) => reply("check&earn", line, more), n = (k: number, w: string) => k + " " + w + (k === 1 ? "" : "s"), at = E.jobs.map((j: any) => j.at), who = "user_id=eq." + user;
-  if (!at.length) return E.undated ? say("Pick one day at the top, then tap again", "I couldn't see the day. Pick one day at the top, then tap again") : say("No whole job on screen. Scroll a little, then tap again");
-  const L = await rows("offer_log?select=sig,at,pay,pickup,taken,taken_at,delivered_at,real_min,source,uber_at&source=in.(scan,uber,copied)&pay=not.is.null&order=at.desc&limit=600&" + who + "&at=gte." + new Date(Math.min(...at) - 5 * 36e5).toISOString() + "&at=lte." + new Date(Math.max(...at) + 5 * 36e5).toISOString());
+const earned = async (user: string, E: any) => { const say = (line: string, more = line) => reply("check&earn", line, more), n = (k: number, w: string) => k + " " + w + (k === 1 ? "" : "s"), who = "user_id=eq." + user;
+  const near = (a: number, b: number) => rows("offer_log?select=sig,at,pay,pickup,taken,taken_at,delivered_at,real_min,source,uber_at&source=in.(scan,uber,copied)&pay=not.is.null&order=at.desc&limit=1000&" + who + "&at=gte." + new Date(a - 5 * 36e5).toISOString() + "&at=lte." + new Date(b + 5 * 36e5).toISOString());
+  let L: any = null; if (!E.jobs.length && E.loose) { L = await near(Date.now() - 16 * 864e5, Date.now()); E.jobs = B.earnDay(E.loose, L, new Date()) } // no day on the screen: worked out from her history
+  const at = E.jobs.map((j: any) => j.at);
+  if (!at.length) return E.undated ? say("I can't tell the day. Scroll so the date shows, then tap again") : say("No whole job on screen. Scroll a little, then tap again");
+  L ??= await near(Math.min(...at), Math.max(...at));
   const p = B.earnPlan(E.jobs, L), send = [...p.save.map((x: any) => db("offer_log?" + who + "&sig=eq." + encodeURIComponent(x.sig), { method: "PATCH", body: JSON.stringify(x.set) })), ...(p.add.length ? [db("offer_log?on_conflict=user_id,sig", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(p.add.map((r: any) => ({ user_id: user, ...r }))) })] : [])];
   const bad = (await Promise.all(send)).filter((r) => !r.ok); if (bad.length) { console.error("earned", bad.map((r) => r.status).join()); return say("Couldn't save them all. Tap again") }
   const done = p.save.filter((x: any) => x.set.uber_at).length + p.add.length, bits = [done ? n(done, "job") + " saved" : "", p.had ? p.had + " already saved" : "", p.unsure ? p.unsure + " not sure, left alone" : ""].filter(Boolean).join(", ");
