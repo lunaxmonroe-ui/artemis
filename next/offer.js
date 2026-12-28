@@ -47,7 +47,8 @@ O.clean = r => { const o = {}; r = r && typeof r === 'object' ? r : {}; for(cons
 
 /* the card's text -> {pay, min, mi, orders, hidden, pickups, drop}. Map labels round the card are ignored: names are only taken from under the "min total" line */
 const PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s+(\d[A-Z]{2})\b/i;
-const fixPc = s => s.replace(/\b([A-Z]{1,2}[\dIl][A-Z\d]?\s+)O([A-Z]{2})\b/g, (m, a, b) => a + '0' + b).replace(/\b([A-Z]{1,2})[Il]([A-Z\d]?\s+\d[A-Z]{2})\b/g, (m, a, b) => a + '1' + b); // W1F often comes out as WIF, N1 0XY as NI OXY
+const fixPc = s => s.replace(/\b([A-Z]{1,2}[\dIl][A-Z\d]?\s+)[Il|]([ABD-HJLNP-UW-Z]{2})\b/g, (m, a, b) => a + '1' + b).replace(/\b([A-Z]{1,2}[\dIl][A-Z\d]?\s+)O([A-Z]{2})\b/g, (m, a, b) => a + '0' + b).replace(/\b([A-Z]{1,2})[Il]([A-Z\d]?\s+\d[A-Z]{2})\b/g, (m, a, b) => a + '1' + b); // W1F often comes out as WIF, N1 0XY as NI OXY, W9 1NL as W9 INL
+const TOP = {N:22, E:20, W:14, NW:11, SE:28, SW:20}, halfPc = s => s.replace(/(\bLondon,?\s+[A-Z]{1,2})[Il](?=[A-Z]?(?:\s+\d)?\W*$)/, '$11').replace(/(\bLondon,?\s+)(N|E|W|NW|SE|SW)(\d)(\d)(?=\W*$)/, (m, a, b, c, d) => +(c + d) > TOP[b] ? a + b + c + ' ' + d : m); // half a postcode: WID is W1D, and there's no N41, so that's N4 1
 const NOTE = /^\W*(?:\S{1,2}\s+)?(?:must verify\b.{0,4}|(?:id|age) (?:check|verification)\b.*|return[- ]eligible(?: delivery)?|(?:drop.?o[ft]{1,2}|delivery) (?:photo|pin))\W*$/i; // Uber's notes under a restaurant, not another restaurant
 const LOOK = {'З':3, 'з':3, 'О':0, 'о':0, 'O':0, 'б':6, 'Ч':4}; // Russian letters the iPhone sometimes reads instead of a digit, only ever put right after a £
 /* the same mix-up anywhere else on the card: "ECIR ЗАP" is EC1R 3AP. Only inside a word with English letters or digits too, or a short one (the same as address.js) */
@@ -81,8 +82,8 @@ O.read = text => {
   const wrap = i => /\([^()]{3,},[^()]*$/.test(B[i] || '') && /^[^(]*\)/.test(B[i+1] || ''), inName = i => wrap(i) || wrap(i - 1); // a restaurant's brackets over two lines: "Greggs (Kentish Town, 311 / Kentish Town )" isn't the drop-off
   let from = -1, to = -1; for(let i = 0; i < B.length; i++){ if(!B[i].includes(',') || inName(i)) continue; for(let j = i; j < Math.min(B.length, i + 4); j++) if(PC.test(fixPc(B.slice(i, j + 1).join(' ')))){ from = i; to = j; break } if(from >= 0) break }
   if(from >= 0){ const s = fixPc(B.slice(from, to + 1).join(' ')), m = PC.exec(s); o.drop = s.slice(0, m.index + m[0].length) }
-  else for(let i = B.length - 1; i > 0 && from < 0; i--) for(const j of [i, i + 1]){ // "Durham Rd, London", maybe with half a postcode: Uber often leaves the number and postcode off when there are two orders
-    const s = B[j] == null || !B[i].includes(',') ? '' : fixPc(B.slice(i, j + 1).join(' ')), m = /^\W*([^,£]*[a-z]{3}[^,£]*,(?:[^,]+,)?\s*London)\b(?:,?\s*([A-Z]{1,2}\d[A-Z\d]?)(?:\s+\d)?)?(?:,?\s*(?:UK|GB))?\W*$/i.exec(s); if(m){ from = i; to = j; o.drop = m[1] + (m[2] ? ', ' + m[2].toUpperCase() : ''); o.part = true; break } }
+  else for(let i = B.length - 1; i > 0 && from < 0; i--) for(const j of [i + 1, i]){ // "Durham Rd, London", maybe with half a postcode: Uber often leaves the number and postcode off when there are two orders
+    const s = B[j] == null || !B[i].includes(',') ? '' : halfPc(fixPc(B.slice(i, j + 1).join(' '))), m = /^\W*([^,£]*[a-z]{3}[^,£]*,(?:[^,]+,)?\s*London)\b(?:,?\s*([A-Z]{1,2}\d[A-Z\d]?)(?:\s+\d)?)?(?:,?\s*(?:UK|GB))?\W*$/i.exec(s); if(m){ from = i; to = j; o.drop = m[1] + (m[2] ? ', ' + m[2].toUpperCase() : ''); o.part = true; break } }
   const names = [], noted = B.some(l => NOTE.test(l)); let fresh = true; for(const l of from >= 0 ? B.slice(0, from) : B){ if(NOTE.test(l)){ fresh = true; continue } if(!/[a-z]{2}/i.test(l) || (from < 0 && l.includes(','))) continue; if(!fresh && names.length && (single || noted)) names[names.length-1] += ' ' + l; else names.push(l); fresh = false } // a note ends a restaurant's name
   o.pickups = from >= 0 ? names : names.slice(0, o.orders);
   if(o.orders < o.pickups.length) o.orders = o.pickups.length; if(o.hidden) o.orders = Math.max(o.orders, o.hidden + 1);

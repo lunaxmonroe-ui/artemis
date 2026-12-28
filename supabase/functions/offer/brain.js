@@ -11,7 +11,9 @@ const pkKey = B.pkKey = n => String(n || '').toLowerCase().replace(/\(.*?\)/g, '
 /* base: pack/offer/base.json. The addresses come separately, one postcode area at a time (pack/offer/a_N19.json) */
 B.load = ({R, N}, d) => { R.load(d.graph); R.heights(d.height); B.near = new Set(d.zone); B.known = new Set(d.areas); B.shops = N.index(d.shops); B.byKey = new Map(); for(const n of B.shops) for(const k of new Set([n.k, n.kb])) if(k) (B.byKey.get(k) || B.byKey.set(k, []).get(k)).push(n) };
 B.areaOf = ({O}, text) => { const c = O.read(text), m = (c.part ? /, ([A-Z]{1,2}\d[A-Z\d]?)$/ : /\b([A-Z]{1,2}\d[A-Z\d]?)\s+\d[A-Z]{2}$/i).exec(c.drop); return m ? m[1].toUpperCase() : '' };
-B.setArea = ({R, A}, name, d) => { if(B.area !== name){ A.load(d, [], R.lines); B.area = name } };
+B.setArea = ({R, A}, name, d) => { if(B.area !== name){ A.load(d, [], R.lines); B.area = name; B.pcc = Object.values(d.pcc || {}) } };
+/* a whole postcode area, when the door itself can't be found: true if every postcode in it is in her zone (N1, N5, N7), 'edge' if some are only just outside, false if none is. null: it's part of each */
+B.areaZone = (O, own) => { const z = (B.pcc || []).map(c => O.zoneOf({lat:c[0], lon:c[1]}, own)); return !z.length ? null : z.every(Boolean) ? z.every(v => v === true) ? true : 'edge' : z.some(Boolean) ? null : false };
 
 /* the ways a shop's name on the card may be written on the map: without the branch, the brackets, or an extra word on the end */
 B.nameWays = name => { const s = String(name).replace(/[®™©]/g, '').replace(/[^\x00-\u024f’‘]+/g, ' ').replace(/\s+/g, ' ').trim(), out = [s], add = v => { v = v.replace(/[\s\-–,]+$/, '').trim(); if(v.replace(/[^a-z0-9]/gi, '').length >= 3 && !out.includes(v)) out.push(v) };
@@ -113,6 +115,7 @@ B.answer = (lib, x) => { if(!lib.O.seen(x.text)) return {ok:null, code:'none', s
       const num = String(a.num || '').toLowerCase().replace(/\s/g, ''), k = a.pc && num ? a.pc.replace(/\s/g, '') + '|' + num : ''; door = k && doors.find(m => m.key === k) || null; // only a door saved for this very address
       zone = O.zoneOf(door ? D.at(door) : drop, own) }
     if(card.part && zone !== false){ const s = B.byStreet(lib, card, x.text, from, doors, jobs, own, out); if(s){ drop = s.drop; zone = s.zone; unsure = s.unsure } }
+    if(zone == null && out && B.area === out && (zone = B.areaZone(O, own)) != null) unsure = '';
     const to = door ? {...D.at(door), street:drop.street, block:true} : drop && !drop.wide ? drop : null, o = B.opts(R, now, x.ms), one = (f, t) => { const L = R.covers(f) && R.covers(t) ? R.routes(f, t, o) : null; return L && L.length ? {L, r:R.pick(L, o)} : null };
     if(card.orders === 1 && !card.extra && card.pickups[0]){ const P = B.pickups(lib, card.pickups[0], from, doors, jobs), far = card.mi * 1609;
       const len = p => (from ? Math.min(M(from, p), me ? M(me, p) : Infinity) : 0) + (to ? M(p, to) : 0), five = P.slice(0, 5); if(to && far && from) five.sort((a, b) => (len(a) > far) - (len(b) > far)); // even in a straight line further than Uber's miles: only if no other branch fits
