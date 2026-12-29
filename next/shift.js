@@ -3,7 +3,8 @@
 (function(root){
 'use strict';
 const SLOW = 600; // a 10-minute wait counts as slow
-const PER_ORDER = 10; // points Uber gives for one order (a double is two orders)
+const PER_ORDER = 10; // points Uber gives for one order accepted in the evening (a double is two orders); 2 at lunch (12 to 2pm), 1 at any other time
+const EVE_END = 21; // the evening points stop at 9pm (they start at 4pm)
 const TIERS = [['Gold', 400], ['Platinum', 800], ['Diamond', 1200]];
 const DETOUR = 750; // metres: 2 minutes' ride
 const M = (a, b) => Math.hypot((a.lon - b.lon) * 69200, (a.lat - b.lat) * 110540); // metres, near London
@@ -15,14 +16,14 @@ function kitchen(waits){
   return {n:W.length, med, max:s[s.length - 1], slow:med >= SLOW};
 }
 
-// points so far this month -> the next tier, and orders a day to reach it by the end of the month
+// points so far this month -> the next tier, and evening orders a day to reach it by the end of the month. daysLeft counts evenings: today's is gone after 9pm
 function pro(points, now){
-  const d = new Date(now), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), daysLeft = last - d.getDate() + 1;
+  const d = new Date(now), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), daysLeft = last - d.getDate() + (d.getHours() < EVE_END ? 1 : 0);
   const p = Math.max(0, Math.floor(+points || 0)); let tier = 'Green', next = null;
   for(const [name, at] of TIERS){ if(p >= at) tier = name; else { next = {name, at}; break } }
   if(!next) return {points:p, tier, next:null, need:0, orders:0, perDay:0, daysLeft};
   const need = next.at - p, orders = Math.ceil(need / PER_ORDER);
-  return {points:p, tier, next:next.name, at:next.at, need, orders, perDay:Math.ceil(orders / daysLeft), daysLeft};
+  return {points:p, tier, next:next.name, at:next.at, need, orders, perDay:daysLeft ? Math.ceil(orders / daysLeft) : 0, daysLeft};
 }
 
 // past pickups [{lat, lon, t, name}] -> the busiest spots for this time of day

@@ -110,6 +110,8 @@ const told = share(x => x.street), guessed = share(x => A.streetNear(x)); ok(tol
   const k = X.kitchen([200, 700, 660, 900, 30000]); ok(k.slow && k.med === 680, `kitchen: 10+ min usual is slow (${k.med} s), a forgotten 8-hour timer ignored`);
   ok(X.kitchen([900, 900, 900, 900, 900, 900, 900, 900, 900, 900, 120, 120, 120, 120, 120, 120]).slow === false, 'kitchen: goes by the last 10 waits');
   const p = X.pro(443, new Date(2026, 11, 21, 13).getTime()); ok(p.tier === 'Gold' && p.next === 'Platinum' && p.need === 357 && p.orders === 36 && p.daysLeft === 11 && p.perDay === 4, `pro: 443 on 21 Dec -> ${p.orders} orders, ${p.perDay} a day to Platinum`);
+  const e = (h, day = 31) => X.pro(700, new Date(2026, 11, day, h).getTime());
+  ok(e(20).daysLeft === 1 && e(20).perDay === 10 && e(21).daysLeft === 0 && e(21).perDay === 0 && e(21, 30).daysLeft === 1, "pro: after 9pm today's evening is gone");
   ok(X.pro(1250, Date.now()).next === null && X.pro(0, new Date(2027, 0, 31).getTime()).daysLeft === 1 && X.pro(399, Date.now()).tier === 'Green', 'pro: Diamond, last day of month, under Gold');
   const at = h => new Date(2026, 11, 16, h, 0).getTime(), strip = {lat:51.5557, lon:-0.1189}, far = {lat:51.5655, lon:-0.1349};
   const P = [...[18, 18, 19, 19, 18].map(h => ({...strip, t:at(h), name:'Waitrose Holloway Rd'})), ...[7, 8, 7].map(h => ({...far, t:at(h), name:"McDonald's Archway"}))];
