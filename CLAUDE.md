@@ -1,6 +1,9 @@
 ## Start here
 - Read "Artemis: everything in one place" (https://claude.ai/artifact/FxNCzL7rZYWVmTHpkGCafG) before planning a change: every choice that stands, the ones it replaced, what's waiting and new ideas. It's a private Claude Doc, so if it won't open, say so and carry on with this file and `docs/AUTOPILOT.md`. Newest choice wins. Keep it up to date when a choice changes.
 
+## Sites that need the user's sign-in
+- When something is only on a site they sign in to, ask them to connect Claude in Chrome before asking for screenshots or typed answers. If this chat has no Chrome tools, say so straight away and suggest a chat that does. Never ask for a password.
+
 ## Courier Bike Nav Rules
 - Minimize UI: One-handed push-bike design for North London (Holloway, Islington, Camden, Finsbury Park). Large buttons, zero clutter. Delete unused bloat rather than adding extra screens.
 - Two vehicles: Bicycle and Moped, asked at the start of each shift. Everything that differs is in `next/vehicles.js`. No vehicle given means Bicycle, and Bicycle must behave exactly as it did before Moped (`tools/compare-bicycle.mjs`).
