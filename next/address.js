@@ -350,6 +350,9 @@ function onStreet(s, n, c, rows){
    doors from them, on the right side, to the one that isn't. Tried on known houses hidden from it, with one run of 5 numbers known on the
    street: usually 8 m out, was 18. It steps aside (the estimate stays as it was) with no numbers known, where nearly all are, or when the count disagrees with them */
 let UP = null; const GAP = 2, FULL = 0.25, FIT = 0.25; // tuned on hidden houses: how close a known number makes counting pointless, how much of the stretch may already be mapped, how well the count must agree with the numbers we know
+/* only the other side's numbers known (Tollington Way, 28 Dec: only even ones mapped, an odd one ~75 m out): count this side's doors from the point opposite them; 1 is opposite 2. At least 2 of them, and a close fit.
+   Tried on known houses hidden from it, only the other side's numbers left: median 21 to 18 m, 9 in 10 within 55 m (was 60), better 2 for every 1 worse. With one number known it didn't help, so it isn't used */
+const CROSS = {on:true, min:2, a:3, b:0.4, fit:0.1}; A._cross = CROSS;
 A.points = d => { UP = d && d.streets || null; return UP ? Object.keys(UP).length : 0 };
 function countTo(s, n, c, rows, est){
   const raw = UP && Object.hasOwn(UP, s.k) && UP[s.k]; if(!raw || !n) return null; const near = rows.filter(r => single(r.num) && bare(r.num) !== n && M(r, est) < 500); if(!near.length) return null;
@@ -363,13 +366,15 @@ function countTo(s, n, c, rows, est){
   const h = snap([0, 0]), g0 = walk(h.u); let end = h.u; g0.forEach((d, i) => { if(d < Infinity && d > g0[end]) end = i }); const g = walk(end); // metres along the street from its far end
   const at = p => { const q = snap(xy(p)), a = g[q.u], b = g[q.v]; return a === Infinity || q.d > 40 ? null : {p, d:q.d, pos:Math.min(a + q.t * q.w, b + (1 - q.t) * q.w), side:a <= b ? q.side : -q.side} };
   const known = near.map(r => { const x = at(r); return x && {...x, h:bare(r.num), num:r.num} }).filter(Boolean); let sd = 0; for(const o of known) if(o.d > 3) sd += o.side * (o.h % 2 === n % 2 ? 1 : -1) / (1 + Math.abs(o.h - n) / 20); sd = Math.sign(sd);
-  const same = known.filter(o => o.h % 2 === n % 2 && (!sd || o.side === sd)).sort((a, b) => Math.abs(a.h - n) - Math.abs(b.h - n)).slice(0, 6); if(!same.length || Math.abs(same[0].h - n) <= GAP) return null; // right by a number we know: the estimate is already as good
+  let same = known.filter(o => o.h % 2 === n % 2 && (!sd || o.side === sd)).sort((a, b) => Math.abs(a.h - n) - Math.abs(b.h - n)).slice(0, 6), cross = false;
+  if(!same.length && sd && CROSS.on){ same = known.filter(o => o.h % 2 !== n % 2 && o.side === -sd).sort((a, b) => Math.abs(a.h - n) - Math.abs(b.h - n)).slice(0, 6); cross = same.length >= CROSS.min }
+  if(!same.length || (!cross && (Math.abs(same[0].h - n) <= GAP || same[0].h % 2 !== n % 2))) return null; // right by a number we know: the estimate is already as good
   const by = pts.filter(p => M(p, est) < 150); if(by.filter(p => near.some(r => M(r, p) < 6)).length > by.length * FULL) return null; // nearly all mapped, and still not this one: the numbers do something odd here, so counting would mislead
   const S = pts.filter(p => M(p, est) < 500).map(at).filter(x => x && (!sd || x.side === sd)), e0 = at(est); if(!e0) return null; let best = null;
   for(const x of S){ if(known.some(o => M(o.p, x.p) < 4)) continue; let z = (c ? M(x.p, c) ** 2 / (2 * SIG * SIG) : 0) + Math.abs(x.pos - e0.pos) / 60, miss = 0;
-    for(const o of same){ const lo = Math.min(o.pos, x.pos) + 1.5, hi = Math.max(o.pos, x.pos) - 1.5; let doors = 1; for(const y of S) if(y !== x && y.pos > lo && y.pos < hi && M(y.p, o.p) > 4) doors++; const want = Math.abs(o.h - n) / 2, e = (doors - want) / (0.8 + want * 0.12); const m = Math.min(4, e * e / 2); z += m; miss += m }
+    for(const o of same){ const lo = Math.min(o.pos, x.pos) + 1.5, hi = Math.max(o.pos, x.pos) - 1.5; let doors = 1; for(const y of S) if(y !== x && y.pos > lo && y.pos < hi && M(y.p, o.p) > 4) doors++; const want = (Math.abs(o.h - n) + (cross ? 1 : 0)) / 2, e = (doors - want) / (cross ? CROSS.a + want * CROSS.b : 0.8 + want * 0.12); const m = Math.min(4, e * e / 2); z += m; miss += m }
     for(let i = 0; i < same.length; i++) for(let j = i + 1; j < same.length; j++){ const a = same[i], b = same[j]; if(a.h === b.h || Math.abs(a.pos - b.pos) < 3) continue; const up = (b.pos - a.pos) * (b.h - a.h) > 0 ? 1 : -1; for(const o of [a, b]) if((x.pos - o.pos) * (n - o.h) * up < 0) { z += 3 / same.length; miss += 3 / same.length } } // numbers keep running the same way
     if(!best || z < best.z) best = {z, miss:miss / same.length, p:x.p} }
-  return best && best.miss <= FIT && {...est, lat:best.p.lat, lon:best.p.lon, off:30, est:`counted along from ${same[0].num}`, counted:true} }
+  return best && best.miss <= (cross ? CROSS.fit : FIT) && {...est, lat:best.p.lat, lon:best.p.lon, off:cross ? 40 : 30, est:`counted along from ${same[0].num}${cross ? ' across the road' : ''}`, counted:true, ...(cross ? {cross:true} : {})} }
 if(typeof module !== 'undefined' && module.exports) module.exports = A; else root.ArtemisAddress = A;
 })(typeof window !== 'undefined' ? window : globalThis);
