@@ -466,23 +466,23 @@ body:has(#navTop:not(.hide)) .altTag.on,body:has(#navTop:not(.hide)) .altTag sma
 <div id="toast" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="vehicles.js?v=202612311100"></script>
-<script src="bays.js?v=202612311100"></script>
-<script src="router.js?v=202612311100"></script>
-<script src="speeds.js?v=202612311100"></script>
-<script src="coord.js?v=202612311100"></script>
-<script src="address.js?v=202612311100"></script>
-<script src="names.js?v=202612311100"></script>
-<script src="doors.js?v=202612311100"></script>
-<script src="aim.js?v=202612311100"></script>
-<script src="guide.js?v=202612311100"></script>
-<script src="shift.js?v=202612311100"></script>
-<script src="photo.js?v=202612311100"></script>
-<script src="offer.js?v=202612311100"></script>
+<script src="vehicles.js?v=202612311200"></script>
+<script src="bays.js?v=202612311200"></script>
+<script src="router.js?v=202612311200"></script>
+<script src="speeds.js?v=202612311200"></script>
+<script src="coord.js?v=202612311200"></script>
+<script src="address.js?v=202612311200"></script>
+<script src="names.js?v=202612311200"></script>
+<script src="doors.js?v=202612311200"></script>
+<script src="aim.js?v=202612311200"></script>
+<script src="guide.js?v=202612311200"></script>
+<script src="shift.js?v=202612311200"></script>
+<script src="photo.js?v=202612311200"></script>
+<script src="offer.js?v=202612311200"></script>
 <script>
 {
 /* ---------- keep up to date: check for a newer version and reload ---------- */
-const VERSION = '202612311100';
+const VERSION = '202612311200';
 async function checkUpdate(){
   try{ const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'}); const j = await r.json();
     if(j.v && j.v !== VERSION && !window.nav_active){ const el = document.getElementById('toast'); if(el){ el.textContent = 'Updating Artemis…'; el.classList.remove('hide') }
@@ -5838,12 +5838,12 @@ $('pasteBtn').innerHTML = LINE.paste + 'Paste'; $('scanBtn').innerHTML = LINE.sc
     const mk = new Date().toISOString().slice(0, 7), saved = S.get('pro', null), cur = saved && saved.m === mk ? saved.p : '';
     modal(`<h3>Uber Pro</h3><label for="proPts">Your points this month</label><input id="proPts" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 443">
       <div id="proRes" style="margin:12px 0;padding:14px 16px;border-radius:12px;background:#f5f5f5"></div>
-      <p class="sub" style="font-size:13px">Points for each order, by when you accept it: <b>10 from 4pm to 9pm</b>, 2 from 12 to 2pm, 1 at any other time. A double counts as two. Points start again on the 1st; the tier you reach lasts to the end of next month.</p>
+      <p class="sub" style="font-size:13px">Points for each order: <b>10 from 5pm to 9pm</b>, 2 from 12 to 2pm, 1 at any other time. Jobs you took before 5pm that finished after it also got 10. A double counts as two. Points start again on the 1st; the tier you reach lasts to the end of next month.</p>
       <div class="row"><button class="btn" id="proC">Close</button></div>`);
     const run = () => { const v = $('proPts').value.replace(/\D/g, '').slice(0, 5); $('proPts').value = v; const el = $('proRes');
       if(!v){ el.innerHTML = '<small>Type the points from the Uber Pro card</small>'; return }
       S.set('pro', {m:mk, p:+v}); const r = SH.pro(+v, Date.now());
-      el.innerHTML = r.next ? `<p style="margin:0;font-size:22px;font-weight:700">${r.daysLeft ? `${r.perDay} order${r.perDay === 1 ? '' : 's'} an evening` : 'No evenings left this month'}</p><small>${r.tier} now · ${r.need} points to ${r.next}${r.daysLeft ? ` = ${r.orders} order${r.orders === 1 ? '' : 's'} between 4pm and 9pm, ${r.daysLeft} evening${r.daysLeft === 1 ? '' : 's'} left` : ''}</small>`
+      el.innerHTML = r.next ? `<p style="margin:0;font-size:22px;font-weight:700">${r.daysLeft ? `${r.perDay} order${r.perDay === 1 ? '' : 's'} an evening` : 'No evenings left this month'}</p><small>${r.tier} now · ${r.need} points to ${r.next}${r.daysLeft ? ` = ${r.orders} order${r.orders === 1 ? '' : 's'} between 5pm and 9pm, ${r.daysLeft} evening${r.daysLeft === 1 ? '' : 's'} left` : ''}</small>`
         : `<p style="margin:0;font-size:22px;font-weight:700">Diamond reached</p><small>Keep 1,200+ a month to stay there</small>` };
     $('proPts').value = cur; $('proPts').oninput = run; run(); $('proC').onclick = closeModal;
   };

@@ -3,8 +3,8 @@
 (function(root){
 'use strict';
 const SLOW = 600; // a 10-minute wait counts as slow
-const PER_ORDER = 10; // points Uber gives for one order accepted in the evening (a double is two orders); 2 at lunch (12 to 2pm), 1 at any other time
-const EVE_END = 21; // the evening points stop at 9pm (they start at 4pm)
+const PER_ORDER = 10; // points Uber gives for one evening order (a double is two orders); 2 at lunch (12 to 2pm), 1 at any other time
+const EVE_END = 21; // the evening points stop at 9pm (they start at 5pm; a job running past 5pm counts)
 const TIERS = [['Gold', 400], ['Platinum', 800], ['Diamond', 1200]];
 const DETOUR = 750; // metres: 2 minutes' ride
 const M = (a, b) => Math.hypot((a.lon - b.lon) * 69200, (a.lat - b.lat) * 110540); // metres, near London
