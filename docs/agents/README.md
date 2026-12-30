@@ -26,7 +26,7 @@ select json_build_object('rules',(select rules from offer_setup limit 1),'waits'
 
 ## Put it live (at most once a run, never within 30 minutes of a new row in `offers`)
 1. Push the change to `main`.
-2. `node tools/pin-offer.mjs` makes two commits. Push those.
+2. `node tools/pin-offer.mjs "<your sign-off lines, if you use them>"` makes two commits. Push those.
 3. Check with `get_edge_function` that the live `index.ts` still loads the version the Judge called "Live now" (through its `server.ts`). If someone else changed it, stop.
 4. Deploy `supabase/functions/offer/index.ts`, and only that file: name `offer`, entrypoint `index.ts`, `verify_jwt` false.
 5. Open `https://sztyavvfpilmhemvbdhk.supabase.co/functions/v1/offer?warm=1`. It must answer `"ready":true`. If it doesn't after three tries, undo.
