@@ -84,7 +84,9 @@ O.read = text => {
   if(from >= 0){ const s = fixPc(B.slice(from, to + 1).join(' ')), m = PC.exec(s); o.drop = s.slice(0, m.index + m[0].length) }
   else for(let i = B.length - 1; i > 0 && from < 0; i--) for(const j of [i + 1, i]){ // "Durham Rd, London", maybe with half a postcode: Uber often leaves the number and postcode off when there are two orders
     const s = B[j] == null || !B[i].includes(',') ? '' : halfPc(fixPc(B.slice(i, j + 1).join(' '))), m = /^\W*([^,£]*[a-z]{3}[^,£]*,(?:[^,]+,)?\s*London)\b(?:,?\s*([A-Z]{1,2}\d[A-Z\d]?)(?:\s+\d)?)?(?:,?\s*(?:UK|GB))?\W*$/i.exec(s); if(m){ from = i; to = j; o.drop = m[1] + (m[2] ? ', ' + m[2].toUpperCase() : ''); o.part = true; break } }
-  const names = [], noted = B.some(l => NOTE.test(l)); let fresh = true; for(const l of from >= 0 ? B.slice(0, from) : B){ if(NOTE.test(l)){ fresh = true; continue } if(!/[a-z]{2}/i.test(l) || (from < 0 && l.includes(','))) continue; if(!fresh && names.length && (single || noted)) names[names.length-1] += ' ' + l; else names.push(l); fresh = false } // a note ends a restaurant's name
+  const names = [], noted = B.some(l => NOTE.test(l)); let fresh = true; for(const l of from >= 0 ? B.slice(0, from) : B){ if(NOTE.test(l)){ fresh = true; continue } if(!/[a-z]{2}/i.test(l) || (from < 0 && l.includes(','))) continue; const last = names[names.length-1], open = last != null && (last.match(/\(/g) || []).length > (last.match(/\)/g) || []).length;
+    if(open && (/^[^(]*\)/.test(l) || /\($/.test(last) && /^\([^()]*\)$/.test(l))){ names[names.length-1] = last.replace(/\s*\($/, '') + ' ' + l; continue } // a name's brackets over two lines, on a double too: "Co-op (Gainsborough / Studios)", or "The Ottoman Doner ( / (Holloway)" (25 Dec)
+    if(!fresh && names.length && (single || noted)) names[names.length-1] += ' ' + l; else names.push(l); fresh = false } // a note ends a restaurant's name
   o.pickups = from >= 0 ? names : names.slice(0, o.orders);
   if(o.orders < o.pickups.length) o.orders = o.pickups.length; if(o.hidden) o.orders = Math.max(o.orders, o.hidden + 1);
   return o };
