@@ -61,3 +61,4 @@ Newest last. No pay, names, addresses or door codes. What was tried, what the Ju
 
 | Date | Agent | What was tried | Judge | Live |
 |---|---|---|---|---|
+| 30 Dec 2026 | Reader (by hand, first run of the loop) | A double's shop name that wraps onto two lines stays one shop | PASS: 228 saved offers, 1 worded differently, 0 answers changed | Yes: `9f42f8e`. Undo to `ebfe68ed6da8de12ae8601a5f15abaa2bdf4b2b0` |
