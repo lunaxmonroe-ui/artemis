@@ -1,0 +1,7 @@
+// Points the offer function at the pushed version of next/ and brain.js: node tools/pin-offer.mjs. Only after tools/judge-offer.mjs says PASS. Makes two commits; push them, then deploy index.ts as docs/agents/README.md says
+import {readFileSync, writeFileSync} from 'node:fs'; import {execFileSync} from 'node:child_process'; import {join, dirname} from 'node:path'; import {fileURLToPath} from 'node:url';
+const here = join(dirname(fileURLToPath(import.meta.url)), '..'), git = (...a) => execFileSync('git', ['-C', here, ...a], {encoding:'utf8'}).trim(), F = 'supabase/functions/offer/', stop = m => { console.log('STOP: ' + m); process.exit(1) };
+if(git('status', '--porcelain')) stop('commit or undo the other changes first');
+git('fetch', '-q', 'origin', 'main'); const code = git('rev-parse', 'HEAD'); try{ git('merge-base', '--is-ancestor', code, 'origin/main') }catch(e){ stop('push the new code to main first: the function loads it from there') }
+const back = readFileSync(join(here, F, 'index.ts'), 'utf8').match(/[0-9a-f]{40}/)[0], put = (f, h, m) => { const p = join(here, F, f); writeFileSync(p, readFileSync(p, 'utf8').replace(/(\/artemis\/)[0-9a-f]{40}(\/)/g, `$1${h}$2`)); git('add', F + f); git('commit', '-q', '-m', m); return git('rev-parse', 'HEAD') };
+const s = put('server.ts', code, 'Offer function: load ' + code.slice(0, 7)); put('index.ts', s, 'Offer function: point at it'); console.log(`index.ts now loads server.ts at ${s}\nTo undo: put ${back} back in index.ts and deploy it`);

@@ -9,9 +9,10 @@ Luna, a push-bike courier (and trying out a moped: see Moped Routing in `CLAUDE.
 Make Artemis a bit better every day: faster to the pickup and the drop-off, more precise, more adaptive, more responsive, and quicker than the Uber app. It should keep learning from her own rides, the way a person learns their patch.
 
 ## Order of priority, when there's more than one night's work
-1. **The pin on the exact door.** Read the address right, find the right building, and show the entrance.
-2. Fewer addresses she has to fix by hand on the scan check card.
-3. Everything else: quicker routes, speed, responsiveness, look and feel.
+(Luna, 28 and 30 Dec 2026. This replaces "door pin first": Google and Apple Maps do the directions and she finds the doors herself.)
+1. **The offer checker.** Follow `docs/agents/README.md`: it says how a run picks its work, tests it and puts it live.
+2. Things that are broken in `next/`.
+3. Nothing else for now. No new work on door pins, spoken doors, door pictures or Apple Maps unless she asks. The pin rules below still hold for any code that touches a pin.
 
 ## How to measure progress (the scorecard; write it into the run log every night)
 - **Door pin accuracy:** from the ride reports (`ride_reports.raw.ride.arrivals[].walk` = metres from the pin to where she really stopped; `door` = saved or guess) and from `jobs.drop_door_*`. Lower is better; aim for under 10 m.
@@ -22,7 +23,8 @@ Make Artemis a bit better every day: faster to the pickup and the drop-off, more
 ## What a run may change
 - **Anything in `next/`** (the test link https://lunaxmonroe-ui.github.io/artemis/next/): fixes, new small features, and how it looks. Also the build tools in `tools/` and the data workflows.
 - **Never** the main app (`index.html`, `router.js` and the rest at the top level). Luna swaps the test version in herself when she says so.
-- Make as many changes as can be properly tested in one run.
+- **The live offer function**, since 30 Dec 2026: only reading, time and slow-kitchen changes that pass the Judge, the way `docs/agents/README.md` says. Everything on its "Only with Luna's yes" list still needs her yes.
+- One offer checker change per run. For anything broken in `next/`, as many fixes as can be properly tested.
 
 ## Rules every run must follow
 1. Read the latest ride reports and jobs in Supabase (project `sztyavvfpilmhemvbdhk`) and this file's run log below before changing anything.
@@ -34,7 +36,7 @@ Make Artemis a bit better every day: faster to the pickup and the drop-off, more
 7. Commit and push straight to `main`. No phone notifications.
 8. Add a dated entry to the run log below: the scorecard numbers, what changed, what was tried and dropped, and what to do next.
 9. Never delete her data in Supabase. Never change the database layout without a migration that keeps all existing rows.
-10. If nothing in the reports needs fixing, pick the top item from "Ideas waiting" below.
+10. If nothing needs fixing, stop there and say so in the run log. "Ideas waiting" is only for when she asks.
 
 ## Pin accuracy rules (Luna, 22 Dec 2026)
 - **Precision:** store and pass latitude and longitude as numbers with at least 6 decimals (`CO.r6`). Never round them to 2 or 3.
@@ -43,7 +45,7 @@ Make Artemis a bit better every day: faster to the pickup and the drop-off, more
 - **Validation:** every pin, saved door and stored lookup goes through `CO.why` in `next/coord.js` (missing, 0,0, swapped, impossible, outside Greater London). Refuse with a message; never swap or guess.
 
 ## The weekly research (Sunday night)
-Look at three things, then build the best ideas that night, following the same rules:
+**Since 30 Dec 2026:** work on the offer checker. Do the Manager's run in `docs/agents/README.md` over the whole week's offers, and research what helps judge an offer (what riders say about slow restaurants, waits, busy times and Uber's offers). The list below is from before that, for when she asks:
 - The apps she uses and competes with: Uber Eats (rider and customer maps), Google Maps, Apple Maps, Lime, Organic Maps, Citymapper, Waze. What's new, and what makes them quick to read and quick at the door.
 - What delivery riders say about navigation: Reddit, forums, reviews. Common pains: finding the door, blocks of flats, estates, entrances, one-ways.
 - **Better map data**, above all house numbers and entrances for streets where OpenStreetMap has none (Denmark Grove and Cardozo Road had none on 20 Dec): open UK datasets (OS Open UPRN, Open Zoomstack, ONS postcode data, council open data) and how other apps estimate numbers along a street. Note the licence of every source.
@@ -173,3 +175,5 @@ Write a short research note in the run log with links.
 - 29 Dec 2026, by hand (Luna checked the deciding trip; version 202612311200). **Uber Pro points start at 5pm, not 4pm:** a job accepted at 4:20pm and finished at 4:42pm got 1 point. Two accepted at 4:44pm and 4:51pm and finished after 5pm got 10, so a job that is running at 5pm seems to count, whenever it was accepted. The end stays 9pm (accepted 8:56pm, finished after 9pm: 10). Only the words on the screen changed. This replaces the 4pm start in the entry above.
 
 - 30 Dec 2026, nightly scheduled run (version 202612311300). **Scorecard:** no shift since the 29 Dec entries: no ride reports since 28 Dec, nothing new in `jobs` (last 27 Dec), no earnings taps. **Door pin accuracy:** no new figure (Apple Maps does the riding). **Hand fixes:** no new scans. **Offer checker:** 11 taps on 29 Dec, all "Check it yourself, I can't see an offer", and rightly so: their `screen shape` lines show Uber's home screen (Earnings, Go, Discover), help and promotion pages and other apps, none with pay, minutes or miles. Timed offers unchanged at 25 (median error 16%, 68% within 25%), far from the 100 for Phase 2. Speed: warm 0.2 s; cold 0.6 to 1.5 s, the `key` step alone 0.7 to 0.9 s of that on 5 of 8 cold taps (see Ideas waiting; offer function, not a nightly change). **Looked for faults instead:** replayed all 271 saved offer cards through the current `next/` code. **Fixed (`O.read`, `next/offer.js`):** on a double, every line was taken as its own shop, so a name whose brackets ran onto a second line split in two. On 25 Dec "The Ottoman Doner ( / (Holloway) / Small Town Roosterz (Holloway)" was said as "The Ottoman Doner and Holloway", counted 3 orders and lost the second shop. Now a name with an open bracket takes the next line when that line closes it (also "Co-op (Gainsborough / Studios)" on a double; a single already joined them). Replay: 1 answer of 271 changed, to the right two shops; nothing else moved. **Tests:** 1 check added to `test-next.mjs` (fails on the old code); test-next (318 ok), test-router, test-learn and test-offer pass; `node --check` OK; the page loads in a phone-sized browser (map library served locally) with no script errors and the What's new card. Not tried on her iPhone. **Looked at, not changed:** a card with only a street and "London" (no postcode) is placed from where she really was but not from Holloway; that's by design (a street name with no postcode is placed near her). **Offer function:** not repinned (not part of a nightly run), so the Shortcut only gets this fix at the next by-hand update. **Next:** (a) at the next by-hand offer function update, bring in this `offer.js`; (b) after her next shift, the scorecard from `offer_log` and `offers.answer.ms`.
+
+- 30 Dec 2026, by hand (Luna said yes: a loop that finds, builds and tests its own agents for the offer checker, and may update the live function for reading and time fixes that pass). **New:** `docs/agents/` (the Manager's steps, job sheets for Reader, Timer and Waiter, a Notebook), `tools/judge-offer.mjs` (answers every saved offer with the live and the new version, and holds anything that touches her pay rules, zone or what counts as an Accept), `tools/pin-offer.mjs` (points the function at a new version) and `tools/test-judge.mjs` (made-up bad changes are held). Order of priority changed: the offer checker is first, door pins are off the list. Nothing in `next/` changed, so no new version.

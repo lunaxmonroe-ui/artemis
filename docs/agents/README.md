@@ -1,0 +1,63 @@
+# The offer checker loop
+
+Luna said yes to this on 30 Dec 2026. The nightly and weekly runs are the **Manager**. There are no extra scheduled runs: each agent below is a job sheet the Manager works through itself.
+
+Her shift → Scorer → Manager → one agent → Judge → live on her button → Notebook → next night.
+
+## Each run
+1. **Check the last change first.** If the Notebook says something went live since her last shift, look at the function's logs and the new `offers` rows. If there are new errors ("answer", "offer", "reads"), or offers it should read come back as "check" more often, undo it (below) before anything else.
+2. **Score.** Since the last run, from `offers` and `offer_log` (`source='scan'`): offers that weren't read or were read wrong; `real_min` against `pred_min`; waits by restaurant and time of day; speed (`answer.ms`). Taps on screens that aren't offers aren't mistakes.
+3. **Pick the one biggest problem**, by how many of her offers it touched. Run the active agent whose job it is. No agent for it? Write one (below). Nothing worth fixing, or no shift since the last run: say so and stop. Don't invent work.
+4. **Make one change**, with a test in `tools/test-next.mjs` or `tools/test-offer.mjs` that fails on the old code.
+5. **Judge.** All of them must pass (start the slow ones side by side): `test-next`, `test-router`, `test-learn`, `test-offer`, `test-judge`, `node --check` on the inline script of `next/index.html`, then the Judge.
+6. **Put it live** only if the Judge says PASS.
+7. **Write one line in the Notebook**, whatever happened, and the usual run log entry in `docs/AUTOPILOT.md`.
+
+## The Judge
+Run this in Supabase (`execute_sql`, project `sztyavvfpilmhemvbdhk`). The answer is long, so it's saved to a file: give that file to the Judge. If it isn't saved to a file, save it in the scratch folder. **Never put it in the repo: the repo is public.**
+
+```sql
+select json_build_object('rules',(select rules from offer_setup limit 1),'waits',(select waits from offer_setup limit 1),
+'timed',(select json_agg(json_build_object('at',at,'uber',uber_min,'mi',miles,'orders',orders,'extra',extra,'pred',pred,'real',real_min) order by at) from offer_log where source='scan' and coalesce(vehicle,'bicycle')='bicycle' and taken and pred is not null and real_min>0 and coalesce(sure,true)),
+'cards',(select json_agg(json_build_object('at',at,'card',card)) from (select distinct on (card) created_at at, card from offers where card is not null and coalesce(answer->>'code','')<>'stops' order by card, created_at) q)) as judge
+```
+
+`node tools/judge-offer.mjs <file>`: PASS (exit 0) or HOLD. It answers every saved offer with the live version and the new one. It doesn't know her saved doors or where she stood, so it can't check those. A HOLD isn't argued with: leave the change off her button, undo it in `next/` too if it made things worse, and note why.
+
+## Put it live (at most once a run, never within 30 minutes of a new row in `offers`)
+1. Push the change to `main`.
+2. `node tools/pin-offer.mjs` makes two commits. Push those.
+3. Check with `get_edge_function` that the live `index.ts` still loads the version the Judge called "Live now" (through its `server.ts`). If someone else changed it, stop.
+4. Deploy `supabase/functions/offer/index.ts`, and only that file: name `offer`, entrypoint `index.ts`, `verify_jwt` false.
+5. Open `https://sztyavvfpilmhemvbdhk.supabase.co/functions/v1/offer?warm=1`. It must answer `"ready":true`. If it doesn't after three tries, undo.
+
+**Undo:** deploy `index.ts` with the previous version in it (`pin-offer` prints it, and the Notebook keeps it). Commit that `index.ts` too, and add a Notebook line. Undoing never needs her yes.
+
+## Only with Luna's yes
+- Her pay rules, her zone, and what makes an Accept, a Skip or a "Your call".
+- Anything in `server.ts` except the version it loads, the database layout, or her Shortcut.
+- The main app at the top level.
+- Deleting or rewriting her data.
+- More runs, or more agents in one run.
+- `tools/judge-offer.mjs`, `tools/pin-offer.mjs`, `tools/test-judge.mjs`, and the rules on this page. An agent never loosens its own limits.
+
+Write these under "For Luna" with the evidence, and carry on with something else.
+
+## Agents
+| Agent | Its job | State | Misses in a row |
+|---|---|---|---|
+| [Reader](reader.md) | Offers it can't read, or reads wrong | active | 0 |
+| [Timer](timer.md) | Closer job times | waiting for 40 timed jobs | 0 |
+| [Waiter](waiter.md) | Which restaurants are slow, and when | active | 0 |
+
+**A new agent:** only for a problem seen in at least 3 of her offers that no agent covers. Copy the shape of `reader.md`: its one job, what it looks at, what it may change, how it knows it helped, when it stops. At most 5 active.
+**A miss** is a turn whose change the Judge held, was undone, or made no difference on her next shift. Three in a row: set it to retired and say why. Never delete its sheet. A turn with nothing to do isn't a miss.
+
+## For Luna
+- Nothing waiting.
+
+## Notebook
+Newest last. No pay, names, addresses or door codes. What was tried, what the Judge said, what's live, what to undo to.
+
+| Date | Agent | What was tried | Judge | Live |
+|---|---|---|---|---|
