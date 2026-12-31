@@ -63,3 +63,4 @@ Newest last. No pay, names, addresses or door codes. What was tried, what the Ju
 |---|---|---|---|---|
 | 30 Dec 2026 | Reader (by hand, first run of the loop) | A double's shop name that wraps onto two lines stays one shop | PASS: 228 saved offers, 1 worded differently, 0 answers changed | Yes: `9f42f8e`. Undo to `ebfe68ed6da8de12ae8601a5f15abaa2bdf4b2b0` |
 | 31 Dec 2026 | none (nightly) | No shift since 30 Dec: 8 taps that day, all before the change went live and none an offer (weather, Uber home, an order page, a media player). No errors since it went live. Nothing changed | not run | Unchanged: `9f42f8e` |
+| 31 Dec 2026 | by hand (Luna's yes) | Soho to the City from £5, Stroud Green, and £4 or more is never a skip only for a long ride | HOLD for changed rules, which she approved: 24 offers from skip to Your call, nothing else | Not yet: still `9f42f8e` |
