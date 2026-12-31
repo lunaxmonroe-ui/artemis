@@ -63,11 +63,13 @@ O.seen = text => { const L = String(text || '').split(/\n+/).map(l => l.trim()),
 /* may the text be kept? A whole card, or a part of one that can only be an offer: miles with a £, or Uber's own notes. So a card it couldn't read can be looked into */
 O.keep = text => { const s = O.seen(text), L = String(text || '').split(/\n+/).map(l => l.trim()); return s === 'yes' || s === 'part' && ((O.read(text).mi != null && /£/.test(text)) || L.some(l => /must verify\b|return[- ]eligible|^\W*\d drop.?offs?\W*$/i.test(l))) };
 /* one of Uber's own job screens, not an offer: the stop list, or one stop. Then the text goes to Artemis to load, and isn't judged */
+/* Uber's screen at the customer's door says how to hand it over ("Meet at door", "Leave at door"), with the customer's message, a flat or a PIN by it. It doesn't always say "You've arrived" or "Drop off 1 order" (Luna's screens, 31 Dec). Never a pickup. The same test is in address.js (atDoor) */
+O.atDoor = L => L.some(l => /^\W*(?:(?:meet|leave)(?: it)? at (?:my |the )?door|meet outside|hand it to (?:me|customer))\b/i.test(l)) && L.some(l => /^\W*message from\b|^you'?ve arrived\b|^\W*pin (?:code )?requir|\bflat\/suite\s*:|^additional details\s*:/i.test(l)) && !L.some(l => /^merchant note|\bto verify\b|^\W*pick[\s-]?up\b/i.test(l));
 O.trip = text => { const L = String(text || '').split(/\n+/).map(l => l.trim()).filter(Boolean); if(O.seen(text)) return false;
   const list = L.some((l, i) => /^\W*(?:pick[\s-]?up|drop[\s-]?off)\b.*\border/i.test(l) && L.slice(i + 1, i + 7).some(x => /^address\b/i.test(x))), one = L.some(l => /^\W*(?:pick[\s-]?up|drop[\s-]?off)\s+\d+\s+orders?\b/i.test(l)) && L.some(l => /^expected\s*by\b|^\W*verify\b|^help and support|^\W*pin (?:code )?requir|looking for your customer/i.test(l));
   /* Uber's own screen for one stop, with the address at the top (Luna, 28 Dec): riding there ("10 min · 1.7 mi", "Deliver to Alex B."), "You've arrived" with "Drop off 1 order" at the bottom,
      or a pickup's "Scan to verify" with "Help and support". Only with an address line on it: a house number and street, or a postcode, whole or half */
-  const job = L.some(l => /^deliver(?:ing)? to\b|^you'?ve arrived\b/i.test(l)) || (L.some(l => /^help and support$/i.test(l)) && L.some(l => /\bto verify\b|^merchant note/i.test(l)));
+  const job = L.some(l => /^deliver(?:ing)? to\b|^you'?ve arrived\b/i.test(l)) || O.atDoor(L) || (L.some(l => /^help and support$/i.test(l)) && L.some(l => /\bto verify\b|^merchant note/i.test(l)));
   const where = L.some(l => /^\d{1,4}[a-z]?\s+(?!(?:mins?|mi|miles?|yds?|km|hrs?|hours?|items?|orders?|secs?)\b)[a-z][a-z'’. -]{2,}/i.test(l) || /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/.test(l) || /^london,?\s+[A-Z]{1,2}\d[A-Z\d]?(?:\s+\d)?$/i.test(l));
   return list || one || (job && where) };
 O.read = text => {

@@ -149,8 +149,9 @@ A.parseAll = function(text, typed){
   const taken = (h, c) => hits.some(x => x.s !== h.s && !x.e && near(x.s, c, 260) && x.i > 0 && asNum(toks[x.i-1].raw, true) && (pcFor(x) || {gap:99}).gap <= 4); // that postcode is written right after another address
   for(const h of hits){
     const fl = flatNear(h.i, h.j); let num = null, at = h.i - 1;
-    if(at >= 0 && toks[h.i].li - toks[at].li <= 1 && !(fl && fl.q === at)){ num = asNum(toks[at].raw) ; if(!num && at > 0 && /^[A-Za-z]$/.test(toks[at].raw)){ const v = asNum(toks[at-1].raw, true); if(v && !/[A-Z]$/.test(v.num)){ num = {num:v.num + toks[at].raw.toUpperCase(), fix:0} } } }
+    if(at >= 0 && toks[h.i].li - toks[at].li <= 1 && !(fl && fl.q === at) && !pcs.some(p => p.j === at && p.real && !p.fixes)){ /* never the end of a postcode: "N16 8SL / Nevill Rd" isn't number 851 */ num = asNum(toks[at].raw) ; if(!num && at > 0 && /^[A-Za-z]$/.test(toks[at].raw)){ const v = asNum(toks[at-1].raw, true); if(v && !/[A-Z]$/.test(v.num)){ num = {num:v.num + toks[at].raw.toUpperCase(), fix:0} } } }
     let pc = pcFor(h);
+    if(!pc && !num){ const p = pcs.find(p => p.j === h.i - 1 && p.real && !p.fixes && toks[h.i].li - toks[p.j].li === 1 && near(h.s, A.centre(p.pc), 260)); if(p) pc = {...p, gap:1} } // "N16 8SL / Nevill Rd, London": Uber's screen at the door has the postcode above the street
     if(!pc && num){ const one = [...new Set(pcs.filter(p => p.real).map(p => p.pc))], c1 = one.length === 1 && A.centre(one[0]); if(c1 && pcs.some(p => p.pc === one[0] && !p.fixes) && near(h.s, c1, 260) && !h.s.rows.some(r => A.covers(r.num, num.num) && M(r, c1) > 400 && (taken(h, c1) || samePiece(h.s, c1, r)))) pc = {...pcs.find(p => p.pc === one[0]), gap:8, far:true} } // "Street number and name: 25 / north road … Postcode: N7 9PY": the one postcode on the card, further down or above, and right by this street. A house with that number on another street of the same name doesn't matter
     if(pc && num && !(pc.real && near(h.s, A.centre(pc.pc), 700))){ // the postcode doesn't go with this street: was one character misread?
       const alt = h.s.rows.filter(r => r.pc && A.covers(r.num, num.num)).map(r => [r.pc, edits(r.pc.replace(' ', '').toLowerCase(), pc.pc.replace(' ', '').toLowerCase(), 2)]).sort((x, y) => x[1] - y[1])[0]; if(alt && alt[1] <= 1) pc = {...pc, pc:alt[0], real:true, fixes:pc.fixes + 1} }
@@ -231,11 +232,13 @@ const whereIn = (L, a) => { const flat = x => x.toUpperCase().replace(/[^A-Z0-9]
   const K = L.map(l => key(l)), num = a.num ? new RegExp('(^|[^0-9])' + String(a.num).replace(/[^0-9A-Za-z-]/g, '').replace('-', '\\s*[-–]\\s*') + '([^0-9]|$)', 'i') : null, first = f => { for(let i = 0; i < L.length; i++) if(f(i)) return i; return -1 };
   const isPc = i => pc && flat(L[i]).replace(/(?<=[A-Z])I(?=\d|[A-Z]?\d)/g, '1').includes(pc);
   for(const f of [i => st && num && K[i].includes(st) && num.test(L[i]), isPc, i => st && K[i].includes(st), i => bk && K[i].includes(bk)]){ const i = first(f); if(i >= 0) return i } return -1 }; // the number and street together first: a street can be on the page twice, and a block can share its name with the area
+/* the same test as O.atDoor in offer.js: Uber's screen at the customer's door, by "Meet at door" or "Leave at door" with the customer's message, a flat or a PIN by it */
+const atDoor = L => L.some(l => /^\W*(?:(?:meet|leave)(?: it)? at (?:my |the )?door|meet outside|hand it to (?:me|customer))\b/i.test(l)) && L.some(l => /^\W*message from\b|^you'?ve arrived\b|^\W*pin (?:code )?requir|\bflat\/suite\s*:|^additional details\s*:/i.test(l)) && !L.some(l => /^merchant note|\bto verify\b|^\W*pick[\s-]?up\b/i.test(l));
 A.roleIn = function(text, a){
   const L = tidy(text).replace(/[‘’]/g, "'").split(/\n+/).map(l => l.trim()).filter(Boolean), at = whereIn(L, a); if(at < 0) return '';
   for(let i = at; i >= Math.max(0, at - 8); i--){ const m = L[i].match(HEAD); if(m && !/\bby\b|\bin store\b/i.test(L[i])) return m[1] ? 'pickup' : 'drop' }
   if(!A.heads(text)) for(let i = at + 1; i < Math.min(L.length, at + 17); i++){ if(/^deliver(?:ing)? to\b/i.test(L[i])) return 'drop'; const m = /^\W*(?:(pick)[\s-]?up|drop[\s-]?off)\s+(?:\d+\s+)?orders?\b/i.exec(L[i]); if(m) return m[1] ? 'pickup' : 'drop' } /* riding to a drop-off: "Deliver to Alex B." under the address */ // one stop's own screen says it underneath: "Drop off 1 order". Never on a list, where the next heading down is the next stop's
-  return '' };
+  return !A.heads(text) && atDoor(L) ? 'drop' : '' };
 /* how many stops Uber's list shows, by their headings with an address under them. More than were read = one was missed */
 A.heads = function(text){ const L = tidy(text).split(/\n+/).map(l => l.trim()).filter(Boolean); return L.filter((l, i) => HEAD.test(l) && /\border/i.test(l) && L.slice(i + 1, i + 7).some(x => /^address\b/i.test(x))).length };
 /* the addresses worth using, top to bottom: whole ones, and any with a street and postcode under its own heading, even with no house number ("NW1 8EU / Ferdinand Street") */
