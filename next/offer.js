@@ -72,10 +72,8 @@ O.trip = text => { const L = String(text || '').split(/\n+/).map(l => l.trim()).
   const job = L.some(l => /^deliver(?:ing)? to\b|^you'?ve arrived\b/i.test(l)) || O.atDoor(L) || (L.some(l => /^help and support$/i.test(l)) && L.some(l => /\bto verify\b|^merchant note/i.test(l)));
   const where = L.some(l => /^\d{1,4}[a-z]?\s+(?!(?:mins?|mi|miles?|yds?|km|hrs?|hours?|items?|orders?|secs?)\b)[a-z][a-z'’. -]{2,}/i.test(l) || /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/.test(l) || /^london,?\s+[A-Z]{1,2}\d[A-Z\d]?(?:\s+\d)?$/i.test(l));
   return list || one || (job && where) };
-/* "£6.20" with "£2.38 Boost+ included" under it: the second is already in the first, so it's never the pay (Luna's cards, 1 Jan 2027). If the first wasn't read there's no pay, and she checks it herself */
-const PART = /£?\s*\d{1,3}(?:[.,]\d\d)?\s*[^£\n]{0,20}?\b(?:boost|included)\b.*$/i;
 O.read = text => {
-  const L = latin(String(text || '').replace(/£\s*[\dЗзОоOбЧ.,]+/g, m => m.replace(/[ЗзОоOбЧ]/g, c => LOOK[c]))).split(/\n+/).map(l => l.replace(/\s+/g, ' ').replace(PART, '').trim()).filter(Boolean), all = L.join('\n');
+  const L = latin(String(text || '').replace(/£\s*[\dЗзОоOбЧ.,]+/g, m => m.replace(/[ЗзОоOбЧ]/g, c => LOOK[c]))).split(/\n+/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join('\n');
   const T = /(?:([\dIl|]{1,2})?\s*(h(?:rs?|ours?)?)\b\.?\s*)?(?:(\d{1,3})\s*mins?\b\.?)?\s*\(?\s*\+?\s*(\d{1,2}(?:[.,]\d+)?)\s*mi\b/i, timed = l => { const m = T.exec(l); return m && (m[2] || m[3]) ? m : null }, at = L.findIndex(timed), t = at >= 0 ? timed(L[at]) : null, num = s => +s.replace(',', '.');
   const pays = [...(at >= 0 ? L.slice(0, at).join('\n') : all).matchAll(/£\s*(\d{1,3}[.,]\d\d)(?!\d)/g)], n = /\bdelivery\s*\((\d)\)/i.exec(all);
   const hrs = t && t[2] ? +String(t[1] || '').replace(/[Il|]/g, '1') || NaN : 0, mi = t ? num(t[4]) : null; let min = t ? hrs * 60 + +(t[3] || 0) : null; if(!(min > 0) || min < mi * 3) min = null; // an hour it can't read, or faster than 20 mph: misread, so never an answer
