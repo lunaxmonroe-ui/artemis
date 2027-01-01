@@ -83,7 +83,7 @@ O.read = text => {
   const whole = at > 0 && !pays.length ? /^\W*£\s*(\d{1,2})$/.exec(L[up]) : null; // "£3" on its own line above the minutes. If the pence were missed it only ever counts as less
   const odd = at > 1 && !pays.length && !whole && /\bdelivery\s*(?:\(\d\))?$/i.test(L[up-1] || '') ? /^(?:\W{0,2}|[EeFf]\s?)(\d{1,2}[.,]\d\d)$/.exec(L[up]) : null; // the £ read as a dot or a letter: only right under the "Delivery" heading, where nothing but the pay goes
   const o = {pay:pays.length ? num(pays[pays.length - 1][1]) : whole ? +whole[1] || null : odd ? num(odd[1]) || null : null, min, mi, orders:n ? +n[1] : 1, hidden:0, pickups:[], drop:''}; // the last £ before the minutes: a banner above the card can have one too
-  if(L.slice(0, at < 0 ? L.length : at).some(l => /\badd a delivery\b/i.test(l))) o.extra = true; // "Add a delivery": pay, minutes and miles are all on top of the job she's on
+  if(L.slice(0, at < 0 ? L.length : at).some((l, i, H) => /\badd a delivery\b/i.test(l) || /\badd(?: a)?$/i.test(l) && /\badd a delivery\b/i.test(l + ' ' + (H[i+1] || '')))) o.extra = true; // "Add a delivery": pay, minutes and miles are all on top of the job she's on. Uber can put it on two lines (1 Jan 2027)
   if(at < 0) return o;
   const end = L.findIndex((l, i) => i > at && /^confirm$/i.test(l)), B = (end < 0 ? L.slice(at + 1) : L.slice(at + 1, end)).filter(l => { const h = /^\W*(\d) drop.?o[ft]{1,2}s?$/i.exec(l); if(h) o.hidden = +h[1]; return !h && !/^\W*.{0,2}$/.test(l) && !/\bdelivery\s*\(\d\)$/i.test(l) || /^\d[A-Z]{2}$/i.test(l) });
   const single = !n && !o.hidden && L.slice(0, at).some(l => /\bdelivery$/i.test(l)); // "Delivery" with no (2) after it, and no hidden drop-off: one restaurant, even if its name takes two lines
